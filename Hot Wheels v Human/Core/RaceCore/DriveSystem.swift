@@ -22,7 +22,7 @@
 
 import RealityKit
 
-struct DriveSystem: System {
+struct DriveSystem: nonisolated System {
     static let query = EntityQuery(where: .has(CarComponent.self) && .has(LaneFollowComponent.self))
 
     init(scene: Scene) {}
@@ -59,7 +59,7 @@ struct DriveSystem: System {
                 let pose = Self.railStep(follow: &follow, state: &state, dt: dt)
                 car.setPosition(pose.position, relativeTo: nil)
                 car.orientation = simd_slerp(car.orientation, pose.orientation,
-                                             RaceTuning.railOrientationBlend)
+                                             RaceTuning.orientationEase(dt: dt))
             } else {
                 chaoticStep(car: car, follow: &follow, state: &state, dt: dt)
             }
@@ -71,7 +71,7 @@ struct DriveSystem: System {
         for (car, entry) in zip(bodies, pack) {
             guard let pose = entry.pose else { continue }
             car.setPosition(pose.position, relativeTo: nil)
-            car.orientation = simd_slerp(car.orientation, pose.orientation, RaceTuning.railOrientationBlend)
+            car.orientation = simd_slerp(car.orientation, pose.orientation, RaceTuning.orientationEase(dt: dt))
             car.components.set(entry.follow)
             car.components.set(entry.state)
         }
@@ -268,9 +268,6 @@ struct DriveSystem: System {
         }
         let lateralLength = simd_length(lateral)
         lateral = lateralLength > 1e-5 ? lateral / lateralLength : [1, 0, 0]
-        var up = simd_cross(t, lateral)
-        let upLength = simd_length(up)
-        up = upLength > 1e-5 ? up / upLength : [0, 1, 0]
 
         // ── Vertical: ballistic arc vs the bed. Grounded cars inherit the
         // bed height; when a gravity-only arc would clear the bed (crest,
@@ -340,7 +337,22 @@ struct DriveSystem: System {
         }
         follow.drift += (driftTarget - follow.drift) * min(1, RaceTuning.driftResponse * dt)
 
-        // ── Pose.
+        // ── Pose. Keep the chord and its slope authoritative for timing,
+        // drift, takeoff and touchdown. The body, though, rides on a frame
+        // shared by both sides of each knot. Otherwise the ride-height arm
+        // kicks the car ahead/back every time the chord changes under it.
+        let i = follow.nextIndex
+        func join(_ neighbour: Int) -> SIMD3<Float> {
+            guard neighbour > 0, neighbour < wp.count,
+                  !follow.teleports.contains(neighbour - 1) else { return t }
+            let sum = t + tangent(at: neighbour)
+            return simd_length_squared(sum) > 1e-6 ? simd_normalize(sum) : t
+        }
+        let entering = join(i - 1), leaving = join(i + 1)
+        let heading = simd_normalize(simd_mix(entering, leaving, SIMD3(repeating: follow.fraction)))
+        let normal = simd_cross(heading, lateral)
+        var up = simd_length_squared(normal) > 1e-10 ? simd_normalize(normal) : [0, 1, 0]
+
         if follow.airborne { position.y = follow.height }
         let line = follow.line?.sample(index: follow.nextIndex, fraction: follow.fraction,
                                        airborne: follow.airborne)
@@ -351,15 +363,46 @@ struct DriveSystem: System {
         var steering = line?.steering ?? 0
         if var traffic = follow.traffic {
             let marks = traffic.road.stations
-            let i = follow.nextIndex
             let distance = marks[i-1] + (marks[i] - marks[i-1]) * follow.fraction
             steering = traffic.advance(to: distance, dt: dt, speed: follow.speed, cut: offset, steer: steering)
             offset = traffic.offset
+            // Round the pack's flat corner chords with a cubic Hermite
+            // correction projected across the road only. Zero at both ends;
+            // no shift in station, altitude, pass timing or in-flight arc.
+            // Bound even malformed bends inside the existing 86 mm envelope.
+            if !follow.airborne, !inLoop, abs(t.y) < 0.00001 {
+                let u = follow.fraction
+                // The off-centre line has its own velocity: in an S bend
+                // the outside car becomes the inside car in one knot.
+                // Interpolate that frame with shared distance derivatives,
+                // independently of the lateral used by the drift model.
+                let axes = follow.laterals
+                if axes.count == wp.count {
+                    let change = axes[i] - axes[i-1]
+                    func derivative(at k: Int) -> SIMD3<Float> {
+                        guard k > 0, k + 1 < axes.count, !follow.teleports.contains(k - 1),
+                              !follow.teleports.contains(k), abs(axes[k-1].y) < 1e-5,
+                              abs(axes[k+1].y) < 1e-5 else { return change }
+                        let span = max(1e-5, marks[k+1] - marks[k-1])
+                        return (axes[k+1] - axes[k-1]) * ((marks[i] - marks[i-1]) / span)
+                    }
+                    let d0 = derivative(at: i-1) - change
+                    let d1 = derivative(at: i) - change
+                    let correction = (d0 * (1 - u) - d1 * u) * (u * (1 - u))
+                    let axis = axes[i-1] + change * u + correction
+                    if simd_length_squared(axis) > 1e-6 { lateral = simd_normalize(axis) }
+                }
+                let start = simd_dot(entering - t, lateral)
+                let end = simd_dot(leaving - t, lateral)
+                let bend = simd_length(b - a) * u * (1 - u) * ((1 - u) * start - u * end)
+                let room = max(0, min(0.004, 0.086 - abs(offset)))
+                offset += min(room, max(-room, bend))
+            }
             follow.traffic = traffic
         }
         position += lateral * offset + up * state.rideHeight
 
-        var forward = simd_normalize(t + lateral * steering)
+        var forward = simd_normalize(heading + lateral * steering)
         if follow.airborne {
             // Nose follows the arc: up over the lip, down into the landing.
             let flat = SIMD3<Float>(t.x, 0, t.z)
