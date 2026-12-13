@@ -145,8 +145,9 @@ struct WorldStarterTests {
                     // Allow 20 cm above the rail for cars and 5 cm for
                     // guards. Measure under the whole truss, not just the deck.
                     #expect(box.min.y - road.entryPosition.y > 0.25, "\(name) truss too low")
-                    for j in 0..<span.entryLevel {
-                        let post = try #require(scene?.findEntity(named: "support-\(span.index)-\(j)"))
+                    let posts = try #require(scene?.children.filter { $0.name.hasPrefix("support-\(span.index)-") })
+                    #expect(!posts.isEmpty)
+                    for post in posts {
                         let bounds = post.visualBounds(relativeTo: scene)
                         let margin = alongX ? max(bounds.min.x - b.maxX, b.minX - bounds.max.x)
                                             : max(bounds.min.z - b.maxZ, b.minZ - bounds.max.z)

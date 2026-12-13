@@ -24,17 +24,16 @@ enum SkyweaverFinish {
         tint(root)
     }
 
-    static func dress(_ model: Entity, pieceAt index: Int, in layout: TrackLayout) throws {
+    static func dress(_ model: Entity, pieceAt index: Int, in layout: TrackLayout, truss: Bool) throws {
         let piece = layout.pieces[index]
         let type = piece.definition.type
         let previous = index > 0 ? layout.pieces[index - 1].definition.type : nil
-        let upper = piece.entryLevel > 0 || piece.entryLevel + piece.definition.elevationDelta > 0
         var trim = Part()
         switch type {
         case .startGate, .finishGate:
             let finish = type == .finishGate
             addGate(to: &trim, finish: finish)
-        case .straight where upper && piece.entryLevel >= 3:
+        case .straight where truss:
             addTruss(to: &trim)
         case .portalIn, .portalOut:
             addRing(to: &trim, at: type == .portalIn ? 0.65 : 0.15)
@@ -80,7 +79,7 @@ enum SkyweaverFinish {
         }
         guard !trim.faces.isEmpty else { return }
         let trimEntity = try MidwayFactory.assemble(trim, finish: .carnival)
-        if type == .straight, piece.entryLevel >= 3, let paint = piece.style.support {
+        if truss, let paint = piece.style.support {
             applyTrackMaterial(to:trimEntity,paint:paint)
         }
         trimEntity.name = "skyweaver-trim"
@@ -113,14 +112,15 @@ enum SkyweaverFinish {
     }
 
     private static func addTruss(to part: inout Part) {
-        for x: Float in [-0.202, 0.202] {
-            part.box([x,-0.035,0.4], [0.044,0.072,0.8], .ink)
+        for x: Float in [-0.177, 0.177] {
+            part.box([x,-0.046,0.4], [0.044,0.072,0.8], .ink)
             part.box([x,-0.239,0.4], [0.043,0.048,0.8], .ink)
-            part.box([x,0.048,0.4], [0.038,0.023,0.776], .shell)
             for i in 0..<4 {
-                let p = V(x, -0.052, Float(i) * 0.2)
-                let q = V(x, -0.233, Float(i) * 0.2)
-                let step = V(0,0,0.2)
+                // Keep the diagonal rod caps inside the span at both ports.
+                let z = 0.02 + Float(i) * 0.19
+                let p = V(x, -0.052, z)
+                let q = V(x, -0.233, z)
+                let step = V(0,0,0.19)
                 part.rod(i.isMultiple(of: 2) ? p : q, (i.isMultiple(of: 2) ? q : p) + step,
                          0.018, .turquoise, sides: 5)
             }

@@ -490,22 +490,25 @@ struct TrackSpawnerTests {
         #expect(checked == 6)
     }
 
-    /// Climbs to level 2 and back down, so the top flats need two legs each.
+    /// Climbs to level 2 and back down on the same corridor.
     private static let climb: [PieceType] =
         [.startGate, .straight, .hillUp, .straight, .hillUp,
          .straight, .hillDown, .straight, .hillDown]
 
-    @Test func elevatedFlatsGetStackedCollisionFreeLegs() async throws {
+    @Test func raisedRoadsGetContinuousCollisionFreePiers() async throws {
         let layout = TrackLayoutSolver.solve(blueprint(Self.climb))
         let root = try await TrackSpawner.spawn(layout: layout)
         let legs = root.children.filter { $0.name.hasPrefix("support-") }
 
-        // One leg per level under flat elevated pieces; hills carry none.
-        let expected = layout.pieces
-            .filter { $0.definition.elevationDelta == 0 }
-            .reduce(0) { $0 + $1.entryLevel }
-        #expect(expected > 0)                       // not vacuous
-        #expect(legs.count == expected)
+        // One continuous pier, not a stack of disjoint imported models.
+        let expected = layout.pieces.filter {
+            max($0.entryLevel, $0.entryLevel + $0.definition.elevationDelta) > 0
+        }
+        #expect(!expected.isEmpty)
+        #expect(legs.count == expected.count)
+        for piece in expected {
+            #expect(root.findEntity(named: "support-\(piece.index)-0") != nil)
+        }
         // A car that flies off has to fall PAST them.
         #expect(legs.allSatisfy { $0.components[CollisionComponent.self] == nil })
     }
@@ -581,53 +584,18 @@ struct TrackSpawnerTests {
         #expect(TrackSpawner.pieceIndex(of: Entity()) == nil)
     }
 
-    @Test func legStackReachesTheBedItHoldsUp() async throws {
+    @Test func pierMeetsVisibleUndersideAndGround() async throws {
         let layout = TrackLayoutSolver.solve(blueprint(Self.climb))
         let root = try await TrackSpawner.spawn(layout: layout)
         let highest = layout.pieces
             .filter { $0.entryLevel > 0 && $0.definition.elevationDelta == 0 }
             .max { $0.entryLevel < $1.entryLevel }!
-        let stack = root.children.filter { $0.name.hasPrefix("support-\(highest.index)-") }
-
-        // Top of the stack MEETS the bed it holds up. Sinking the stack to
-        // plant its foot dropped this 4 cm and left daylight under the
-        // track; the foot stretches down on its own now.
-        let reach = stack.max { $0.position.y < $1.position.y }!
-            .visualBounds(relativeTo: nil).max.y
-        #expect(reach <= highest.entryPosition.y + 0.005)
-        #expect(reach >= highest.entryPosition.y - 0.005)
-        // Foot of the stack plants in the mat (−0.03), not hovering over it.
-        let foot = stack.min { $0.position.y < $1.position.y }!
-            .visualBounds(relativeTo: nil).min.y
-        #expect(foot <= -0.025)
-    }
-
-    /// Track stacked over track: a stack that starts at the ground stands its
-    /// legs ON the lower deck and runs up through the orange. It has to start
-    /// on top of whatever is already down there — which, for a piece sitting
-    /// directly on the next deck down, means no legs at all.
-    @Test func legStacksStartOnTopOfTrackTheyCrossOver() {
-        let straight = PieceCatalog.definition(for: .straight)
-        func piece(_ index: Int, level: Int) -> PlacedPiece {
-            PlacedPiece(index: index, definition: straight,
-                        entryPosition: .zero, entryYaw: 0, entryLevel: level)
-        }
-        let over = piece(1, level: 2)
-        let rect = over.worldFootprint
-        let x = (rect.minX + rect.maxX) / 2
-        let z = (rect.minZ + rect.maxZ) / 2
-
-        // Ground piece under it → the stack starts on that deck.
-        #expect(TrackSpawner.deckLevel(atX: x, z: z, under: 2,
-                                       in: [piece(0, level: 0), over]) == 1)
-        // Bare ground → all the way down to the mat.
-        #expect(TrackSpawner.deckLevel(atX: x, z: z, under: 2, in: [over]) == 0)
-        // Track ABOVE holds nothing up.
-        #expect(TrackSpawner.deckLevel(atX: x, z: z, under: 2,
-                                       in: [piece(2, level: 3), over]) == 0)
-        // Off to the side is not underneath.
-        #expect(TrackSpawner.deckLevel(atX: x + 10, z: z, under: 2,
-                                       in: [piece(0, level: 0), over]) == 0)
+        let pier = try #require(root.findEntity(named: "support-\(highest.index)-0"))
+        let bounds = pier.visualBounds(relativeTo: root)
+        let road = try #require(root.findEntity(named: "piece-\(highest.index)-straight")?
+            .findEntity(named: "road"))
+        #expect(abs(bounds.max.y - road.visualBounds(relativeTo: root).min.y) < 0.00001)
+        #expect(bounds.min.y <= -0.03)
     }
 }
 

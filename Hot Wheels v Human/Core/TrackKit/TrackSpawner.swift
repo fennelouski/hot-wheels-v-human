@@ -35,15 +35,6 @@ nonisolated enum TrackVisibility: String, Codable, CaseIterable, Sendable {
 @MainActor
 enum TrackSpawner {
 
-    /// Plant the BOTTOM of a ground stack this far down so it meets the
-    /// play-mat (ArenaEnvironment puts it at −0.03) instead of hovering 3 cm
-    /// over it, with 0.01 spare against z-fighting. It stretches the bottom
-    /// leg rather than sinking the whole stack: sinking dropped the TOP of
-    /// the stack 4 cm clear of the bed it holds up, which read as legs
-    /// floating under the track. Cosmetic, so it lives here rather than in
-    /// RaceTuning — same as ArenaEnvironment's own ground/sky numbers.
-    private static let legPlant: Float = -0.04
-
     /// Builds the whole track under one root entity. Caller adds it to the scene.
     static func spawn(layout: TrackLayout, assets: AssetStore? = nil) async throws -> Entity {
         let assets = assets ?? AssetStore.shared
@@ -53,6 +44,8 @@ enum TrackSpawner {
         let root = Entity()
         root.name = "track"
 
+        let dressed = layout.trackFinish == "skyweaver" || layout.trackFinish == WorldCourses.finish
+        let supports = TrackPiers(layout.pieces, dressed: dressed)
         for (pi, piece) in layout.pieces.enumerated() {
             let type = piece.definition.type
             let native = type == .rampJump || type == .bump || piece.definition.laneHalfWidth == 0
@@ -96,8 +89,8 @@ enum TrackSpawner {
             }
             let next = pi + 1 < layout.pieces.count ? layout.pieces[pi+1].definition.type : nil
             try await RoadRenderer.add(to:model, piece:piece)
-            if layout.trackFinish == "skyweaver" || layout.trackFinish == WorldCourses.finish {
-                try SkyweaverFinish.dress(model, pieceAt: pi, in: layout)
+            if dressed {
+                try SkyweaverFinish.dress(model, pieceAt: pi, in: layout, truss: supports.trusses.contains(piece.index))
             }
             if piece.style.decal == .auto, let arrows = TrackArrows.stencil(for: piece, before: next) { model.addChild(arrows) }
             root.addChild(model)
@@ -114,46 +107,15 @@ enum TrackSpawner {
                 root.addChild(overlay)
             }
 
-            // Cosmetic legs under elevated pieces. The supports* models are
-            // authored one elevation level tall (0.2 m) with their base at
-            // the origin, so the stack runs one per level from whatever is
-            // underneath up to the bed. Hills are skipped: their bed slopes
-            // through the piece, so a post pokes through a hillDown, and the
-            // flat neighbours at each end carry the legs anyway.
-            // No collision — a car that flies off must fall PAST these.
-            if piece.entryLevel > 0, piece.definition.elevationDelta == 0 {
-                let rect = piece.worldFootprint
-                let legModel = piece.definition.modelName.contains("narrow")
-                    ? "supports" : "supports-wide"
-                // Split out: a SIMD3 literal with arithmetic in every slot
-                // stalls the type-checker.
-                let centerX: Float = (rect.minX + rect.maxX) / 2
-                let centerZ: Float = (rect.minZ + rect.maxZ) / 2
-                // Where track crosses over itself the lower deck IS the
-                // support — a stack that starts at the ground stands its legs
-                // on the orange track and runs up through it.
-                let base = deckLevel(atX: centerX, z: centerZ,
-                                     under: piece.entryLevel, in: layout.pieces)
-                for level in base..<piece.entryLevel {
-                    let leg = try await assets.entity(named: legModel)
-                    if let paint = piece.style.support { SkyweaverFinish.applyTrackMaterial(to:leg,paint:paint) }
-                    leg.name = "support-\(piece.index)-\(level)"
-                    // Exact level heights, so the top of the stack MEETS the
-                    // bed it holds up (the models are one level tall, base at
-                    // the origin). Only a ground stack reaches down further.
-                    leg.position = SIMD3<Float>(
-                        centerX, Float(level) * RaceTuning.elevationLevelHeight, centerZ)
-                    if level == 0 {
-                        leg.position.y = legPlant
-                        leg.scale.y = (RaceTuning.elevationLevelHeight - legPlant)
-                            / RaceTuning.elevationLevelHeight
-                    }
-                    leg.orientation = simd_quatf(angle: piece.entryYaw, axis: [0, 1, 0])
-                    // A ghost's legs go with it — a piece you can't see
-                    // held up by posts you can gives the trick away.
-                    leg.components.set(TrackVisualComponent(isGhost: piece.isGhost))
-                    root.addChild(leg)
+            // Visual only. A car that leaves the track must fall past them.
+            for (i, pier) in (supports.legs[piece.index] ?? []).enumerated() {
+                let leg = try MidwayFactory.assemble(pier.part, finish: .carnival)
+                if let paint = piece.style.support {
+                    SkyweaverFinish.applyTrackMaterial(to: leg, paint: paint)
                 }
+                leg.name = "support-\(piece.index)-\(i)"
+                leg.components.set(TrackVisualComponent(isGhost: piece.isGhost))
+                root.addChild(leg)
             }
         }
         // Arches at the mouths, lamps down the bore. Direct children of
@@ -207,24 +169,6 @@ enum TrackSpawner {
         where entity.components[CollisionComponent.self] != nil {
             entity.components.set(InputTargetComponent())
         }
-    }
-
-    /// Lowest level a support stack may start at under (x, z): one above the
-    /// highest deck already crossing that spot, or 0 over bare ground. The
-    /// point test (not a rect overlap) is the question a leg actually asks —
-    /// is there track directly under THIS post.
-    static func deckLevel(atX x: Float, z: Float,
-                          under level: Int, in pieces: [PlacedPiece]) -> Int {
-        var base = 0
-        for other in pieces {
-            let top = max(other.entryLevel,
-                          other.entryLevel + other.definition.elevationDelta)
-            guard top < level else { continue }
-            let rect = other.worldFootprint
-            guard rect.minX < x, x < rect.maxX, rect.minZ < z, z < rect.maxZ else { continue }
-            base = max(base, top + 1)
-        }
-        return base
     }
 
     /// Invisible drivable slab matching the piece's logical footprint,
