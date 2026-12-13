@@ -27,6 +27,20 @@ struct WideLoopTests {
             let result = TrackLayoutSolver.solve(bp)
             let piece = result.pieces[turns+2], lanes = result.lanes
             let seam = lanes.pieceStartIndices[turns+2] - 1
+            let camera = RaceTuning.loopCameraOffset(entryLeft: lanes.laterals[seam], distance: 1.6)
+            let sight = simd_normalize(camera)
+            #expect(abs(simd_dot(sight, lanes.laterals[seam])) > 0.93)
+            #expect(camera.z <= 0)
+            #expect(camera.y > 0)
+            let ringRange = RailCourse(layout: result).loopRanges[0]
+            for lane in [lanes.left, lanes.right] {
+                let focus = RaceTuning.loopFocus(lane, range: ringRange,
+                                                  index: seam + 1, pack: lane[seam])
+                #expect(abs(focus.y - lane[seam].y - WideLoop.radius) < 0.001)
+                let middle = seam + WideLoop.frames.count / 2
+                #expect(simd_distance(focus, RaceTuning.loopFocus(lane, range: ringRange,
+                     index: middle, pack: lane[middle])) < 0.0001)
+            }
             for (i, frame) in WideLoop.frames.enumerated() {
                 let left = frame.point(WideLoop.section[1]), right = frame.point(WideLoop.section[0])
                 #expect(abs(simd_distance(left, right) - standard) < 0.00001)

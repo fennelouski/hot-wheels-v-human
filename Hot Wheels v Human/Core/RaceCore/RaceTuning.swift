@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import simd
 
 nonisolated enum RaceTuning {
 
@@ -410,6 +411,41 @@ nonisolated enum RaceTuning {
     /// swinging to its 3/4 side angle, so the loop reads as a circle rather
     /// than the edge-on wall it is from straight behind. ~2 m at 0.1 spacing.
     static let loopCamLead: Int = 20
+
+    /// Frame a loop across its local axes, not the fixed world X direction.
+    /// Choose the side nearest the default (-Z) chase. A quarter turn of
+    /// track must not turn the camera's view of the ring into a solid wall.
+    static func loopCameraOffset(entryLeft: SIMD3<Float>, distance: Float) -> SIMD3<Float> {
+        var side = SIMD3<Float>(entryLeft.x, 0, entryLeft.z)
+        if simd_length_squared(side) < 0.0001 { side = [1, 0, 0] }
+        side = simd_normalize(side)
+        let flip = abs(side.z) > 0.01 ? side.z > 0 : side.x < 0
+        if flip { side = -side }
+        let oblique = SIMD3<Float>(side.z, 0, -side.x)
+        return (side * 1.04 + oblique * 0.22 + SIMD3<Float>(0, 0.32, 0)) * max(1.9, distance)
+    }
+
+    /// Hold the ring in frame while the car runs around it. Looking
+    /// directly at the car here cuts off the far half at the apex and foot.
+    static func loopFocus(_ points: [SIMD3<Float>], range: ClosedRange<Int>,
+                          index: Int, pack: SIMD3<Float>) -> SIMD3<Float> {
+        let entry = max(0, range.lowerBound - 1)
+        let exit = min(points.count - 1, range.upperBound - 1)
+        guard exit > entry else { return pack }
+        let foot = (points[entry] + points[exit]) / 2
+        let top = points[entry + (exit - entry) / 2]
+        let center = SIMD3<Float>(foot.x, (foot.y + top.y) * 0.5, foot.z)
+        let easeIn = min(1, max(0, 1 - Float(entry - index) / Float(loopCamLead)))
+        return pack + (center - pack) * (easeIn * easeIn)
+    }
+
+    /// Smooth camera timing in seconds so a slow device still swings
+    /// into place during the approach, before the first vertical section.
+    static func loopEase(dt: Double, rate: Float) -> Float {
+        1 - exp(-rate * Float(min(max(dt, 0), maximumRailStep)))
+    }
+    static let loopSwingRate: Float = 6
+    static let loopFollowRate: Float = 5
 
     /// Driver's-eye camera, scaled off the car's own body so a monster truck
     /// sits high and a formula car low. Eye = above the centre, about where

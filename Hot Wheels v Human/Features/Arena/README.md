@@ -60,3 +60,7 @@ Menu or the Close button dismisses a workshop race preview. `RaceCoordinator.sto
 `RaceSession.completedResult` copies values at the normal finish transition. `ArenaSnapshotEffect` is identity post-processing with a one-shot copy of an actual final render texture. It encodes a bounded JPEG after GPU completion, away from the render callback. `RaceShareCard` and `RaceShareRenderer` prepare a PNG containing the frozen frame, real result and App Store URL. `RaceShareSheet` previews it; iPad uses ShareLink, Apple TV hands it to a nearby iPad. Failures remain explicit and retryable. Rematch invalidates pending capture callbacks so an older frame cannot overwrite a new race.
 
 Calm camera mode is a fixed track overview. Car physics continues. Decorative motion, turntable rotation and reaction animation consult the separate effects policy; tunneling visibility remains active.
+
+### Loop sight lines
+
+The chase camera reads the solved lane lateral at the entry seam. It faces across the ring for every heading, holding that orientation through the inversion and easing back in seconds rather than frames. Driver view and Calm Cam are unchanged.

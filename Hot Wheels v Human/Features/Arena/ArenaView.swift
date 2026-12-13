@@ -87,6 +87,8 @@ struct ArenaView: View {
                 let coord = coordinator
                 var smoothed = SIMD3<Float>(0, 2.2, -3)
                 var loopBias: Float = 0   // 0 = chase from behind, 1 = 3/4 side (loops)
+                var loopSide = SIMD3<Float>(1, 0, 0)
+                var lastLoopFocus = SIMD3<Float>.zero
                 var blockedFor: Double = 0   // seconds of track between us and the cars
                 var idleAngle: Float = 0  // lobby attract-orbit around the empty arena
                 // Smoothed framing so a new showcase track glides in, not snaps.
@@ -189,17 +191,32 @@ struct ArenaView: View {
                     // angle while a car is on or nearing a loop so the ring
                     // reads as the circle it is. loopBias eases the swing;
                     // detection is via the loopRanges the follower carries.
-                    let nearLoop = session.racers.contains { racer in
+                    // Use the entry frame, not the car's current lateral:
+                    // the helical ring banks through the inversion. Retain
+                    // that frame during the ease back to the regular chase.
+                    var nearLoop = false
+                    var focus = mid
+                    for racer in session.racers {
                         guard let e = racer.entity, e.isEnabled,
-                              let f = e.components[LaneFollowComponent.self] else { return false }
-                        return f.loopRanges.contains { r in
-                            f.nextIndex >= r.lowerBound - RaceTuning.loopCamLead
-                                && f.nextIndex <= r.upperBound
-                        }
+                              let f = e.components[LaneFollowComponent.self],
+                              let ring = f.loopRanges.first(where: {
+                                  f.nextIndex >= $0.lowerBound - RaceTuning.loopCamLead
+                                      && f.nextIndex <= $0.upperBound
+                              }) else { continue }
+                        let entry = max(0, ring.lowerBound - 1)
+                        if f.laterals.indices.contains(entry) { loopSide = f.laterals[entry] }
+                        focus = RaceTuning.loopFocus(f.waypoints, range: ring, index: f.nextIndex, pack: mid)
+                        nearLoop = true
+                        break
                     }
-                    loopBias = simd_mix(loopBias, nearLoop ? 1 : 0, 0.08)
+                    let swing = RaceTuning.loopEase(dt: event.deltaTime, rate: RaceTuning.loopSwingRate)
+                    loopBias = simd_mix(loopBias, nearLoop ? 1 : 0, swing)
+                    if nearLoop { lastLoopFocus = focus }
+                    if !nearLoop && !atTheFlag && loopBias > 0.001 {
+                        focus = mid + (lastLoopFocus - mid) * loopBias
+                    }
                     let behind = SIMD3<Float>(0, distance * 0.4, -distance)
-                    let side = SIMD3<Float>(distance * 0.9, distance * 0.4, -distance * 0.35)
+                    let side = RaceTuning.loopCameraOffset(entryLeft: loopSide, distance: distance)
                     var offset = simd_mix(behind, side, SIMD3<Float>(repeating: loopBias))
                     let yaw = nudge.yaw
                     offset = SIMD3<Float>(
@@ -208,7 +225,7 @@ struct ArenaView: View {
                         offset.x * sin(yaw) + offset.z * cos(yaw))
                     nudge.yaw *= RaceTuning.camNudgeDecay
                     nudge.height *= RaceTuning.camNudgeDecay
-                    var goal = mid + offset
+                    var goal = focus + offset
 
                     // Elevated track parks itself between the camera and the
                     // cars, and from behind a deck the race is an orange wall.
@@ -227,7 +244,8 @@ struct ArenaView: View {
                             .contains { !Self.isCar($0.entity) }
                     }
                     blockedFor = clear(goal) ? 0 : blockedFor + event.deltaTime
-                    var ease: Float = 0.04
+                    let follow = RaceTuning.loopEase(dt: event.deltaTime, rate: RaceTuning.loopFollowRate)
+                    var ease = simd_mix(Float(0.04), follow, loopBias)
                     if blockedFor > RaceTuning.camBlockedGrace {
                         let offset = goal - mid
                         let flat = SIMD3<Float>(offset.x, 0, offset.z)
@@ -249,7 +267,7 @@ struct ArenaView: View {
                     smoothed = simd_mix(smoothed, goal, SIMD3<Float>(repeating: ease))
                     // Aiming BESIDE the pack slides it across the frame, which
                     // is what leaves the results panel a lane of its own.
-                    var aim = mid
+                    var aim = focus
                     if atTheFlag {
                         let dir = simd_normalize(mid - smoothed)
                         let right = simd_cross(SIMD3<Float>(0, 1, 0), dir)
