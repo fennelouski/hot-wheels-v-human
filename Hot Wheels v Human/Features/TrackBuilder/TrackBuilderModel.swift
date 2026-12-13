@@ -83,6 +83,12 @@ final class TrackBuilderModel {
     /// Hand-placed decorations — any prop from any world.
     private(set) var scenery: [SceneryItem] = []
     private var sceneryIDs: [UUID] = []
+    private struct DecorationBatch {
+        let ids: [UUID]
+        let items: [SceneryItem]
+    }
+    private var decorationBatches: [DecorationBatch] = []
+
     struct DecorationChoice: Identifiable {
         let id: UUID
         let index: Int
@@ -189,6 +195,7 @@ final class TrackBuilderModel {
         types = [.startGate]
         scenery = []
         sceneryIDs = []
+        decorationBatches = []
         placingModel = nil
         movingIndex = nil
         portalExits = [:]
@@ -213,6 +220,7 @@ final class TrackBuilderModel {
         worldTheme = preset.worldTheme
         scenery = preset.scenery ?? []
         sceneryIDs = scenery.map { _ in UUID() }
+        decorationBatches = []
         worldEmpty = preset.worldEmpty ?? false
         placingModel = nil
         movingIndex = nil
@@ -311,6 +319,39 @@ final class TrackBuilderModel {
         if model.hasPrefix("street-") { return (value / 0.7).rounded() * 0.7 }
         if model.hasPrefix("city-path") { return (value / 0.35).rounded() * 0.35 }
         return value
+    }
+
+    /// These remain ordinary editable items. Never undo over a moved,
+    /// repainted or newly placed object, even if it looks like a generated one.
+    var canUndoAutoDecoration: Bool {
+        guard let batch = decorationBatches.last else { return false }
+        return sceneryIDs.suffix(batch.ids.count).elementsEqual(batch.ids)
+            && scenery.suffix(batch.items.count).elementsEqual(batch.items)
+    }
+
+    @discardableResult
+    func autoDecorate() -> Int {
+        guard placingPortalIndex == nil, movingIndex == nil else { return 0 }
+        let additions = TrackDecorator.additions(for: blueprint)
+        guard !additions.isEmpty else { return 0 }
+        let ids = additions.map { _ in UUID() }
+        decorationBatches.append(DecorationBatch(ids: ids, items: additions))
+        if decorationBatches.count > 32 { decorationBatches.removeFirst() }
+        scenery += additions
+        sceneryIDs += ids
+        placingModel = nil
+        SoundBank.shared.play("confirm_sparkle")
+        return additions.count
+    }
+
+    @discardableResult
+    func undoAutoDecoration() -> Bool {
+        guard canUndoAutoDecoration, let batch = decorationBatches.popLast() else { return false }
+        scenery.removeLast(batch.items.count)
+        sceneryIDs.removeLast(batch.ids.count)
+        movingIndex = nil
+        SoundBank.shared.play("piece_delete_pop")
+        return true
     }
 
     /// Drop the selected decoration where the kid tapped.
