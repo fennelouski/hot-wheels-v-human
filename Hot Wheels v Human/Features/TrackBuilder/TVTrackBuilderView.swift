@@ -272,6 +272,22 @@ struct TVTrackBuilderView: View {
                     }
                 }
             } else {
+                HStack(spacing: 16) {
+                    action("Auto Decorate", symbol: "wand.and.stars", id: "tvTrackAutoDecorate") {
+                        let count = draft.autoDecorate(model)
+                        switch count {
+                        case 0: message = "No open spots"
+                        case 1: message = "Added 1 decoration"
+                        default: message = "Added \(count) decorations"
+                        }
+                    }
+                    if model.canUndoAutoDecoration {
+                        action("Undo set", symbol: "arrow.uturn.backward", id: "tvTrackUndoAutoDecorate") {
+                            draft.undoBatch(model)
+                            message = nil
+                        }
+                    }
+                }
                 title("Decoration box")
                 ScrollView(.horizontal) {
                     HStack(spacing: 16) {
@@ -544,11 +560,13 @@ struct TVTrackBuilderView: View {
         HStack(spacing: 20) {
             action("Undo", symbol: "arrow.uturn.backward", id: "tvTrackUndo") {
                 if section == .style { model.undoPaint(); return }
+                message = nil
+                if draft.lastIsBatch(model) { draft.undoBatch(model); return }
                 draft.removeRoad(model)
                 controls.selectedPiece = model.types.count - 1
                 movingCursor = false
             }
-            .disabled(section == .style ? !model.canUndoPaint : model.types.count <= 1)
+            .disabled(section == .style ? !model.canUndoPaint : model.types.count <= 1 && !draft.lastIsBatch(model))
             action("Clear", symbol: "trash", id: "tvTrackClear") { clearing = true }
             action("Shuffle", symbol: "dice.fill", id: "tvTrackShuffle") {
                 model.shuffle()

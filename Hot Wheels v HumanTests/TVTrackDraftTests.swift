@@ -6,6 +6,32 @@ import Testing
 
 @MainActor
 struct TVTrackDraftTests {
+    @Test func autoDecorationIsOneActionAmongRoadAndManualPlacements() {
+        let model = TrackBuilderModel()
+        var draft = TVTrackDraft()
+        model.load(preset: .demo)
+        draft.begin(model)
+        let original = model.blueprint
+        let count = draft.autoDecorate(model)
+        #expect(count > 0)
+        #expect(draft.autoDecorate(model) == 0)
+        #expect(draft.lastIsBatch(model))
+        let dressed = model.blueprint
+        model.placingModel = "street-straight"
+        draft.placeDecoration(model, at: [2, 4])
+        model.placingModel = nil
+        #expect(!draft.lastIsBatch(model))
+        #expect(draft.undoAddition(model) == true)
+        #expect(model.blueprint == dressed)
+        #expect(draft.undoAddition(model) == true)
+        #expect(model.blueprint == original)
+        #expect(draft.undoAddition(model) == false)
+        #expect(draft.autoDecorate(model) == count)
+        draft.undoBatch(model)
+        #expect(model.blueprint == original)
+        #expect(draft.undoAddition(model) == false)
+    }
+
     @Test func backUndoesInterleavedPlacementsNotOtherEdits() {
         let model = TrackBuilderModel()
         var draft = TVTrackDraft()

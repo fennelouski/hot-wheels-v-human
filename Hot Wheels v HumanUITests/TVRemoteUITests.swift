@@ -682,6 +682,34 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertFalse(app.buttons["tvTrackPlacedDecoration-0"].exists, "Removing the selected decoration must update the placed list")
     }
 
+    func testTVTrackAutoDecorateAndUndoWithRemote() throws {
+        let app = launch(["--trackbuilder", "-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        try select(app.buttons["tvTrackSection-Worlds"], in: app)
+        try select(app.buttons["tvTrackWorld-candy"], in: app)
+        try select(app.buttons["tvTrackEmptyWorld"], in: app)
+        XCTAssertTrue(app.buttons["tvTrackEmptyWorld"].label.contains("On"))
+        try select(app.buttons["tvTrackSection-Decorate"], in: app)
+        let decorate = app.buttons["tvTrackAutoDecorate"]
+        let undo = app.buttons["tvTrackUndoAutoDecorate"]
+        try focus(decorate, in: app)
+        Thread.sleep(forTimeInterval: 1)
+        screenshot("TV Auto Decorate - before")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertTrue(status(prefix: "Added ", in: app).exists)
+        Thread.sleep(forTimeInterval: 1)
+        screenshot("TV Auto Decorate - after")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["54 pieces"].exists)
+        try select(decorate, in: app)
+        try select(undo, in: app)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["54 pieces"].exists)
+        XCTAssertTrue(app.buttons["tvTrackRace"].isEnabled)
+    }
+
     func testTV05RaceSavesTheTrackAndRetainsBackHistory() throws {
         let app = launch(["--trackbuilder", "-HWTestSession", UUID().uuidString])
         defer { app.terminate() }

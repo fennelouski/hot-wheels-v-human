@@ -9,6 +9,7 @@ struct TVTrackDraft {
     private enum Addition: Equatable {
         case road(endingAtCount: Int)
         case decoration(UUID)
+        case generated(lastID: UUID)
     }
 
     private var additions: [Addition] = []
@@ -60,6 +61,25 @@ struct TVTrackDraft {
         }
     }
 
+    mutating func autoDecorate(_ model: TrackBuilderModel) -> Int {
+        let count = model.autoDecorate()
+        if count > 0, let last = model.decorationChoices.last {
+            additions.append(.generated(lastID: last.id))
+        }
+        return count
+    }
+
+    func lastIsBatch(_ model: TrackBuilderModel) -> Bool {
+        guard case .generated(let lastID) = additions.last,
+              model.decorationChoices.last?.id == lastID else { return false }
+        return model.canUndoAutoDecoration
+    }
+
+    mutating func undoBatch(_ model: TrackBuilderModel) {
+        guard let id = model.decorationChoices.last?.id, model.undoAutoDecoration() else { return }
+        additions.removeAll { $0 == .generated(lastID: id) }
+    }
+
     // Manual removals remain available for editing an existing track. Retire
     // their history entries even when roads and decorations are interleaved.
     mutating func removeRoad(_ model: TrackBuilderModel) {
@@ -79,6 +99,10 @@ struct TVTrackDraft {
     mutating func undoAddition(_ model: TrackBuilderModel) -> Bool {
         guard let last = additions.popLast() else { return false }
         switch last {
+        case .generated(let lastID):
+            // Never undo across a subsequent hand edit to a generated item.
+            // Retire the stale action instead of silently deleting another.
+            if model.decorationChoices.last?.id == lastID { model.undoAutoDecoration() }
         case .road(let count):
             guard model.types.count == count else { return false }
             model.removeLast() // A portal pair is a single edit.
