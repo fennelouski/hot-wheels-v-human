@@ -93,6 +93,49 @@ import XCTest
         capture("05 - Rematch begins another race")
     }
 
+    #if os(tvOS)
+    func testTVChaseSettingsSurviveRelaunch() throws {
+        let app = launch()
+        defer { app.terminate() }
+        let settings = app.buttons["launch-settings"]
+        let follow = app.buttons["game-setting-followMyCar"]
+        let all = app.buttons["game-setting-allRacers"]
+        let markers = app.buttons["game-setting-wide-markers"]
+        try select(settings, in: app)
+        XCTAssertTrue(follow.waitForExistence(timeout: 10))
+        XCTAssertTrue(follow.isSelected)
+        XCTAssertFalse(all.isSelected)
+        XCTAssertFalse(markers.exists)
+        XCTAssertFalse(app.buttons["game-setting-haptics"].exists)
+        capture("Chase Camera - Follow My Car")
+        try select(all, in: app)
+        XCTAssertTrue(markers.waitForExistence(timeout: 5))
+        XCTAssertTrue(all.isSelected && !follow.isSelected)
+        XCTAssertEqual(markers.value as? String, "On")
+        capture("Chase Camera - All Racers")
+        try select(markers, in: app)
+        XCTAssertEqual(markers.value as? String, "Off")
+        try back(in: app)
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        try select(settings, in: app)
+        XCTAssertTrue(markers.waitForExistence(timeout: 10))
+        XCTAssertTrue(all.isSelected)
+        XCTAssertEqual(markers.value as? String, "Off")
+        try select(follow, in: app)
+        XCTAssertFalse(markers.exists)
+        try select(all, in: app)
+        XCTAssertEqual(markers.value as? String, "Off")
+        try select(markers, in: app)
+        XCTAssertEqual(markers.value as? String, "On")
+        try select(follow, in: app)
+        XCTAssertTrue(follow.isSelected)
+        try back(in: app)
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+    }
+    #endif
+
     func testIndependentSavedSettingsAndCalmPlay() throws {
         let app = launch(largestText: true)
         defer { app.terminate() }
@@ -104,18 +147,31 @@ import XCTest
         let haptics = app.buttons["game-setting-haptics"]
         XCTAssertTrue(animation.waitForExistence(timeout: 10))
         XCTAssertEqual(animation.value as? String, "On")
+        #if os(tvOS)
+        XCTAssertFalse(haptics.exists)
+        #else
         XCTAssertEqual(haptics.value as? String, "On")
+        #endif
         try select(animation, in: app)
         XCTAssertEqual(animation.value as? String, "Off")
+        #if os(tvOS)
+        XCTAssertTrue(app.buttons["game-setting-followMyCar"].isSelected)
+        capture("07 - Independent animation and chase settings")
+        #else
         XCTAssertEqual(haptics.value as? String, "On", "Motion and haptics must remain independent")
         try select(haptics, in: app)
         XCTAssertEqual(haptics.value as? String, "Off")
         capture("07 - Independent animation and haptic settings")
+        #endif
         app.terminate()
         app.launch()
         try select(app.buttons["launch-settings"], in: app)
         XCTAssertEqual(animation.value as? String, "Off")
+        #if os(tvOS)
+        XCTAssertFalse(haptics.exists)
+        #else
         XCTAssertEqual(haptics.value as? String, "Off")
+        #endif
         capture("08 - Saved choices after relaunch")
         try back(in: app)
         try select(play, in: app)

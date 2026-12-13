@@ -26,6 +26,29 @@ struct GameLoopTests {
         #expect(!cold.hapticsEnabled)
     }
 
+    #if os(tvOS)
+    @Test func tvChasePreferencesAreIndependentAndForwardCompatible() throws {
+        let suite = "HWvH.Unit.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let prefs = GamePreferences(defaults: defaults)
+        #expect(prefs.tvChaseFraming == .followMyCar)
+        #expect(prefs.tvWideRaceMarkers)
+        prefs.tvChaseFraming = .allRacers
+        prefs.tvWideRaceMarkers = false
+        let cold = GamePreferences(defaults: defaults)
+        #expect(cold.tvChaseFraming == .allRacers)
+        #expect(!cold.tvWideRaceMarkers)
+        #expect(cold.hapticsEnabled && cold.animationsEnabled)
+        cold.tvChaseFraming = .followMyCar
+        #expect(!cold.tvWideRaceMarkers)
+        defaults.set("future-mode", forKey: "game.tv.chaseFraming")
+        let unknown = GamePreferences(defaults: defaults)
+        #expect(unknown.tvChaseFraming == .followMyCar)
+        #expect(!unknown.tvWideRaceMarkers)
+    }
+    #endif
+
     @Test func finishSnapshotIsImmutableAndRanksFinishersBeforeOutCars() {
         let a = UUID(), b = UUID(), run = UUID(), track = UUID()
         var racers = [
