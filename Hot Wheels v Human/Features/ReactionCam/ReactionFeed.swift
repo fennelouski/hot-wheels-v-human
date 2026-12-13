@@ -3,9 +3,8 @@
 //  Hot Wheels v Human
 //
 //  Bridges live race state → per-racer ReactionDirectors. Called every
-//  frame from ArenaView's scene subscription; detects discrete events by
-//  diffing racer stats (crash count up = crashed, meter emptied = boost,
-//  finish time set = celebrate) so no extra event plumbing is needed.
+//  frame from ArenaView's scene subscription. Pose animation reacts to
+//  crash/boost/finish edges; static boost status stays live with Reduce Motion.
 //
 
 import Foundation
@@ -28,7 +27,7 @@ final class ReactionFeed {
     private var prev: [UUID: Prev] = [:]
     private var lastPhase: RacePhase = .lobby
 
-    func tick(session: RaceSession, dt: TimeInterval) {
+    func tick(session: RaceSession, dt: TimeInterval, animateReactions: Bool = true) {
         guard dt > 0 else { return }
         // Fresh race (incl. rematch) → fresh directors, or a sticky
         // "celebrating" would survive into the countdown.
@@ -46,6 +45,15 @@ final class ReactionFeed {
             var last = prev[racer.id] ?? Prev()
             director.updateBoostActivity(boosting: racer.boosting, phase: session.phase,
                                          finished: racer.finishTime != nil, isOut: racer.isOut)
+
+            guard animateReactions else {
+                last.crashes = racer.crashes
+                last.boostMeter = racer.boostMeter
+                last.boosting = racer.boosting
+                last.finished = racer.finishTime != nil
+                prev[racer.id] = last
+                continue
+            }
 
             if racer.crashes > last.crashes {
                 director.fire(.crashed)

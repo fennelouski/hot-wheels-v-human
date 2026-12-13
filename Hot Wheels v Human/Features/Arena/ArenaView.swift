@@ -127,7 +127,8 @@ struct ArenaView: View {
                 var idleH = RaceTuning.lobbyCamHeight
                 cameraEntity.look(at: [0, 0, 1], from: smoothed, relativeTo: nil)
                 camera = content.subscribe(to: SceneEvents.Update.self) { event in
-                    if GameEffectsPolicy.shared.motionEnabled { feed.tick(session: session, dt: event.deltaTime) }
+                    feed.tick(session: session, dt: event.deltaTime,
+                              animateReactions: GameEffectsPolicy.shared.motionEnabled)
 
                     // Driver's-eye view: sit where the little human sits.
                     // Rolled with the car (upVector: its own up), so a loop
