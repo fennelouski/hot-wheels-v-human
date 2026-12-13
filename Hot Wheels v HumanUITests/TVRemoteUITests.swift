@@ -1473,6 +1473,8 @@ final class TVRemoteUITests: XCTestCase {
             XCUIRemote.shared.press(direction)
             Thread.sleep(forTimeInterval: 0.12)
         }
+        // The final remote press can reach the target as the deadline expires.
+        if target.hasFocus { return }
         let trace = XCTAttachment(string: route.joined(separator: "\n") + "\n\n" + app.debugDescription)
         trace.name = "Siri Remote focus route and accessibility tree"
         trace.lifetime = .keepAlways
