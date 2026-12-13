@@ -90,6 +90,15 @@ struct ProfilePickerView: View {
                 .tint(.yellow).foregroundStyle(.black)
                 #endif
                 .accessibilityIdentifier("launch-play")
+                #if os(tvOS)
+                NavigationLink { TVRaceDayView() } label: {
+                    Label("Race Day", systemImage: "flag.checkered.2.crossed")
+                        .font(.system(size: 32, weight: .heavy, design: .rounded))
+                        .frame(maxWidth: .infinity, minHeight: 84)
+                }
+                .buttonStyle(TVWorkshopButtonStyle())
+                .accessibilityIdentifier("launch-race-day")
+                #endif
                 NavigationLink { GameSettingsView() } label: {
                     Label("Settings", systemImage: "slider.horizontal.3")
                         .labelStyle(.iconOnly)
@@ -263,15 +272,22 @@ struct ProfilePickerView: View {
         guard let profile = record.profile else { return }
         appModel.selectedProfile = profile
         appModel.selectedDriver = lastUsedCharacter(of: record)
+        #if os(tvOS)
+        TVRaceSelection.restore(profile: record.id, in: modelContext, app: appModel)
+        #endif
         HWTestSession.defaults.set(record.id.uuidString, forKey: "lastProfileID")
         SoundBank.shared.play("player_join_horn")
     }
 
     private func lastUsedCharacter(of record: KidProfileRecord) -> DriverProfile? {
+        #if os(tvOS)
+        return TVRaceSelection.driver(for: record, in: modelContext)
+        #else
         guard let id = record.lastUsedDriverID else { return nil }
         let descriptor = FetchDescriptor<DriverProfileRecord>(
             predicate: #Predicate { $0.id == id })
         return try? modelContext.fetch(descriptor).first?.profile
+        #endif
     }
 
     /// New profile starts with a copy of a random starter character so the
@@ -299,6 +315,9 @@ struct ProfilePickerView: View {
         SoundBank.shared.play("confirm_sparkle")
         appModel.selectedProfile = profile
         appModel.selectedDriver = starter
+        #if os(tvOS)
+        TVRaceSelection.restore(profile: profile.id, in: modelContext, app: appModel)
+        #endif
         HWTestSession.defaults.set(profile.id.uuidString, forKey: "lastProfileID")
         return true
     }
@@ -327,6 +346,9 @@ struct ProfilePickerView: View {
             appModel.selectedProfile = nil
             appModel.selectedDriver = nil
         }
+        #if os(tvOS)
+        TVRaceSelection.clear(profile: ownerID)
+        #endif
         if lastProfileID == record.id { HWTestSession.defaults.removeObject(forKey: "lastProfileID") }
         SoundBank.shared.play("piece_delete_pop")
     }

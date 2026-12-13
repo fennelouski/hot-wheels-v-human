@@ -1,6 +1,7 @@
 #if os(tvOS)
 import Foundation
 import Testing
+import SwiftData
 import GameController
 @testable import Hot_Wheels_v_Human
 
@@ -24,6 +25,65 @@ struct TVRaceDayTests {
         for course in WorldCourses.starters {
             #expect(deck.tracks.contains { $0.blueprint == course.blueprint })
         }
+    }
+
+    @Test func exactRacePicksSurviveLoginWithoutOverwritingTheGarage() throws {
+        let db = try ModelContainer(for: DriverProfileRecord.self, KidProfileRecord.self,
+                                    CarDesignRecord.self, TrackBlueprintRecord.self,
+                                    configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = db.mainContext
+        let owner = try KidProfileRecord(profile: KidProfile(id: UUID(), name: "Kid", colorHex: "#2266FF"))
+        let other = try KidProfileRecord(profile: KidProfile(id: UUID(), name: "Sibling", colorHex: "#FFD500"))
+        defer { TVRaceSelection.clear(profile: owner.id) }
+        var driver = DriverProfile.presets[4]
+        driver.id = UUID()
+        driver.name = "My driver"
+        driver.glasses = .squareShades
+        var car = CarDesign.presets[2]
+        car.id = UUID()
+        car.driver = DriverProfile.presets[0]
+        var track = WorldCourses.starters[4].blueprint
+        track.trackId = UUID()
+        context.insert(owner)
+        context.insert(other)
+        context.insert(try DriverProfileRecord(profile: driver, ownerProfileID: owner.id))
+        context.insert(try CarDesignRecord(design: car))
+        context.insert(try TrackBlueprintRecord(name: "Edited", blueprint: track))
+        try context.save()
+
+        let app = AppModel()
+        app.selectedProfile = owner.profile
+        try TVRaceSelection.remember(car: car, driver: driver, track: track, in: context, app: app)
+        #expect(context.carRecord(car.id)?.design == car)
+        let next = AppModel()
+        next.selectedProfile = owner.profile
+        next.selectedDriver = TVRaceSelection.driver(for: owner, in: context)
+        TVRaceSelection.restore(profile: owner.id, in: context, app: next)
+        #expect(next.selectedDriver == driver)
+        #expect(next.selectedDesign == car)
+        #expect(next.selectedBlueprint == track)
+        let deck = TVRaceDeck(selectedTrack: track, selectedCar: car, savedTracks: [], savedCars: [car],
+                              selectedDriver: driver, savedDrivers: [driver])
+        #expect(deck.drivers.count == DriverProfile.presets.count + 1)
+        #expect(deck.drivers.first == driver)
+        let racer = PlayerInfo(id: UUID(), name: driver.name, deviceRole: .tv)
+        let start = RaceCoordinator.raceEntries(players: [racer], designs: [(racer.id, next.stampedRaceDesign())],
+                                                config: TVRaceDeck.config(robots: 2, skill: .easy))
+        var expected = car
+        expected.driver = driver
+        #expect(start.entries.first?.1 == expected)
+        #expect(start.entries.count == 3)
+
+        other.lastUsedDriverID = driver.id
+        #expect(TVRaceSelection.driver(for: other, in: context) == nil)
+        TVRaceSelection.restore(profile: other.id, in: context, app: next)
+        #expect(next.selectedDesign == nil && next.selectedBlueprint == nil)
+        try TVRaceSelection.remember(car: CarDesign.presets[1], driver: DriverProfile.presets[3],
+                                     track: TrackBlueprint.skyweaver.blueprint, in: context, app: app)
+        TVRaceSelection.restore(profile: owner.id, in: context, app: next)
+        #expect(TVRaceSelection.driver(for: owner, in: context) == DriverProfile.presets[3])
+        #expect(next.selectedDesign == CarDesign.presets[1])
+        #expect(next.selectedBlueprint == TrackBlueprint.skyweaver.blueprint)
     }
 
     @Test func browseBothDirectionsAndChooseRivals() {

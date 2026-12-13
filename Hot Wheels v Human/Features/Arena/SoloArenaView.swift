@@ -40,8 +40,13 @@ struct SoloArenaView: View {
             let hub = LoopbackTransport.hub(playerCount: localPlayers)
             let coordinator = RaceCoordinator(transport: hub.host)
             let dashboards = hub.players.enumerated().map { index, transport in
-                DashboardModel(transport: transport,
-                               playerName: localPlayers == 1 ? "Solo Racer" : "Player \(index + 1)")
+                let fallback = localPlayers == 1 ? "Solo Racer" : "Player \(index + 1)"
+                #if os(tvOS)
+                let name = designs.indices.contains(index) ? designs[index].driver?.name : nil
+                return DashboardModel(transport: transport, playerName: name.flatMap { $0.isEmpty ? nil : $0 } ?? fallback)
+                #else
+                return DashboardModel(transport: transport, playerName: fallback)
+                #endif
             }
             coordinator.start()
             for dashboard in dashboards { dashboard.start() }

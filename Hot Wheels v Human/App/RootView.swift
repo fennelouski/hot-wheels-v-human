@@ -324,7 +324,16 @@ struct QuickPlayView: View {
     @State private var track = HWTestSession.isActive ? TrackBlueprint.presets[0].blueprint : TrackBlueprint.presets.randomElement()!.blueprint
 
     var body: some View {
-        SoloArenaView(designs: [appModel.stampedRaceDesign(car: car)], blueprint: track,
+        #if os(tvOS)
+        // The workshop button names its car and racer. A guest still gets
+        // instant play, and an unfinished saved track can't strand the race.
+        let ride = appModel.selectedDesign ?? (appModel.selectedProfile == nil ? car : CarDesign.presets[0])
+        let course = appModel.selectedBlueprint.flatMap { BlueprintValidator.validate($0).isValid ? $0 : nil } ?? track
+        #else
+        let ride = car
+        let course = track
+        #endif
+        SoloArenaView(designs: [appModel.stampedRaceDesign(car: ride)], blueprint: course,
                       config: MatchConfig(mode: .onePlayer, aiDifficulty: .medium))
             .onAppear { SoundBank.shared.play("grid_rev_anticipation") }
     }

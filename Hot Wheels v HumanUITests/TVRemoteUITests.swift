@@ -10,6 +10,50 @@ final class TVRemoteUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testRaceDayBrowseAndRememberExactGrid() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        let profile = try enterWorkshop(app)
+        try select(app.buttons["tv-home-robot"], in: app)
+        try expect("Robot should start with a rival", in: app) {
+            app.buttons["tv-grid-robots-1"].isSelected
+        }
+        try select(app.buttons["tv-grid-track-browse"], in: app)
+        let track = app.buttons["tv-browser-track-2"]
+        XCTAssertTrue(track.waitForExistence(timeout: 8))
+        XCTAssertEqual(track.label, "Afterglow")
+        screenshot("TV track shelf")
+        try select(track, in: app)
+        try select(app.buttons["tv-grid-car-next"], in: app)
+        try select(app.buttons["tv-grid-driver-browse"], in: app)
+        try select(app.buttons["tv-browser-driver-2"], in: app)
+        func checkGrid() throws {
+            try expect("The exact race picks must be shown", in: app) {
+                app.staticTexts["tv-grid-track"].label == "Afterglow" &&
+                app.staticTexts["tv-grid-car"].label == "Banana Bolt" &&
+                app.staticTexts["tv-grid-driver"].label == "Nova"
+            }
+        }
+        try checkGrid()
+        try focus(app.buttons["tv-grid-start"], in: app)
+        settle(1)
+        screenshot("TV driver car and course")
+        try select(app.buttons["tv-grid-start"], in: app)
+        try expect("Race with the chosen car", timeout: 40, in: app) {
+            app.buttons["race-boost"].firstMatch.exists && app.staticTexts["Banana Bolt"].exists
+        }
+        app.terminate()
+        app.launch()
+        try enterWorkshop(app, profileID: profile)
+        let quick = app.buttons["tv-home-quickPlay"]
+        XCTAssertTrue(quick.label.contains("Nova") && quick.label.contains("Banana Bolt"))
+        try select(app.buttons["tv-home-raceDay"], in: app)
+        try checkGrid()
+        try select(app.buttons["tv-grid-driver-next"], in: app)
+        try returnHome(app)
+        XCTAssertTrue(quick.label.contains("Nova"), "Browsing without starting must not replace the chosen driver")
+    }
+
     func testRaceDayStandaloneFromWorkshop() throws {
         let app = launch(["-HWTestSession", UUID().uuidString])
         _ = try enterWorkshop(app)

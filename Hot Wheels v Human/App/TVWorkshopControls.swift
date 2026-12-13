@@ -106,6 +106,9 @@ struct TVWorkshopHome: View {
                         Button {
                             appModel.selectedProfile = nil
                             appModel.selectedDriver = nil
+                            appModel.selectedDesign = nil
+                            appModel.selectedBlueprint = nil
+                            appModel.playerTwoDesign = nil
                         } label: {
                             Label(appModel.selectedProfile?.name ?? "Switch Player",
                                   systemImage: "person.crop.circle")
@@ -118,9 +121,16 @@ struct TVWorkshopHome: View {
                     NavigationLink {
                         QuickPlayView()
                     } label: {
-                        Label("QUICK PLAY!", systemImage: "play.fill")
-                            .font(.system(size: 38, weight: .black, design: .rounded))
-                            .frame(maxWidth: .infinity, minHeight: 90)
+                        HStack(spacing: 32) {
+                            Label("QUICK PLAY!", systemImage: "play.fill")
+                                .font(.system(size: 38, weight: .black, design: .rounded))
+                            Label(appModel.selectedDesign?.name ?? CarDesign.presets[0].name,
+                                  systemImage: "car.side.fill")
+                            Label(appModel.raceDriver.name, systemImage: "person.fill")
+                        }
+                        .font(.system(size: 25, weight: .bold, design: .rounded))
+                        .lineLimit(2).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 90)
                     }
                     .buttonStyle(TVWorkshopButtonStyle(selected: true))
                     .focused($focus, equals: .quickPlay)
@@ -178,11 +188,11 @@ struct TVWorkshopHome: View {
 
     private var hint: String {
         switch focus {
-        case .raceDay: "Choose your car, track and rivals. Race right here on Apple TV."
+        case .raceDay: "Choose your car, driver, track and rivals."
         case .iPad: "Join from an iPhone or iPad and use it as your dashboard."
         case .car: "Paint a car and try it on the track."
         case .track: "Build from scratch or change a world."
-        case .robot: "Take on a robot with your current car."
+        case .robot: "Pick a robot and build your starting grid."
         case .twoPlayer: "Take turns building, then race side by side."
         case .garage: "Pick a saved car or a new ride."
         case .racers: "Choose who sits behind the wheel."
@@ -196,7 +206,7 @@ struct TVWorkshopHome: View {
         case .raceDay: TVRaceDayView()
         case .car: CustomizerView()
         case .track: TrackBuilderView()
-        case .robot: RobotRacePickerView()
+        case .robot: TVRaceDayView(initialRobots: 1)
         case .garage: GarageView()
         case .twoPlayer: CustomizerSplitView()
         case .racers: CharacterSelectView()

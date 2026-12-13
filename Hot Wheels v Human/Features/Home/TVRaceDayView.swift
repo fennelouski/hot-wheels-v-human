@@ -7,9 +7,11 @@ import SwiftData
 struct TVRaceDeck {
     var tracks: [WorldCourses.Starter]
     var cars: [CarDesign]
+    var drivers: [DriverProfile]
 
     init(selectedTrack: TrackBlueprint?, selectedCar: CarDesign?,
-         savedTracks: [WorldCourses.Starter], savedCars: [CarDesign]) {
+         savedTracks: [WorldCourses.Starter], savedCars: [CarDesign],
+         selectedDriver: DriverProfile? = nil, savedDrivers: [DriverProfile] = []) {
         let courses = savedTracks + WorldCourses.starters + TrackBlueprint.starters
         var seen = Set<UUID>()
         var choices: [WorldCourses.Starter] = []
@@ -21,6 +23,9 @@ struct TVRaceDeck {
         tracks = choices.filter { seen.insert($0.blueprint.trackId).inserted }
         seen.removeAll()
         cars = ((selectedCar.map { [$0] } ?? []) + savedCars + CarDesign.presets)
+            .filter { seen.insert($0.id).inserted }
+        seen.removeAll()
+        drivers = ((selectedDriver.map { [$0] } ?? []) + savedDrivers + DriverProfile.presets)
             .filter { seen.insert($0.id).inserted }
     }
 
@@ -41,19 +46,27 @@ struct TVRaceDayView: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \TrackBlueprintRecord.name) private var tracks: [TrackBlueprintRecord]
     @Query(sort: \CarDesignRecord.name) private var cars: [CarDesignRecord]
+    @Query(sort: \DriverProfileRecord.name) private var drivers: [DriverProfileRecord]
     @State private var deck: TVRaceDeck?
+    var initialRobots = 0
 
     var body: some View {
         Group {
             if let deck {
-                TVRaceGrid(deck: deck)
+                TVRaceGrid(deck: deck, robots: initialRobots)
             } else {
                 ProgressView().onAppear {
                     // Decode the local garage once per visit, not per focus move.
                     deck = TVRaceDeck(selectedTrack: app.selectedBlueprint, selectedCar: app.selectedDesign,
                                       savedTracks: tracks.compactMap { record in
                                           record.blueprint.map { (record.name, $0) }
-                                      }, savedCars: cars.compactMap(\.design))
+                                      }, savedCars: cars.compactMap(\.design),
+                                      selectedDriver: app.selectedDriver,
+                                      savedDrivers: drivers.compactMap { record in
+                                          guard let id = app.selectedProfile?.id,
+                                                record.ownerProfileID == id else { return nil }
+                                          return record.profile
+                                      })
                 }
             }
         }
@@ -68,12 +81,18 @@ private struct TVRaceGrid: View {
     @Environment(AppModel.self) private var app
     @State private var track = 0
     @State private var car = 0
-    @State private var robots = 0
+    @Environment(\.modelContext) private var context
+    @State private var driver = 0
+    @State var robots: Int
+    @State private var racing = false
+    @State private var saveFailed = false
     @State private var skill: AIDifficulty = .medium
     @FocusState private var startFocused: Bool
 
     private var course: WorldCourses.Starter { deck.tracks[track] }
     private var vehicle: CarDesign { deck.cars[car] }
+
+    private var racer: DriverProfile { deck.drivers[driver] }
 
     var body: some View {
         let plan = course.blueprint
@@ -87,20 +106,25 @@ private struct TVRaceGrid: View {
                 Label(robots == 0 ? "Time trial" : "\(robots + 1) cars", systemImage: robots == 0 ? "stopwatch" : "car.2.fill")
                     .font(.system(size: 28, weight: .bold, design: .rounded)).foregroundStyle(.yellow)
             }
-            HStack(spacing: 40) {
-                picker("track", name: course.name, index: $track, total: deck.tracks.count) {
+            HStack(spacing: 28) {
+                picker(.track, name: course.name, index: $track, total: deck.tracks.count) {
                     TrackCanvasView(layout: TrackLayoutSolver.solve(plan))
-                        .padding(22)
+                        .padding(.horizontal, 14).padding(.vertical, 22)
                         .background(Color(cgColor: theme.skyTop).opacity(0.22))
-                        .overlay(alignment: .topLeading) {
+                        .overlay(alignment: .bottom) {
                             Label(theme.displayName, systemImage: theme.symbol)
-                                .padding(10).background(.black.opacity(0.7), in: Capsule()).padding(12)
+                                .padding(10).background(.black.opacity(0.7), in: Capsule()).padding(8)
                         }
                 }
-                picker("car", name: vehicle.name, index: $car, total: deck.cars.count) {
+                picker(.car, name: vehicle.name, index: $car, total: deck.cars.count) {
                     CarTurntableView(design: vehicle)
                         .id(vehicle.id)
-                        .allowsHitTesting(false)
+                        .background(halo(vehicle.paint.colorHex))
+                }
+                picker(.driver, name: racer.name, index: $driver, total: deck.drivers.count) {
+                    DriverPreviewView(driver: racer)
+                        .id(racer.id)
+                        .background(halo(racer.suitColorHex))
                 }
             }
             HStack(spacing: 18) {
@@ -128,9 +152,12 @@ private struct TVRaceGrid: View {
                 Label(issue, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange).frame(minHeight: 90)
             } else {
-                NavigationLink {
-                    SoloArenaView(designs: [app.stampedRaceDesign(car: vehicle)], blueprint: plan,
-                                  config: TVRaceDeck.config(robots: robots, skill: skill))
+                Button {
+                    do {
+                        try TVRaceSelection.remember(car: vehicle, driver: racer, track: plan,
+                                                     in: context, app: app)
+                        racing = true
+                    } catch { saveFailed = true }
                 } label: {
                     Label("Start Race", systemImage: "play.fill")
                         .font(.system(size: 34, weight: .black, design: .rounded))
@@ -144,20 +171,52 @@ private struct TVRaceGrid: View {
         .frame(maxWidth: 1540, maxHeight: 805)
         .font(.system(size: 22, weight: .bold, design: .rounded))
         .defaultFocus($startFocused, true)
+        .navigationDestination(isPresented: $racing) {
+            SoloArenaView(designs: [app.stampedRaceDesign(car: vehicle, driver: racer)], blueprint: plan,
+                          config: TVRaceDeck.config(robots: robots, skill: skill))
+        }
+        .alert("Couldn’t remember this setup", isPresented: $saveFailed) {
+            Button("Race Anyway") { racing = true }
+            Button("Back", role: .cancel) {}
+        }
     }
 
-    private func picker(_ kind: String, name: String, index: Binding<Int>, total: Int,
+    private func halo(_ hex: String) -> some View {
+        RadialGradient(colors: [Color(hex: hex).opacity(0.32), .clear],
+                       center: .center, startRadius: 12, endRadius: 260)
+    }
+
+    private func picker(_ item: TVRaceBrowser.Kind, name: String, index: Binding<Int>, total: Int,
                         @ViewBuilder art: () -> some View) -> some View {
-        VStack(spacing: 14) {
-            art()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.white.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 28))
-                .accessibilityHidden(true)
+        let kind = item.rawValue
+        return VStack(spacing: 14) {
+            NavigationLink {
+                TVRaceBrowser(deck: deck, kind: item, selection: index)
+            } label: {
+                VStack(spacing: 0) {
+                    HStack {
+                        Label("Browse \(kind.capitalized)s", systemImage: "square.grid.2x2.fill")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                    }
+                    .padding(.horizontal, 10).frame(height: 60)
+                    art()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .padding(.bottom, 14)
+            }
+            .buttonStyle(TVWorkshopButtonStyle(cornerRadius: 28))
+            .accessibilityLabel("Browse \(kind)s")
+            .accessibilityValue(name)
+            .accessibilityIdentifier("tv-grid-\(kind)-browse")
             HStack(spacing: 12) {
                 arrow(-1, for: kind, index: index, total: total)
                 VStack(spacing: 4) {
-                    Text(name).font(.system(size: 30, weight: .heavy, design: .rounded))
+                    Text(name).font(.system(size: 29, weight: .heavy, design: .rounded))
+                        .multilineTextAlignment(.center)
                         .lineLimit(2).minimumScaleFactor(0.72)
                         .accessibilityIdentifier("tv-grid-\(kind)")
                     Text("\(kind.capitalized) \(index.wrappedValue + 1) / \(total)")
@@ -179,7 +238,7 @@ private struct TVRaceGrid: View {
             SoundBank.shared.play("ui_tap")
         } label: {
             Image(systemName: step == 1 ? "chevron.right" : "chevron.left")
-                .frame(width: 62, height: 74)
+                .frame(width: 56, height: 74)
         }
         .buttonStyle(TVWorkshopButtonStyle())
         .accessibilityLabel("\(direction) \(kind)")
