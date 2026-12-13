@@ -1074,7 +1074,7 @@ final class TVRemoteUITests: XCTestCase {
         try focus(boost, in: app)
         settle(11)
         XCTAssertTrue(boost.hasFocus)
-        XCTAssertFalse(app.descendants(matching: .any)["race-field-markers"].firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["race-marker-seat-1"].firstMatch.exists)
         screenshot("TV default chase - follow")
         try leaveRace(in: app)
         XCTAssertTrue(app.buttons["tv-grid-start"].waitForExistence(timeout: 8))
@@ -1089,12 +1089,12 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertEqual(app.buttons["game-setting-wide-markers"].value as? String, "On")
         XCUIRemote.shared.press(.menu)
         try startTVFourCarGrid(app)
-        let pins = app.descendants(matching: .any)["race-field-markers"].firstMatch
+        let pins = app.descendants(matching: .any)["race-marker-seat-1"].firstMatch
         let camera = app.buttons["race-camera"]
         XCTAssertFalse(pins.exists)
         try focus(camera, in: app)
         try expect("All four get markers on a wide shot", timeout: 80, in: app) {
-            pins.exists && pins.value as? String == "4"
+            (1...4).allSatisfy { app.descendants(matching: .any)["race-marker-seat-\($0)"].firstMatch.exists }
         }
         XCTAssertTrue(camera.hasFocus)
         settle(2)

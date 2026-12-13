@@ -445,7 +445,11 @@ struct ArenaView: View {
             // TV's overscan); everything below stays inside the safe area.
             .ignoresSafeArea()
             #if os(tvOS)
-            TVRacePinOverlay(markers: markers)
+            .task {
+                if GamePreferences.shared.tvChaseFraming == .allRacers && GamePreferences.shared.tvWideRaceMarkers {
+                    await markers.prepare()
+                }
+            }
             #endif
             ArenaHUDView(session: coordinator.session,
                          mobileHost: mobileHost,
