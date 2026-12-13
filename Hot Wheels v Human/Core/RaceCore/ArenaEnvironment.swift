@@ -958,6 +958,7 @@ enum ArenaEnvironment {
     static func make(for trackID: UUID?, theme themeName: String? = nil,
                      scenery: [SceneryItem] = [], empty: Bool = false,
                      tunnels: [FootprintRect] = [],
+                     openings: [FootprintRect] = [],
                      relief: WorldRelief? = nil,
                      around footprint: FootprintRect?) async -> Entity {
         let theme = theme(named: themeName, for: trackID)
@@ -991,7 +992,7 @@ enum ArenaEnvironment {
             let ground: ModelEntity
             if let relief, !empty || relief.dressed {
                 field = await Task.detached(priority: .userInitiated) {
-                    relief.bake(flat: flatZone, mounds: mounds)
+                    relief.bake(flat: flatZone, mounds: mounds, openings: openings)
                 }.value
             }
             if let field, let carved = try? await WorldRelief.model(field) {
@@ -999,7 +1000,7 @@ enum ArenaEnvironment {
             } else {
                 field = nil
                 ground = ModelEntity(
-                    mesh: terrainMesh(flat: flatZone, mounds: mounds),
+                    mesh: terrainMesh(flat: flatZone, mounds: mounds, openings: openings),
                     materials: [await groundMaterial(theme)])
             }
             ground.name = "terrain"
@@ -1409,7 +1410,8 @@ enum ArenaEnvironment {
     /// 120 segments ≈ 0.75 m spacing — fine enough that a tunnel mound
     /// (radius ≥ 1.2) renders as a dome, not an aliased spike.
     private static func terrainMesh(flat: FootprintRect,
-                                    mounds: [TunnelMound] = []) -> MeshResource {
+                                    mounds: [TunnelMound] = [],
+                                    openings: [FootprintRect] = []) -> MeshResource {
         let n = 120
         var positions: [SIMD3<Float>] = []
         var uvs: [SIMD2<Float>] = []
@@ -1435,6 +1437,7 @@ enum ArenaEnvironment {
                 indices += [a, c, b, b, c, d]
             }
         }
+        TunnelPlan.carve(openings, positions: &positions, uvs: &uvs, indices: &indices)
         var descriptor = MeshDescriptor(name: "terrain")
         descriptor.positions = .init(positions)
         descriptor.textureCoordinates = .init(uvs)

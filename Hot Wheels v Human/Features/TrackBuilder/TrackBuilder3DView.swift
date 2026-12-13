@@ -430,8 +430,10 @@ struct TrackBuilder3DView: View {
             let resolvedTheme = ArenaEnvironment.theme(named: model.worldTheme, for: courseID).name
             let sculpt = (dressed || !model.worldEmpty)
                 && WorldRelief.applies(to: layout, theme: resolvedTheme, dressed: dressed)
-            let shapeKey = !sculpt ? ""
-                : "-\(model.types.hashValue)-\(model.portalExits.hashValue)-\(model.scenery.hashValue)"
+            let openings = TunnelPlan.openings(in: layout)
+            let mounds = TunnelPlan.moundFootprints(in: layout)
+            let shapeKey = !sculpt && openings.isEmpty && mounds.isEmpty ? ""
+                : "-\(model.types.hashValue)-\(model.portalExits.hashValue)-\(sculpt ? model.scenery.hashValue : 0)"
             let worldKey = "world-\(dressed)-\(shapeKey)\(courseID?.uuidString ?? "")-\(model.worldTheme ?? "auto")\(model.worldEmpty ? "-empty" : "")"
             if let world = root.children.first(where: {
                     $0.name.hasPrefix("world-") || $0.name.hasPrefix("building-world-") }),
@@ -454,8 +456,8 @@ struct TrackBuilder3DView: View {
                                                        layout: layout, props: items, dressed: dressed) : nil
                     let env = await ArenaEnvironment.make(
                         for: courseID, theme: theme, empty: empty,
-                        tunnels: sculpt ? TunnelPlan.moundFootprints(in: layout) : [], relief: relief,
-                        around: theme == nil && !dressed ? nil : footprint)
+                        tunnels: mounds, openings: openings, relief: relief,
+                        around: theme == nil && !dressed && openings.isEmpty && mounds.isEmpty ? nil : footprint)
                     guard world.name == "building-\(worldKey)" else { return }
                     world.children.removeAll()
                     // The whole starter can arrive in one frame. Its terrain

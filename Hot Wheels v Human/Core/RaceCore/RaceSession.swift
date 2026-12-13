@@ -281,7 +281,7 @@ final class RaceSession {
             let environment = await ArenaEnvironment.make(
                 for: blueprint.trackId, theme: blueprint.worldTheme,
                 scenery: scenery, empty: blueprint.worldEmpty ?? false,
-                tunnels: tunnels,
+                tunnels: tunnels, openings: TunnelPlan.openings(in: layout),
                 relief: trackFootprint.flatMap { WorldRelief(
                     theme: resolvedTheme, bounds: $0, layout: layout, props: scenery, dressed: dressed) },
                 around: trackFootprint)

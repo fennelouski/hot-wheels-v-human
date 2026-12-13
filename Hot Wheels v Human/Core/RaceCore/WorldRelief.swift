@@ -162,10 +162,11 @@ nonisolated struct WorldRelief: Sendable {
         var uv: [SIMD2<Float>] = []
         var triangles: [UInt32] = []
         var ink: CGImage?
+        var gridWidth = 0
 
         /// Match the diagonal of the render mesh under each ambient prop.
         func height(_ x: Float, _ z: Float) -> Float {
-            let n = Int(sqrt(Double(points.count)))
+            let n = gridWidth
             guard n >= 2 else { return 0 }
             var i = 0
             var j = 0
@@ -184,7 +185,8 @@ nonisolated struct WorldRelief: Sendable {
 
     /// Dense close to the course, sparse outside. One mesh, one material,
     /// no additional collision shapes or per-frame animation systems.
-    func bake(flat: FootprintRect, mounds: [ArenaEnvironment.TunnelMound]) -> Surface {
+    func bake(flat: FootprintRect, mounds: [ArenaEnvironment.TunnelMound],
+              openings: [FootprintRect] = []) -> Surface {
         let n = 164
         let guardSteps = 15
         let interior = Float(n - 2 * guardSteps)
@@ -201,7 +203,7 @@ nonisolated struct WorldRelief: Sendable {
         let xs = samples(bounds.minX, bounds.maxX)
         let zs = samples(bounds.minZ, bounds.maxZ)
         let step = Point(xs[guardSteps + 1] - xs[guardSteps], zs[guardSteps + 1] - zs[guardSteps])
-        var field = Surface()
+        var field = Surface(gridWidth: n + 1)
         let count = (n + 1) * (n + 1)
         var mask = [Float](repeating: 1, count: count)
         // Stamp only the relevant grid cells. Flatten an extra cell around
@@ -221,6 +223,7 @@ nonisolated struct WorldRelief: Sendable {
             }
         }
         for bed in beds { protect(bed, pad: 0.14) }
+        for opening in openings { protect(opening, pad: 0.40) }
         for p in props {
             let pad: Float = dressed ? min(1.8, p.visualScale * 0.52) : 0.62
             protect(FootprintRect(minX: p.x, minZ: p.z, maxX: p.x, maxZ: p.z), pad: pad)
@@ -285,6 +288,7 @@ nonisolated struct WorldRelief: Sendable {
                 }
             }
         }
+        TunnelPlan.carve(openings, positions: &field.points, uvs: &field.uv, indices: &field.triangles)
         field.ink = paint()
         return field
     }
