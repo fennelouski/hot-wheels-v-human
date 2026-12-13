@@ -13,3 +13,14 @@ Files (as built — geometry facts in PieceCatalog.swift's header comment)
 - `RandomTrackGenerator.swift` — NOT built yet; arrives with the "shuffle" button in Phase 5 (BUILD-ORDER).
 
 Tests in `Hot Wheels v HumanTests/TrackKitTests.swift`: closed-circuit fixture, overlap/missing-gate rejections, underground acceptance, portal pairing + teleport, spline arc-length monotonicity + density, loop apex height, lane offset bounds, ghost pieces hiding their visuals (legs included) while keeping their collision, and the builder's sticky ghost mode. `TunnelTests.swift` covers the tunnel: an arch at each end of a dig, the exit arch landing on the seam the next piece starts from, multi-level digs and hill RUNS still putting the arch on the surface, a never-surfacing track getting none, ramps excluded from the mounds, the dirt dome measuring ~0 at the arch, lamp spacing/frames, no lamp stranded in a portal gap, and a ghost dig's tunnel going ghostly with it.
+
+## Midway toy kit
+
+`Midway.swift` defines 12 original, faceted decorations in metres. Geometry is batched per rigid part; `MidwayFactory` caches unplaced RealityKit prototypes by piece and paint finish, then clones before placing. `AmbientMotionSystem` uses local spin axes, so the wheel turns on Z while every cabin counter-rotates. The carousel, balloon and tower use the same motion policy as other props. Motion is cosmetic; arena pieces have no physics collision.
+
+Boardwalk cells extend the existing 0.35 m pedestrian graph and do not attract traffic. Kiosks count as shop destinations. Regenerate shelf art directly from the canonical shapes on the Mac from the repo root:
+
+```sh
+swiftc -O "Hot Wheels v Human/Core/TrackKit/Midway.swift" tools/render_midway.swift -o /tmp/render-midway
+/tmp/render-midway "Hot Wheels v Human/Resources/Thumbs"
+```

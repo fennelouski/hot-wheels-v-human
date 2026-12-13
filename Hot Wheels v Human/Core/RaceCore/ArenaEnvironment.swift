@@ -23,7 +23,8 @@ import RealityKit
 /// coin-only SpinComponent; spin is deliberately not an OrbitAnimation —
 /// that orbits a centre, so at radius 0 nothing turns.)
 struct AmbientMotionComponent: Component {
-    var spin: Float = 0            // rad/s about +Y; exclusive with sway
+    var spin: Float = 0            // rad/s about spinAxis; exclusive with sway
+    var spinAxis = SIMD3<Float>(0, 1, 0) // Local axis; the Ferris wheel turns about Z.
     var bobAmplitude: Float = 0    // metres of vertical sine
     var bobRate: Float = 0         // rad/s
     var swayAngle: Float = 0       // roll wobble, radians
@@ -49,7 +50,7 @@ struct AmbientMotionSystem: System {
             let t = motion.time + motion.phase
             if motion.spin != 0 {
                 entity.orientation *= simd_quatf(angle: motion.spin * dt,
-                                                 axis: [0, 1, 0])
+                                                 axis: motion.spinAxis)
             } else if motion.swayAngle != 0 {
                 let roll = sin(t * motion.swayRate) * motion.swayAngle
                 entity.orientation = motion.baseOrientation

@@ -64,7 +64,29 @@ struct TrackBuilderView: View {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    if model.decorating {
+                    if model.decorating, let finish = model.pickedFinish {
+                        HStack(spacing: 12) {
+                            Button { model.repaintPickedScenery() } label: {
+                                Label("Paint", systemImage: "paintpalette.fill")
+                                    .frame(minHeight: 60)
+                            }
+                            .accessibilityIdentifier("midwayPaint")
+                            .accessibilityValue(finish.rawValue.capitalized)
+                            Button { model.rotatePickedScenery() } label: {
+                                Label("Turn", systemImage: "rotate.right")
+                                    .frame(minHeight: 60)
+                            }
+                            Button { model.movingIndex = nil } label: {
+                                Label("Done", systemImage: "checkmark")
+                                    .frame(minHeight: 60)
+                            }
+                        }
+                        .font(.system(size: 18, weight: .heavy, design: .rounded))
+                        .buttonStyle(.bordered).tint(.yellow)
+                        .padding(8)
+                        .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 20))
+                        .padding(10)
+                    } else if model.decorating {
                         Text(model.movingIndex != nil ? "Tap where it should go — tap it again to spin it!"
                              : model.placingModel != nil ? "Tap the ground to place it!"
                              : "Pick a decoration below — or tap one you placed to move it!")
@@ -137,6 +159,7 @@ struct TrackBuilderView: View {
         .background(Color(red: 0.09, green: 0.10, blue: 0.16))
         .foregroundStyle(.white)
         .onChange(of: model.types) { savedName = nil }
+        .onChange(of: model.scenery) { savedName = nil }
         .alert("Couldn't save this track", isPresented: $saveFailed) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -272,7 +295,7 @@ struct TrackBuilderView: View {
                                 }
                         }
                     }
-                    ForEach(TrackBlueprint.presets, id: \.blueprint.trackId) { preset in
+                    ForEach(TrackBuilderModel.starters, id: \.blueprint.trackId) { preset in
                         trackChip(name: preset.name, blueprint: preset.blueprint, saved: false)
                     }
                 }
@@ -344,6 +367,7 @@ struct DecorPaletteView: View {
          ["street-straight", "street-cross", "street-bend", "street-tee",
           "street-end", "street-barrier-a", "street-barrier-b",
           "street-square", "city-path-long", "city-path-short"]),
+        ("Midway", "sparkles", Midway.allCases.map(\.rawValue)),
         ("People", "figure.walk",
          ["person-a", "person-b", "person-c", "person-d"]),
         ("Cars", "car.fill",
@@ -384,6 +408,7 @@ struct DecorPaletteView: View {
                     ForEach(Self.groups[worldIndex].2, id: \.self) { prop in
                         let picked = model.placingModel == prop
                         Button {
+                            model.movingIndex = nil
                             model.placingModel = picked ? nil : prop
                             SoundBank.shared.play("confirm_sparkle")
                         } label: {
@@ -396,7 +421,8 @@ struct DecorPaletteView: View {
                                             in: RoundedRectangle(cornerRadius: 12))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(prop)
+                        .accessibilityLabel(Midway(rawValue: prop)?.title ?? prop)
+                        .accessibilityIdentifier(prop)
                     }
                 }
                 .padding(.horizontal, 16)

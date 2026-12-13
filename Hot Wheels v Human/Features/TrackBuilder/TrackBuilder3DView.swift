@@ -159,7 +159,10 @@ struct TrackBuilder3DView: View {
         let span = max(maxX - minX, maxZ - minZ, maxY * 2)
         let target = SIMD3<Float>((minX + maxX) / 2, maxY * 0.35,
                                   (minZ + maxZ) / 2) + pan
-        let distance = max(1.2, span) * zoom
+        // The near corner of a square layout projects beyond the longest
+        // single side. Include that diagonal in both the camera and tap ray.
+        let diagonal = simd_length(SIMD2(maxX - minX, maxZ - minZ))
+        let distance = max(1.2, span, 0.93 * diagonal) * zoom
         let offset = SIMD3<Float>(sin(azimuth) * cos(elevation),
                                   sin(elevation),
                                   cos(azimuth) * cos(elevation)) * distance

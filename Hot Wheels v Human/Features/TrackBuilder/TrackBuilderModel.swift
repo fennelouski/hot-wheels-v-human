@@ -236,10 +236,11 @@ final class TrackBuilderModel {
     /// predictable. Everything else lands on a random quarter turn —
     /// tidy but not stamped.
     private static func isTile(_ model: String) -> Bool {
-        model.hasPrefix("street-") || model.hasPrefix("city-path")
+        model.hasPrefix("street-") || model.hasPrefix("city-path") || Midway(rawValue: model) != nil
     }
 
     private static func snapped(_ value: Float, model: String) -> Float {
+        if let grid = Midway(rawValue: model)?.grid { return (value / grid).rounded() * grid }
         if model.hasPrefix("street-") { return (value / 0.7).rounded() * 0.7 }
         if model.hasPrefix("city-path") { return (value / 0.35).rounded() * 0.35 }
         return value
@@ -278,6 +279,18 @@ final class TrackBuilderModel {
         guard let index = movingIndex, scenery.indices.contains(index) else { return }
         scenery[index].yaw += .pi / 2
         SoundBank.shared.play("track_snap_connect")
+    }
+
+    var pickedFinish: Midway.Finish? {
+        guard let index = movingIndex, scenery.indices.contains(index),
+              Midway(rawValue: scenery[index].model) != nil else { return nil }
+        return scenery[index].finish.flatMap(Midway.Finish.init) ?? .carnival
+    }
+
+    func repaintPickedScenery() {
+        guard let index = movingIndex, let next = pickedFinish?.next else { return }
+        scenery[index].finish = next == .carnival ? nil : next.rawValue
+        SoundBank.shared.play("confirm_sparkle")
     }
 
     /// The TV's selected-item inspector can remove any decoration, not

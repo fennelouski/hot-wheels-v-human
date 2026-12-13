@@ -46,6 +46,34 @@ final class WorkshopTryItUITests: XCTestCase {
         snap(app, "track-3-back-on-workbench")
     }
 
+    @MainActor
+    func testMidwayWorkshopAndRace() throws {
+        let app = launch("--trackbuilder")
+        tap(app, "Midway Dash")
+        XCTAssertTrue(app.staticTexts["13 pieces"].waitForExistence(timeout: 10))
+        app.buttons["decorateToggle"].tap()
+        tap(app, "Midway")
+        XCTAssertTrue(app.buttons["midway-ferris-wheel"].waitForExistence(timeout: 5))
+        settle(seconds: 3)
+        snap(app, "Midway iPad workshop")
+        app.buttons["midway-balloon"].tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: 0.44)).tap()
+        settle(seconds: 1)
+        snap(app, "Midway iPad balloon")
+        button(app, "Race it").tap()
+        let camera = app.buttons["race-camera"]
+        XCTAssertTrue(camera.waitForExistence(timeout: 10))
+        camera.tap()
+        let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'")).firstMatch
+        let moving = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            speed.exists && (Double(speed.label.prefix { $0.isNumber || $0 == "." }) ?? 0) > 0.2
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [moving], timeout: 25), .completed)
+        snap(app, "Midway iPad on track")
+        closeCover(app)
+        XCTAssertTrue(app.staticTexts["13 pieces"].waitForExistence(timeout: 10))
+    }
+
     /// Customizer: repaint, test drive the unsaved car, come back to it.
     @MainActor
     func testCustomizerTestDrive() throws {

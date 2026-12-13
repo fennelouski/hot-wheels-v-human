@@ -200,7 +200,7 @@ enum SceneryPlacer {
         for item in items {
             let cell = SIMD2(Int32((item.x / 0.35).rounded()),
                              Int32((item.z / 0.35).rounded()))
-            if item.model.hasPrefix("city-path") {
+            if item.model.hasPrefix("city-path") || item.model == Midway.deck.rawValue {
                 cells.insert(cell)
             } else if item.model == "street-square" {
                 cells.insert(cell)
@@ -216,6 +216,7 @@ enum SceneryPlacer {
     static func isBuilding(_ model: String) -> Bool {
         model.hasPrefix("city-house") || model.hasPrefix("city-shop")
             || model.hasPrefix("city-skyscraper")
+            || model == Midway.tickets.rawValue || model == Midway.treats.rawValue
     }
 
     static func handBuildingCells(in items: [SceneryItem]) -> Set<SIMD2<Int32>> {
@@ -266,7 +267,11 @@ enum SceneryPlacer {
     /// AssetStore, sky-stuff is generated, barrier roads are composed.
     /// (Tests use this too — it is the definition of "this palette entry
     /// actually works".)
-    static func entity(for model: String, assets: AssetStore? = nil) async -> Entity? {
+    static func entity(for model: String, assets: AssetStore? = nil,
+                       finish: String? = nil) async -> Entity? {
+        if let piece = Midway(rawValue: model) {
+            return try? MidwayFactory.make(piece, finish: finish.flatMap(Midway.Finish.init) ?? .carnival)
+        }
         if SpaceStuff.isSpaceStuff(model) {
             return await SpaceStuff.make(model)
         }
@@ -318,7 +323,7 @@ enum SceneryPlacer {
         let root = Entity()
         root.name = name(for: items)
         for (index, item) in items.enumerated() {
-            guard let entity = await entity(for: item.model, assets: assets) else { continue }
+            guard let entity = await entity(for: item.model, assets: assets, finish: item.finish) else { continue }
             entity.name = "decor-item-\(index)"
             // Sky-stuff floats where placed; everything else sits down.
             let height = SpaceStuff.isSpaceStuff(item.model)

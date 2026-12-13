@@ -183,6 +183,38 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertEqual(app.buttons["tvTrackSelectedGhost"].label, "Make solid", "The saved ghost flag must load on its original piece")
     }
 
+    func testMidwayRemotePlacementAndRace() throws {
+        let app = launch(["--trackbuilder"])
+        try select(button("Library", in: app), in: app)
+        try select(app.buttons["tvTrackPreset-4D494457-4159-4000-8000-000000000001"], in: app)
+        XCTAssertTrue(app.staticTexts["13 pieces"].exists)
+        try select(button("Decorate", in: app), in: app)
+        try select(button("Midway", in: app), in: app)
+        settle(2)
+        screenshot("Midway Apple TV workshop")
+        try select(app.buttons["tvTrackDecoration-midway-star-gate"], in: app)
+        try select(app.buttons["tvTrackMoveCursor"], in: app)
+        try focus(app.buttons["tvTrackRemoteCursor"], in: app)
+        XCUIRemote.shared.press(.right)
+        XCUIRemote.shared.press(.select)
+        try expect("Place a Midway gate from the remote", in: app) {
+            app.staticTexts["Decoration placed"].exists
+        }
+        try select(app.buttons["tvTrackRotateDecoration"], in: app)
+        try select(app.buttons["tvTrackPaint"], in: app)
+        XCTAssertTrue(app.buttons["tvTrackPaint"].label.contains("Lagoon"))
+        try select(button("Race it!", in: app), in: app)
+        try expect("Midway must launch a race", in: app) {
+            app.buttons["race-camera"].exists && app.buttons["race-preview-close"].exists
+        }
+        try select(app.buttons["race-camera"], in: app)
+        let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'")).firstMatch
+        try expect("Race through the Midway in chase view", timeout: 25, in: app) {
+            speed.exists && (Double(speed.label.prefix { $0.isNumber || $0 == "." }) ?? 0) > 0.2
+        }
+        screenshot("Midway Apple TV race")
+    }
+
     func testTV04PortalAndDecorationUseDirectionalCursor() throws {
         let app = launch(["--trackbuilder"])
         try select(app.buttons["tvTrackAppend-straight"], in: app)

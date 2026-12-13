@@ -40,6 +40,9 @@ nonisolated struct SceneryItem: Codable, Equatable, Hashable, Sendable {
     var x: Float
     var z: Float
     var yaw: Float
+    /// Nil preserves original artwork and the original save format. Unknown
+    /// finishes fall back to the default paint instead of losing a track.
+    var finish: String?
 }
 
 nonisolated struct TrackBlueprint: Codable, Equatable, Sendable {

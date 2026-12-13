@@ -235,6 +235,11 @@ struct TVTrackBuilderView: View {
                     action("Rotate quarter turn", symbol: "rotate.right", id: "tvTrackRotateDecoration") {
                         model.rotatePickedScenery()
                     }
+                    if let finish = model.pickedFinish {
+                        action("Paint: \(finish.rawValue.capitalized)", symbol: "paintpalette.fill", id: "tvTrackPaint") {
+                            model.repaintPickedScenery()
+                        }
+                    }
                     action("Remove selected", symbol: "trash", id: "tvTrackRemoveDecoration") {
                         model.removePickedScenery()
                         message = "Decoration removed"
@@ -392,7 +397,7 @@ struct TVTrackBuilderView: View {
                 }
             }
             title("Starter tracks")
-            ForEach(TrackBlueprint.presets, id: \.blueprint.trackId) { preset in
+            ForEach(TrackBuilderModel.starters, id: \.blueprint.trackId) { preset in
                 Button { loadTrack(preset.blueprint, name: preset.name) } label: {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(preset.name).font(.system(size: 25, weight: .bold, design: .rounded))
@@ -652,7 +657,7 @@ struct TVTrackBuilderView: View {
     }
 
     private func decorationName(_ model: String) -> String {
-        model.replacingOccurrences(of: "-", with: " ").capitalized
+        Midway(rawValue: model)?.title ?? model.replacingOccurrences(of: "-", with: " ").capitalized
     }
 }
 #endif
