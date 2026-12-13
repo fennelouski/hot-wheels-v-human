@@ -227,6 +227,16 @@ nonisolated struct WorldRelief: Sendable {
         for p in props {
             let pad: Float = dressed ? min(1.8, p.visualScale * 0.52) : 0.62
             protect(FootprintRect(minX: p.x, minZ: p.z, maxX: p.x, maxZ: p.z), pad: pad)
+            if dressed, p.x.isFinite, p.z.isFinite {
+                // The outer grid cells are bigger than the close-up cells.
+                // Keep every vertex that interpolates this prop's contact
+                // point level, instead of assuming a uniform grid step.
+                let col = max(1, xs.firstIndex { $0 >= p.x } ?? n)
+                let row = max(1, zs.firstIndex { $0 >= p.z } ?? n)
+                for j in (row - 1)...row {
+                    for i in (col - 1)...col { mask[j * (n + 1) + i] = 0 }
+                }
+            }
         }
         let stepped = terraces
         let island = lagoon
