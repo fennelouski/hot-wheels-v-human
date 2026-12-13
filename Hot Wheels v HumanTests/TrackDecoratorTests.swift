@@ -24,7 +24,7 @@ struct TrackDecoratorTests {
             #expect(TrackDecorator.additions(for: decoded).isEmpty)
             let spans = model.layout.pieces.map(\.worldFootprint)
             for (i, item) in model.scenery.enumerated().suffix(count) {
-                let r = TrackDecorator.radius(item.model)
+                let r = TrackDecorator.radius(of: item)
                 #expect(abs(item.x) + r < 45 && abs(item.z) + r < 45)
                 let clear = spans.allSatisfy { rect in
                     let x = min(max(rect.minX, item.x), rect.maxX)
@@ -33,7 +33,7 @@ struct TrackDecoratorTests {
                 }
                 #expect(clear, "\(name) / \(item.model) touches the track")
                 let spaced = model.scenery.prefix(i).allSatisfy { other in
-                    hypot(item.x - other.x, item.z - other.z) > r + TrackDecorator.radius(other.model)
+                    hypot(item.x - other.x, item.z - other.z) > r + TrackDecorator.radius(of: other)
                 }
                 #expect(spaced)
             }
@@ -54,6 +54,7 @@ struct TrackDecoratorTests {
             let additions = TrackDecorator.additions(for: bare)
             #expect(additions.count >= 42, "\(name) should read as a full world: \(additions.count)")
             #expect(Set(additions.map(\.model)).count >= 6, "\(name) lacks depth or variety")
+            #expect(additions.filter { $0.visualScale >= 2 }.count >= 4)
             let pieces = TrackLayoutSolver.solve(bare).pieces
             let band = max(1, pieces.count / 4)
             for start in stride(from: 0, to: band * 4, by: band) {
@@ -98,6 +99,24 @@ struct TrackDecoratorTests {
         #expect(model.scenery == copy.scenery)
         model.load(preset: copy)
         #expect(!model.canUndoAutoDecoration)
+    }
+
+    @Test func legacyPropsDecodeUnscaledAndDressedPropsRenderAtTheirSavedSize() async throws {
+        let legacy = Data(#"{"model":"food-cake","x":0,"z":0,"yaw":0}"#.utf8)
+        let decoded = try JSONDecoder().decode(SceneryItem.self, from: legacy)
+        #expect(decoded.sceneScale == nil && decoded.visualScale == 1)
+        var landmark = decoded
+        landmark.sceneScale = 2.65
+        let roundTrip = try JSONDecoder().decode(SceneryItem.self, from: JSONEncoder().encode(landmark))
+        let root = await SceneryPlacer.spawn([decoded, roundTrip])
+        let regular = try #require(root.findEntity(named: "decor-item-0"))
+        let enlarged = try #require(root.findEntity(named: "decor-item-1"))
+        #expect(enlarged.visualBounds(relativeTo: root).extents.x
+                > regular.visualBounds(relativeTo: root).extents.x * 2.5)
+        landmark.sceneScale = 9999
+        #expect(landmark.visualScale == 2.8)
+        landmark.sceneScale = .nan
+        #expect(landmark.visualScale == 1)
     }
 
     @Test func everyChosenModelLoadsAndFitsItsClearance() async throws {

@@ -55,6 +55,10 @@ enum TrackDecorator {
         return 1
     }
 
+    static func radius(of item: SceneryItem) -> Float {
+        radius(item.model) * item.visualScale
+    }
+
     private static func clear(_ point: SIMD2<Float>, of rect: FootprintRect, radius: Float) -> Bool {
         let dx = max(0, rect.minX - point.x, point.x - rect.maxX)
         let dz = max(0, rect.minZ - point.y, point.y - rect.maxZ)
@@ -63,9 +67,9 @@ enum TrackDecorator {
     }
 
     private static func separate(_ item: SceneryItem, from others: [SceneryItem]) -> Bool {
-        let margin = radius(item.model) + 0.08
+        let margin = radius(of: item) + 0.08
         return others.allSatisfy { other in
-            let separation = margin + radius(other.model)
+            let separation = margin + radius(of: other)
             let delta = SIMD2(item.x - other.x, item.z - other.z)
             return simd_length_squared(delta) >= separation * separation
         }
@@ -88,7 +92,7 @@ enum TrackDecorator {
         }
         var plan: [SceneryItem] = []
 
-        func place(_ model: String, at index: Int, side: Float, setback: Float, offset: Float) {
+        func place(_ model: String, at index: Int, side: Float, setback: Float, offset: Float, scale: Float = 1) {
             let axis = rotated([1, 0, 0], by: pieces[index].entryYaw)
             let normal = SIMD2(axis.x, axis.z) * side
             let tangent = SIMD2(-normal.y, normal.x)
@@ -96,7 +100,7 @@ enum TrackDecorator {
             let center = SIMD2(rect.minX + rect.maxX, rect.minZ + rect.maxZ) / 2
             let halfWidth = (abs(normal.x) * (rect.maxX - rect.minX)
                            + abs(normal.y) * (rect.maxZ - rect.minZ)) / 2
-            let r = radius(model)
+            let r = radius(model) * scale
             // Tight loops and crossings can occupy an entire side. Try the
             // other verge before moving the scene farther into the landscape.
             let seatOptions: [(Float, Float)] = [(0, 1), (0, -1), (0.9, 1), (0.9, -1),
@@ -107,7 +111,8 @@ enum TrackDecorator {
                 guard max(abs(point.x), abs(point.y)) + r < edge,
                       spans.allSatisfy({ clear(point, of: $0, radius: r) }) else { continue }
                 let item = SceneryItem(model: model, x: point.x, z: point.y,
-                                       yaw: atan2(-outward.x, -outward.y))
+                                       yaw: atan2(-outward.x, -outward.y),
+                                       sceneScale: scale == 1 ? nil : scale)
                 guard separate(item, from: plan) else { continue }
                 let matchingSeat = original.contains { $0.x == item.x && $0.z == item.z && $0.model == item.model }
                 guard matchingSeat || separate(item, from: original) else { continue }
@@ -124,18 +129,21 @@ enum TrackDecorator {
                 let side: Float = ordinal.isMultiple(of: 2) ? 1 : -1
                 switch layer {
                 case 0:
-                    place(kit.landmarks[ordinal % 2], at: index, side: side, setback: 0.85, offset: 0)
+                    let isGatewayOrVista = ordinal == 0 || ordinal == districts.count - 1 || ordinal % 4 == 2
+                    place(kit.landmarks[ordinal % 2], at: index, side: side, setback: 0.75,
+                          offset: isGatewayOrVista ? 0.3 : 0, scale: isGatewayOrVista ? 2.25 : 1.35)
                 case 1:
                     guard districtCount >= 3 else { continue }
                     place(kit.backdrop, at: index, side: -side, setback: 2.3,
-                          offset: ordinal.isMultiple(of: 2) ? 0.65 : -0.65)
+                          offset: ordinal.isMultiple(of: 2) ? 0.65 : -0.65,
+                          scale: ordinal % 4 == 1 ? 2.65 : 1.55)
                 case 2:
                     place(kit.accents[ordinal % 3], at: index, side: side, setback: 0.35, offset: -1.15)
                 case 3:
                     place(kit.accents[(ordinal + 1) % 3], at: index, side: -side, setback: 0.45, offset: 1.25)
                 default:
                     guard districtCount >= 3 else { continue }
-                    place(kit.landmarks[(ordinal + 1) % 2], at: index, side: side, setback: 2.65, offset: 1.45)
+                    place(kit.landmarks[(ordinal + 1) % 2], at: index, side: side, setback: 2.65, offset: 1.45, scale: 1.4)
                 }
             }
         }

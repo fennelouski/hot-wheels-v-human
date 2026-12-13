@@ -325,6 +325,7 @@ enum SceneryPlacer {
         for (index, item) in items.enumerated() {
             guard let entity = await entity(for: item.model, assets: assets, finish: item.finish) else { continue }
             entity.name = "decor-item-\(index)"
+            entity.scale *= item.visualScale
             // Sky-stuff floats where placed; everything else sits down.
             let height = SpaceStuff.isSpaceStuff(item.model)
                 ? SpaceStuff.floatHeight(item.model) : 0

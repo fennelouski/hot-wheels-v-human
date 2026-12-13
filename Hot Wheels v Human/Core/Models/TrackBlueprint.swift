@@ -79,6 +79,14 @@ nonisolated struct SceneryItem: Codable, Equatable, Hashable, Sendable {
     /// Nil preserves original artwork and the original save format. Unknown
     /// finishes fall back to the default paint instead of losing a track.
     var finish: String?
+    /// World dressing can use larger props for focal landmarks. Unset
+    /// keeps handmade props and older saves at their original size.
+    var sceneScale: Float? = nil
+
+    var visualScale: Float {
+        guard let sceneScale, sceneScale.isFinite else { return 1 }
+        return max(0.75, min(2.8, sceneScale))
+    }
 }
 
 nonisolated struct TrackBlueprint: Codable, Equatable, Sendable {
