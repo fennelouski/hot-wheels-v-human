@@ -457,6 +457,7 @@ enum TunnelDressing {
                 arch.addChild(strip)
             }
         }
+        arch.components.set(TrackVisualComponent(isGhost: mouth.isGhost))
         return arch
     }
 
