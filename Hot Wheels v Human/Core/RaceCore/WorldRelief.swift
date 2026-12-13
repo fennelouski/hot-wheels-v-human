@@ -186,7 +186,7 @@ nonisolated struct WorldRelief: Sendable {
     /// Dense close to the course, sparse outside. One mesh, one material,
     /// no additional collision shapes or per-frame animation systems.
     func bake(flat: FootprintRect, mounds: [ArenaEnvironment.TunnelMound],
-              openings: [FootprintRect] = []) -> Surface {
+              openings: [FootprintRect] = [], presentation: GroundPresentation = .playing) -> Surface {
         let n = 164
         let guardSteps = 15
         let interior = Float(n - 2 * guardSteps)
@@ -306,13 +306,13 @@ nonisolated struct WorldRelief: Sendable {
             }
         }
         TunnelPlan.carve(openings, positions: &field.points, uvs: &field.uv, indices: &field.triangles)
-        field.ink = paint()
+        field.ink = paint(presentation: presentation)
         return field
     }
 
     /// Paint in world coordinates. Distances and the shoreline don't change
     /// with editor zoom, viewport size, local road paint or texture tiling.
-    private func paint() -> CGImage? {
+    private func paint(presentation: GroundPresentation) -> CGImage? {
         let side = 1536
         guard
             let ctx = CGContext(
@@ -442,6 +442,7 @@ nonisolated struct WorldRelief: Sendable {
                 stroke(path, 0.026, ink.shore, 0.48)
             }
         }
+        presentation.overlay(on: ctx, bounds: frame)
         // Beyond this close-up rectangle the UVs clamp to its outside
         // texels. Fade to a single colour so highlights and riverbanks
         // don't drag in vertical streaks all the way to the horizon.

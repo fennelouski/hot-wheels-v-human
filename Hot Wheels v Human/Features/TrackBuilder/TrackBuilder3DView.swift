@@ -456,7 +456,7 @@ struct TrackBuilder3DView: View {
                                                        layout: layout, props: items, dressed: dressed) : nil
                     let env = await ArenaEnvironment.make(
                         for: courseID, theme: theme, empty: empty,
-                        tunnels: mounds, openings: openings, relief: relief,
+                        tunnels: mounds, openings: openings, relief: relief, presentation: .building,
                         around: theme == nil && !dressed && openings.isEmpty && mounds.isEmpty ? nil : footprint)
                     guard world.name == "building-\(worldKey)" else { return }
                     world.children.removeAll()

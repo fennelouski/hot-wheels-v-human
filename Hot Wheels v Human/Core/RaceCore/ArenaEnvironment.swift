@@ -16,6 +16,7 @@
 import CoreGraphics
 import Foundation
 import RealityKit
+import UIKit
 
 /// Idle life for decorations — coins spin, ships and spacecraft bob and
 /// roll, flags and trees sway. One component, driven by sines off a
@@ -927,9 +928,6 @@ enum ArenaEnvironment {
     private static let halfPiF = Float.pi / 2
     nonisolated static let groundSize: Float = 90
     private static let skyRadius: Float = 70
-    /// Texture repeats across the ground: 4 m per repeat, 2×2 checks each
-    /// → 2 m play-mat squares.
-    private static let groundTiles: Float = 22.5
 
     /// Seeded LCG — same track, same world, every launch.
     private struct Dice {
@@ -960,6 +958,7 @@ enum ArenaEnvironment {
                      tunnels: [FootprintRect] = [],
                      openings: [FootprintRect] = [],
                      relief: WorldRelief? = nil,
+                     presentation: GroundPresentation = .playing,
                      around footprint: FootprintRect?) async -> Entity {
         let theme = theme(named: themeName, for: trackID)
         let groundless = RaceTuning.groundlessThemes.contains(theme.name)
@@ -992,7 +991,7 @@ enum ArenaEnvironment {
             let ground: ModelEntity
             if let relief, !empty || relief.dressed {
                 field = await Task.detached(priority: .userInitiated) {
-                    relief.bake(flat: flatZone, mounds: mounds, openings: openings)
+                    relief.bake(flat: flatZone, mounds: mounds, openings: openings, presentation: presentation)
                 }.value
             }
             if let field, let carved = try? await WorldRelief.model(field) {
@@ -1000,8 +999,8 @@ enum ArenaEnvironment {
             } else {
                 field = nil
                 ground = ModelEntity(
-                    mesh: terrainMesh(flat: flatZone, mounds: mounds, openings: openings),
-                    materials: [await groundMaterial(theme)])
+                    mesh: terrainMesh(flat: flatZone, mounds: mounds, openings: openings, presentation: presentation),
+                    materials: [await groundMaterial(theme, presentation: presentation)])
             }
             ground.name = "terrain"
             ground.position.y = -0.03
@@ -1405,13 +1404,14 @@ enum ArenaEnvironment {
         return max(0, rolling * fade) + rim + mound
     }
 
-    /// Low-poly heightfield over the whole ground square, checker UVs
+    /// Low-poly heightfield over the whole ground square, world-space UVs
     /// matching the old flat plane. Normals come from MeshDescriptor.
     /// 120 segments ≈ 0.75 m spacing — fine enough that a tunnel mound
     /// (radius ≥ 1.2) renders as a dome, not an aliased spike.
     private static func terrainMesh(flat: FootprintRect,
                                     mounds: [TunnelMound] = [],
-                                    openings: [FootprintRect] = []) -> MeshResource {
+                                    openings: [FootprintRect] = [],
+                                    presentation: GroundPresentation) -> MeshResource {
         let n = 120
         var positions: [SIMD3<Float>] = []
         var uvs: [SIMD2<Float>] = []
@@ -1422,8 +1422,7 @@ enum ArenaEnvironment {
                 let z = -groundSize / 2 + Float(iz) / Float(n) * groundSize
                 positions.append([x, terrainHeight(x: x, z: z, flat: flat,
                                                    mounds: mounds), z])
-                uvs.append([Float(ix) / Float(n) * groundTiles,
-                            Float(iz) / Float(n) * groundTiles])
+                uvs.append(presentation.uv(x: x, z: z))
             }
         }
         var indices: [UInt32] = []
@@ -1569,16 +1568,23 @@ enum ArenaEnvironment {
     // MARK: Materials
 
     @MainActor
-    private static func groundMaterial(_ theme: Theme) async -> any RealityKit.Material {
+    private static func groundMaterial(_ theme: Theme,
+                                       presentation: GroundPresentation) async -> any RealityKit.Material {
         var material = PhysicallyBasedMaterial()
-        material.roughness = 1.0     // play mat, not a showroom floor
+        material.roughness = 1.0
         material.metallic = 0.0
-        if let image = checkerImage(theme),
-           let texture = try? await TextureResource(
-               image: image, options: .init(semantic: .color)) {
+        let image: CGImage?
+        switch presentation {
+        case .building:
+            image = checkerImage(theme)
+        case .playing:
+            let paint = GroundPaint(theme: theme.name, light: theme.groundLight, dark: theme.groundDark)
+            image = await Task.detached(priority: .userInitiated) { paint.image() }.value
+        }
+        if let image, let texture = try? await TextureResource(image: image, options: .init(semantic: .color)) {
             material.baseColor = .init(texture: .init(texture))
-            material.textureCoordinateTransform = .init(
-                scale: [groundTiles, groundTiles])
+        } else {
+            material.baseColor = .init(tint: .init(cgColor: theme.groundLight))
         }
         return material
     }
