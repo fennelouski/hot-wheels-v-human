@@ -36,14 +36,14 @@ struct GameSettingsView: View {
     private var chaseCamera: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label("Chase Camera", systemImage: "video.fill")
-                .font(.system(.title, design: .rounded, weight: .black))
+                .font(.system(.largeTitle, design: .rounded, weight: .black))
             HStack(spacing: 24) {
                 framing(.followMyCar, title: "Follow My Car", icon: "car.fill")
                 framing(.allRacers, title: "All Racers", icon: "arrow.up.left.and.arrow.down.right")
             }
             .focusSection()
             Text(preferences.tvChaseFraming == .followMyCar
-                 ? "Stay with your car until you finish or go out, then follow the field."
+                 ? "Follow the field once you finish or go out."
                  : "Keep all the racers in view as they spread out.")
                 .font(.system(.body, design: .rounded))
                 .foregroundStyle(.white.opacity(0.75))
@@ -67,7 +67,7 @@ struct GameSettingsView: View {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .accessibilityHidden(true)
             }
-            .font(.system(size: 29, weight: .heavy, design: .rounded))
+            .font(.system(size: 32, weight: .heavy, design: .rounded))
             .frame(maxWidth: .infinity, minHeight: 72)
             .padding(.horizontal, 8)
             .contentShape(Rectangle())
@@ -87,7 +87,11 @@ struct GameSettingsView: View {
                     Spacer(minLength: 12)
                     Label(value.wrappedValue ? "On" : "Off", systemImage: value.wrappedValue ? "checkmark.circle.fill" : "circle")
                 }
+                #if os(tvOS)
+                .font(.system(size: 32, weight: .heavy, design: .rounded))
+                #else
                 .font(.system(.title2, design: .rounded, weight: .heavy))
+                #endif
                 .frame(minHeight: 72)
                 .padding(.horizontal, 20)
                 .contentShape(Rectangle())
