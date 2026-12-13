@@ -47,6 +47,32 @@ final class WorkshopTryItUITests: XCTestCase {
     }
 
     @MainActor
+    func testDressWholeWorldWithOneTapAndUndo() throws {
+        let app = launch("--trackbuilder")
+        app.buttons["worldChip"].tap()
+        let candy = app.buttons["world-candy"]
+        XCTAssertTrue(candy.waitForExistence(timeout: 8))
+        candy.tap()
+        app.buttons["worldChip"].tap()
+        XCTAssertTrue(app.staticTexts["54 pieces"].waitForExistence(timeout: 8))
+        app.buttons["decorateToggle"].tap()
+        let dress = app.buttons["trackAutoDecorate"]
+        XCTAssertTrue(dress.waitForExistence(timeout: 8))
+        settle(seconds: 2)
+        snap(app, "World dressing iPad - before")
+        dress.tap()
+        let undo = app.buttons["trackUndoAutoDecorate"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.staticTexts["trackDecorationStatus"].label, "World dressed")
+        settle(seconds: 3)
+        snap(app, "World dressing iPad - after")
+        undo.tap()
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["54 pieces"].exists)
+        XCTAssertTrue(button(app, "Race it").isEnabled)
+    }
+
+    @MainActor
     func testWorldTour() throws {
         let app = launch("--trackbuilder")
         app.buttons["worldChip"].tap()

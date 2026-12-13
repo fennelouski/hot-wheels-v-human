@@ -26,6 +26,7 @@ struct TrackBuilderView: View {
     @State private var mapExpanded = false
     @State private var showingWorlds = false
     @State private var saveFailed = false
+    @State private var decorationStatus: String?
     @Query(sort: \TrackBlueprintRecord.name) private var savedRecords: [TrackBlueprintRecord]
 
     var body: some View {
@@ -103,6 +104,36 @@ struct TrackBuilderView: View {
                         .padding(8)
                         .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 20))
                         .padding(10)
+                    } else if model.decorating && model.movingIndex == nil && model.placingModel == nil {
+                        HStack(spacing: 10) {
+                            Button {
+                                let count = model.autoDecorate()
+                                decorationStatus = count > 0 ? "World dressed" : "No open spots"
+                            } label: {
+                                Label("Auto Decorate", systemImage: "wand.and.stars")
+                                    .frame(minHeight: 60)
+                            }
+                            .accessibilityIdentifier("trackAutoDecorate")
+                            if model.canUndoAutoDecoration {
+                                Button {
+                                    if model.undoAutoDecoration() { decorationStatus = nil }
+                                } label: {
+                                    Label("Undo set", systemImage: "arrow.uturn.backward")
+                                        .frame(minHeight: 60)
+                                }
+                                .accessibilityIdentifier("trackUndoAutoDecorate")
+                            }
+                            if let decorationStatus {
+                                Text(decorationStatus).font(.system(.subheadline, design: .rounded))
+                                    .accessibilityIdentifier("trackDecorationStatus")
+                            }
+                        }
+                        .font(.system(size: 18, weight: .heavy, design: .rounded))
+                        .buttonStyle(.bordered)
+                        .tint(.yellow)
+                        .padding(8)
+                        .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 20))
+                        .padding(10)
                     } else if model.decorating {
                         Text(model.movingIndex != nil ? "Tap where it should go — tap it again to spin it!"
                              : model.placingModel != nil ? "Tap the ground to place it!"
@@ -138,6 +169,7 @@ struct TrackBuilderView: View {
                 // the last placed decoration.
                 Button {
                     model.decorating.toggle()
+                    decorationStatus = nil
                     if !model.decorating {
                         model.placingModel = nil
                         model.movingIndex = nil
@@ -157,9 +189,12 @@ struct TrackBuilderView: View {
                 .disabled(model.styleIndex != nil)
                 toolButton("Undo", systemImage: "arrow.uturn.backward") {
                     if model.styleIndex != nil { model.undoPaint() }
-                    else { model.decorating ? model.removeLastScenery() : model.removeLast() }
+                    else if model.decorating {
+                        if !model.undoAutoDecoration() { model.removeLastScenery() }
+                        decorationStatus = nil
+                    } else { model.removeLast() }
                 }
-                toolButton("Clear", systemImage: "trash") { model.clear() }
+                toolButton("Clear", systemImage: "trash") { model.clear(); decorationStatus = nil }
                 toolButton("Shuffle", systemImage: "dice.fill") {
                     model.shuffle()
                     savedBlueprint = nil

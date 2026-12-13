@@ -12,7 +12,7 @@ struct TrackDecoratorTests {
             let old = model.blueprint
             let ids = model.decorationChoices.map(\.id)
             let count = model.autoDecorate()
-            #expect(count > 0 && count <= 36, "\(name): \(count)")
+            #expect(count > 0 && count <= RaceTuning.maxSceneryItems, "\(name): \(count)")
             #expect(model.scenery.count <= RaceTuning.maxSceneryItems)
             #expect(model.scenery.starts(with: old.scenery ?? []))
             #expect(model.decorationChoices.map(\.id).starts(with: ids))
@@ -43,6 +43,29 @@ struct TrackDecoratorTests {
             #expect(model.decorationChoices.map(\.id) == ids)
             #expect(model.autoDecorate() == count)
             #expect(model.blueprint == decorated)
+        }
+    }
+
+    @Test func givesLongCoursesDistinctSightsFromStartToFinish() throws {
+        for name in ["candy", "city", "winter", "canyon", "camp", "space"] {
+            let track = try #require(TrackBlueprint.starters.first { $0.1.worldTheme == name }?.1)
+            var bare = track
+            bare.scenery = []
+            let additions = TrackDecorator.additions(for: bare)
+            #expect(additions.count >= 42, "\(name) should read as a full world: \(additions.count)")
+            #expect(Set(additions.map(\.model)).count >= 6, "\(name) lacks depth or variety")
+            let pieces = TrackLayoutSolver.solve(bare).pieces
+            let band = max(1, pieces.count / 4)
+            for start in stride(from: 0, to: band * 4, by: band) {
+                let zone = pieces[start..<(start + band)].map(\.worldFootprint)
+                #expect(additions.contains { item in
+                    zone.contains { rect in
+                        let dx = max(0, rect.minX - item.x, item.x - rect.maxX)
+                        let dz = max(0, rect.minZ - item.z, item.z - rect.maxZ)
+                        return hypot(dx, dz) < 3
+                    }
+                }, "\(name) has no scenery near course quarter \(start / band + 1)")
+            }
         }
     }
 
