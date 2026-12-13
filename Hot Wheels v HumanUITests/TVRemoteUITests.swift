@@ -232,6 +232,20 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Position Across, 52%"].exists, "Sticker position must survive a cold launch")
     }
 
+    func testTVSelectedChassisAndTireStats() throws {
+        let app = launch(["--customizer", "-game.animations", "NO"])
+        try select(app.buttons["tv-car-tab-chassis"], in: app)
+        let formula = app.buttons["tv-chassis-balancedFormula"]
+        try select(formula, in: app)
+        XCTAssertTrue(formula.hasFocus && formula.isSelected)
+        screenshot("TV - Selected Formula speed and weight")
+        try select(app.buttons["tv-car-tab-tires"], in: app)
+        let standard = app.buttons["tv-tire-standard"]
+        try select(standard, in: app)
+        XCTAssertTrue(standard.hasFocus && standard.isSelected)
+        screenshot("TV - Selected Standard speed and grip")
+    }
+
     func testTVWindowsColorAndTintDoNotRepaintBody() throws {
         let app = launch(["--customizer", "--demo-design", "-game.animations", "NO"])
         try select(app.buttons["tv-car-tab-paint"], in: app)

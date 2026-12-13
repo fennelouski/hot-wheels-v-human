@@ -23,9 +23,11 @@ struct ChassisPicker: View {
                         Text(label(chassis))
                             .font(.system(size: 20, weight: .bold, design: .rounded))
                         StatBar(name: "Speed", value: normalized(RaceTuning.maxSpeed[chassis]!,
-                                                                among: RaceTuning.maxSpeed))
+                                                                among: RaceTuning.maxSpeed),
+                                               selected: selection == chassis)
                         StatBar(name: "Weight", value: normalized(chassis.mass,
-                                                                  among: RaceTuning.chassisMass))
+                                                                  among: RaceTuning.chassisMass),
+                                                selected: selection == chassis)
                     }
                     .padding(16)
                     .frame(width: 190)
@@ -38,6 +40,8 @@ struct ChassisPicker: View {
                 }
                 #if os(tvOS)
                 .buttonStyle(TVWorkshopButtonStyle(selected: selection == chassis))
+                .accessibilityIdentifier("tv-chassis-\(chassis.rawValue)")
+                .accessibilityAddTraits(selection == chassis ? .isSelected : [])
                 #else
                 .buttonStyle(.plain)
                 #endif
@@ -118,6 +122,17 @@ func normalized(_ value: Float, among table: [some Hashable: Float]) -> Float {
 struct StatBar: View {
     let name: String
     let value: Float   // 0…1
+    var selected = false
+
+    // TV selection colors the card yellow even after focus moves on.
+    // Standalone garage bars and iPad cards retain their original colors.
+    private var onYellow: Bool {
+        #if os(tvOS)
+        selected
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -131,8 +146,8 @@ struct StatBar: View {
                 #endif
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.15))
-                    Capsule().fill(.yellow)
+                    Capsule().fill(onYellow ? Color.black.opacity(0.22) : .white.opacity(0.15))
+                    Capsule().fill(onYellow ? Color.black : .yellow)
                         .frame(width: geo.size.width * CGFloat(min(max(value, 0), 1)))
                 }
             }

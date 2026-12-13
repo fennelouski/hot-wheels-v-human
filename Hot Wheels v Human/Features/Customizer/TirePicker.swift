@@ -23,9 +23,11 @@ struct TirePicker: View {
                         // grippy): speed factor + loop friction bleed both
                         // follow it, so one table drives both bars.
                         StatBar(name: "Speed", value: 1.25 - normalized(tire.staticFriction,
-                                                                        among: RaceTuning.tireStaticFriction))
+                                                                        among: RaceTuning.tireStaticFriction),
+                                               selected: selection == tire)
                         StatBar(name: "Grip", value: normalized(tire.staticFriction,
-                                                                among: RaceTuning.tireStaticFriction))
+                                                                among: RaceTuning.tireStaticFriction),
+                                              selected: selection == tire)
                     }
                     .padding(16)
                     .frame(width: 190)
@@ -38,6 +40,8 @@ struct TirePicker: View {
                 }
                 #if os(tvOS)
                 .buttonStyle(TVWorkshopButtonStyle(selected: selection == tire))
+                .accessibilityIdentifier("tv-tire-\(tire.rawValue)")
+                .accessibilityAddTraits(selection == tire ? .isSelected : [])
                 #else
                 .buttonStyle(.plain)
                 #endif
