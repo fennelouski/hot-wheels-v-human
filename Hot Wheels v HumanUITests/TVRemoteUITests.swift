@@ -959,7 +959,7 @@ final class TVRemoteUITests: XCTestCase {
         try select(app.buttons["race-volume-down"], in: app)
         XCTAssertEqual(app.buttons["race-volume-down"].value as? String, "90%", "Volume down must change the actual music level")
         settle(2)
-        screenshot("TV21 - Driver view with the TV radio")
+        screenshot("TV21 - Compact TV radio")
         try select(app.buttons["race-volume-up"], in: app)
         XCTAssertEqual(app.buttons["race-volume-up"].value as? String, "100%")
         let power = app.buttons["race-radio-power"]
@@ -1114,6 +1114,67 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tv-grid-start"].waitForExistence(timeout: 8))
     }
 
+    func testTVRaceCameraStackAndThreeBottomPanelStates() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        try select(app.buttons["launch-race-day"], in: app)
+        // Choose a long route so the race doesn't finish mid-assertion.
+        for _ in 0..<3 { try select(app.buttons["tv-grid-track-next"], in: app) }
+        try select(app.buttons["tv-grid-start"], in: app)
+        let boost = app.buttons["race-boost"].firstMatch
+        try require(boost.waitForExistence(timeout: 45), "Start a real Race Day race", in: app)
+        let camera = app.buttons["race-camera"]
+        let look = app.buttons["race-camera-peek"]
+        let radio = app.buttons["race-radio-controls"]
+        let dash = app.buttons["race-dashboard-controls"]
+        let gauge = app.descendants(matching: .any)["race-dashboard-gauge"].firstMatch
+        let station = app.buttons["race-radio-jazz"]
+        let quieter = app.buttons["race-volume-down"]
+        XCTAssertLessThan(camera.frame.maxY, look.frame.minY)
+        XCTAssertEqual(camera.frame.midX, look.frame.midX, accuracy: 3)
+        XCTAssertGreaterThan(camera.frame.midX, app.frame.width * 0.75)
+        XCTAssertGreaterThan(radio.frame.midY, app.frame.height * 0.80)
+        XCTAssertLessThan(radio.frame.maxX, dash.frame.minX)
+        XCTAssertEqual(radio.frame.midY, dash.frame.midY, accuracy: 3)
+        XCTAssertFalse(station.exists || gauge.exists)
+        try focus(camera, in: app)
+        XCUIRemote.shared.press(.down)
+        try expect("Look Around is immediately below Driver View", in: app) { look.hasFocus }
+        screenshot("TV race controls - hidden")
+
+        try select(radio, in: app)
+        try select(station, in: app)
+        try select(quieter, in: app)
+        XCTAssertTrue(radio.isSelected && !dash.isSelected && !gauge.exists)
+        XCTAssertEqual(quieter.value as? String, "90%")
+        XCTAssertLessThan(app.buttons["race-volume-up"].frame.maxX, boost.frame.minX)
+        XCTAssertLessThan(dash.frame.maxX, app.buttons["race-radio-power"].frame.minX)
+        screenshot("TV race controls - radio")
+        try select(dash, in: app)
+        try expect("The dashboard adds a live gauge to the same station", in: app) {
+            dash.isSelected && !radio.isSelected && gauge.exists && station.isSelected
+        }
+        XCTAssertEqual(quieter.value as? String, "90%")
+        XCTAssertLessThan(dash.frame.maxX, gauge.frame.minX)
+        XCTAssertLessThan(app.buttons["race-radio-chiptune"].frame.maxX, boost.frame.minX)
+        screenshot("TV race controls - dashboard")
+        try select(radio, in: app)
+        XCTAssertTrue(station.isSelected && !gauge.exists)
+        try select(radio, in: app)
+        XCTAssertFalse(station.exists || gauge.exists || radio.isSelected || dash.isSelected)
+        try select(dash, in: app)
+        try select(app.buttons["race-volume-up"], in: app)
+        XCTAssertEqual(quieter.value as? String, "100%")
+        XCUIRemote.shared.press(.menu)
+        try expect("Back restores the dashboard button without leaving the race", in: app) {
+            dash.hasFocus && !gauge.exists && !station.exists && !app.alerts["Leave this race?"].exists
+        }
+        try focus(boost, in: app)
+        try assertDriverInset(in: app)
+        try leaveRace(in: app)
+        XCTAssertTrue(app.buttons["tv-grid-start"].waitForExistence(timeout: 8))
+    }
+
     func testTVBackClosesRadioThenDriverViewThenConfirms() throws {
         let app = launch(["-HWTestSession", UUID().uuidString])
         defer { app.terminate() }
@@ -1132,7 +1193,7 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(preset.isSelected)
         screenshot("TV Back - radio over driver")
         XCUIRemote.shared.press(.menu)
-        try expect("Close only the dashboard and restore radio focus", in: app) {
+        try expect("Close only the radio and restore radio focus", in: app) {
             !preset.exists && radio.hasFocus && camera.value as? String == "Driver View" && !keep.exists
         }
         screenshot("TV Back - still driver")

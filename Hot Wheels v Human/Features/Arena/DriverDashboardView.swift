@@ -8,8 +8,8 @@
 //  a translucent panel just showed the sky through it and read as a
 //  floating toolbar.
 //
-//  Only shown in driver view (and never at the flag, where the camera leaves
-//  the cockpit). Same controls on both platforms: tapped on iPad, clicked
+//  On TV the bottom controls can independently show just the radio or the
+//  full dash in either camera. Same controls on both platforms: tapped on iPad, clicked
 //  with the Siri Remote on the TV, which is why every key carries its own
 //  focus ring.
 //
@@ -29,14 +29,29 @@ struct DriverDashboardView: View {
     let onPick: (RadioStation) -> Void
     let onPower: () -> Void
 
+    #if os(tvOS)
+    @Environment(\.racePanel) private var panel
+    #endif
+
     private var amber: Color { style.accent }
 
     var body: some View {
         #if os(tvOS)
-        tvDashboard
-            .padding(.horizontal, 28).padding(.vertical, 18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(cowl)
+        if panel.wrappedValue == .dashboard {
+            tvDashboard
+                .padding(.vertical, 20)
+                .frame(maxWidth: .infinity)
+                .background(cowl)
+        } else {
+            HStack(spacing: 14) {
+                tvPower
+                tvPresets
+                tvVolume
+            }
+            .padding(14)
+            .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 28))
+            .padding(.bottom, 26)
+        }
         #else
         // Narrow screens (portrait iPad is 834 pt, and the full row wants
         // ~800) shed the trim before the controls: speaker first, then the
@@ -70,65 +85,85 @@ struct DriverDashboardView: View {
     }
 
     #if os(tvOS)
+    // Keep the two selectors and Boost clear at opposite ends of this
+    // console. Both presentations use the same station and volume state.
     private var tvDashboard: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 20) {
             gauge
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 18) {
-                    Button(action: onPower) {
-                        Image(systemName: "power")
-                            .font(.system(size: 28, weight: .bold))
-                            .frame(width: 70, height: 70)
-                    }
-                    .buttonStyle(TVWorkshopButtonStyle(selected: powered))
-                    .accessibilityLabel("Radio power")
-                    .accessibilityValue(powered ? "On" : "Off")
-                    .accessibilityIdentifier("race-radio-power")
+                .scaleEffect(1.35)
+                .frame(width: 164)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("race-dashboard-gauge")
+            VStack(spacing: 12) {
+                HStack(spacing: 16) {
+                    tvPower
                     Label(powered ? station.label : "Radio off", systemImage: "radio")
-                        .font(.system(size: 27, weight: .heavy, design: .rounded))
+                        .font(.system(size: 25, weight: .heavy, design: .rounded))
                         .foregroundStyle(amber)
-                        .frame(width: 300, alignment: .leading)
-                    HStack(spacing: 12) {
-                        Button { volume = max(0, volume - 0.1) } label: {
-                            Image(systemName: "speaker.minus.fill")
-                                .font(.system(size: 26)).frame(width: 66, height: 66)
-                        }
-                        .buttonStyle(TVWorkshopButtonStyle())
-                        .accessibilityLabel("Lower music volume")
-                        .accessibilityValue("\(Int((volume * 100).rounded()))%")
-                        .accessibilityIdentifier("race-volume-down")
-                        Text("\(Int((volume * 100).rounded()))%")
-                            .font(.system(size: 22, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.white).frame(width: 66)
-                        Button { volume = min(1, volume + 0.1) } label: {
-                            Image(systemName: "speaker.plus.fill")
-                                .font(.system(size: 26)).frame(width: 66, height: 66)
-                        }
-                        .buttonStyle(TVWorkshopButtonStyle())
-                        .accessibilityLabel("Raise music volume")
-                        .accessibilityValue("\(Int((volume * 100).rounded()))%")
-                        .accessibilityIdentifier("race-volume-up")
-                    }
+                        .frame(width: 216, height: 60)
+                        .background(inset)
+                    tvVolume
                 }
-                HStack(spacing: 12) {
-                    ForEach(RadioStation.allCases, id: \.self) { preset in
-                        Button { onPick(preset) } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: preset.symbol)
-                                Text(preset.label)
-                            }
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
-                            .frame(width: 124, height: 76)
-                        }
-                        .buttonStyle(TVWorkshopButtonStyle(selected: powered && station == preset))
-                        .accessibilityIdentifier("race-radio-\(preset.rawValue)")
-                        .accessibilityAddTraits(powered && station == preset ? .isSelected : [])
+                tvPresets
+            }
+            SpeakerGrille(housing: style.housing)
+                .frame(width: 106, height: 128)
+        }
+    }
+
+    private var tvPower: some View {
+        Button(action: onPower) {
+            Image(systemName: "power")
+                .font(.system(size: 28, weight: .bold))
+                .frame(width: 60, height: 70)
+        }
+        .buttonStyle(TVWorkshopButtonStyle(selected: powered, compact: true))
+        .accessibilityLabel("Radio power")
+        .accessibilityValue(powered ? "On" : "Off")
+        .accessibilityIdentifier("race-radio-power")
+    }
+
+    private var tvVolume: some View {
+        HStack(spacing: 8) {
+            Button { volume = max(0, volume - 0.1) } label: {
+                Image(systemName: "speaker.minus.fill")
+                    .font(.system(size: 26)).frame(width: 60, height: 70)
+            }
+            .buttonStyle(TVWorkshopButtonStyle(compact: true))
+            .accessibilityLabel("Lower music volume")
+            .accessibilityValue("\(Int((volume * 100).rounded()))%")
+            .accessibilityIdentifier("race-volume-down")
+            Text("\(Int((volume * 100).rounded()))%")
+                .font(.system(size: 22, weight: .bold, design: .monospaced))
+                .foregroundStyle(.white).frame(width: 60)
+            Button { volume = min(1, volume + 0.1) } label: {
+                Image(systemName: "speaker.plus.fill")
+                    .font(.system(size: 26)).frame(width: 60, height: 70)
+            }
+            .buttonStyle(TVWorkshopButtonStyle(compact: true))
+            .accessibilityLabel("Raise music volume")
+            .accessibilityValue("\(Int((volume * 100).rounded()))%")
+            .accessibilityIdentifier("race-volume-up")
+        }
+    }
+
+    private var tvPresets: some View {
+        HStack(spacing: 10) {
+            ForEach(RadioStation.allCases, id: \.self) { preset in
+                Button { onPick(preset) } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: preset.symbol)
+                        Text(preset.label)
                     }
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .frame(width: 84, height: 70)
                 }
-                .focusSection()
+                .buttonStyle(TVWorkshopButtonStyle(selected: powered && station == preset, compact: true))
+                .accessibilityIdentifier("race-radio-\(preset.rawValue)")
+                .accessibilityAddTraits(powered && station == preset ? .isSelected : [])
             }
         }
-        .frame(maxWidth: 1120, alignment: .leading)
+        .focusSection()
     }
     #endif
 

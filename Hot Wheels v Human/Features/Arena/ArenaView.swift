@@ -57,20 +57,28 @@ struct ArenaView: View {
 
     private var showsRaceRadio: Bool {
         #if os(tvOS)
-        radioExpanded.wrappedValue
+        panel.wrappedValue != nil
         #else
         coordinator.driverView || reduceMotion
         #endif
     }
 
-    /// Apple TV remote camera peek, written by swipes and eased back to the
-    /// auto-cam each frame in the scene update (tvOS only; iPad has no remote).
+    private var clockInset: CGFloat {
+        guard showsRaceRadio && coordinator.session.phase != .results else { return 0 }
+        #if os(tvOS)
+        return panel.wrappedValue == .dashboard ? 208 : 124
+        #else
+        return 110
+        #endif
+    }
+
+    /// Apple TV Look Around holds directional adjustments until Select or Back.
     @State private var camNudge = CameraNudge()
     #if os(tvOS)
     @State private var markers = TVWideRaceMarkers()
     @FocusState private var cameraPeekFocused: Bool
-    @FocusState private var radioFocused: Bool
-    @Environment(\.raceRadioExpanded) private var radioExpanded
+    @FocusState private var panelFocus: TVRacePanel?
+    @Environment(\.racePanel) private var panel
     @Environment(\.raceLookingAround) private var lookingAround
     #endif
 
@@ -457,8 +465,7 @@ struct ArenaView: View {
                              ? "Race \(coordinator.raceNumber) of \(coordinator.raceCount)"
                              : nil,
                          // Lift the race clock over the dash when it's up.
-                         bottomInset: showsRaceRadio
-                             && coordinator.session.phase != .results ? 110 : 0)
+                         bottomInset: clockInset)
             #if os(tvOS)
                 .environment(markers)
             #endif
@@ -510,9 +517,10 @@ struct ArenaView: View {
                 HStack {
                     Spacer()
                     #if os(tvOS)
-                    tvCameraControl
-                    tvRadioControl
-                    if !coordinator.driverView && !reduceMotion { cameraPeekControl }
+                    VStack(alignment: .trailing, spacing: 12) {
+                        tvCameraControl
+                        if !coordinator.driverView && !reduceMotion { cameraPeekControl }
+                    }
                     #else
                     Button {
                         coordinator.driverView.toggle()
@@ -534,6 +542,11 @@ struct ArenaView: View {
                 TrackVisibilityPicker(selection: coordinator.trackVisibility) {
                     coordinator.trackVisibility = $0
                 }
+                #if os(tvOS)
+                .opacity(lookingAround.wrappedValue ? 0 : 1)
+                .disabled(lookingAround.wrappedValue)
+                .accessibilityHidden(lookingAround.wrappedValue)
+                #endif
                 Spacer()
             }
             .modifier(ArenaCockpit(mobileHost: mobileHost))
@@ -560,6 +573,21 @@ struct ArenaView: View {
                 }
                 .padding(24)
             }
+            #if os(tvOS)
+            if showsCockpit {
+                HStack(spacing: 14) {
+                    panelButton(.radio)
+                    panelButton(.dashboard)
+                }
+                .focusSection()
+                .onChange(of: panel.wrappedValue) { previous, current in
+                    if current == nil && showsCockpit && !lookingAround.wrappedValue { panelFocus = previous }
+                }
+                .padding(.leading, 24)
+                .padding(.bottom, 46)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            }
+            #endif
             if let rejection = coordinator.lastRejection {
                 Text(rejection).font(.title2).padding()
                     .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
@@ -612,7 +640,7 @@ struct ArenaView: View {
             coordinator.driverView.toggle()
         } label: {
             Label(action, systemImage: reduceMotion ? "camera.fill" : coordinator.driverView ? "video.fill" : "steeringwheel")
-                .frame(width: 188, height: 60)
+                .frame(width: 252, height: 60)
         }
         .buttonStyle(TVWorkshopButtonStyle())
         .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
@@ -627,21 +655,25 @@ struct ArenaView: View {
         }
     }
 
-    private var tvRadioControl: some View {
-        Button { radioExpanded.wrappedValue.toggle() } label: {
-            Label("Radio controls", systemImage: radioExpanded.wrappedValue ? "radio.fill" : "radio")
-                .labelStyle(.iconOnly)
-                .font(.system(size: 25, weight: .bold))
-                .frame(width: 60, height: 60)
+    private func panelButton(_ kind: TVRacePanel) -> some View {
+        let selected = panel.wrappedValue == kind
+        let radio = kind == .radio
+        return Button {
+            panel.wrappedValue = selected ? nil : kind
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: radio ? "radio" : "gauge.with.dots.needle.67percent")
+                    .accessibilityHidden(true)
+                Text(radio ? "Radio" : "Dashboard").fixedSize()
+            }
+            .frame(width: radio ? 122 : 164, height: 64)
         }
-        .buttonStyle(TVWorkshopButtonStyle(selected: radioExpanded.wrappedValue))
-        .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
-        .focused($radioFocused)
-        .onChange(of: radioExpanded.wrappedValue) { _, open in
-            if !open && showsCockpit { radioFocused = true }
-        }
-        .accessibilityIdentifier("race-radio-controls")
-        .accessibilityAddTraits(radioExpanded.wrappedValue ? .isSelected : [])
+        .buttonStyle(TVWorkshopButtonStyle(selected: selected))
+        .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+        .focused($panelFocus, equals: kind)
+        .accessibilityIdentifier(radio ? "race-radio-controls" : "race-dashboard-controls")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(selected ? "Hide controls" : radio ? "Show music controls" : "Show speed and music controls")
     }
 
     private var cameraPeekControl: some View {
@@ -655,7 +687,7 @@ struct ArenaView: View {
                 Label(active ? "Done looking around" : "Look Around",
                       systemImage: active ? "checkmark" : "move.3d")
                     .font(.system(size: 23, weight: .bold, design: .rounded))
-                    .frame(width: 254, height: 60)
+                    .frame(width: 252, height: 60)
             }
             .accessibilityValue(active ? "On" : "Off")
             .buttonStyle(TVWorkshopButtonStyle(selected: active))
