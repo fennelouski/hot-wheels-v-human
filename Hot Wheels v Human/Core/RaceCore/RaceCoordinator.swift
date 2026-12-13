@@ -102,6 +102,35 @@ final class RaceCoordinator {
     }
 
     private let transport: any GameTransport
+    private var nearby: MultipeerTransport? { transport as? MultipeerTransport }
+    var nearbyCode: String? { nearby?.code }
+    var nearbyRoomName: String? { nearby?.roomName }
+
+    /// Only the arena selects the canonical course and clocks the finish.
+    /// Controllers never reconstruct an edited course from a preset UUID.
+    private func publishGrid(starting: TrackBlueprint? = nil, result: RaceShareResult? = nil) {
+        guard let nearby else { return }
+        var grid = nearby.grid
+        if starting != nil {
+            grid.round = UUID()
+            grid.result = nil
+        } else if !raceRunning {
+            grid.round = nil
+            grid.result = nil
+        }
+        if let result { grid.result = result }
+        if let track = starting ?? (!raceRunning ? nextBlueprint() : nil) {
+            let name = track == .demo ? "Practice loop" : TrackBlueprint.starters.first { $0.blueprint.trackId == track.trackId }?.name ?? "Custom track"
+            grid.track = RaceGrid.Course(track, name: name)
+        } else if !raceRunning { grid.track = nil }
+        grid.seats = players.map { player in
+            RaceGrid.Seat(id: player.id, name: design(for: player.id)?.name ?? player.name,
+                          ready: isReady(player.id), connected: nearby.online.contains(player.id))
+        }
+        grid.problem = lastRejection
+        nearby.publish(grid)
+    }
+
     private var designs: [(owner: UUID?, design: CarDesign)] = []
     private var readiness: [UUID: Bool] = [:]
     /// Every valid track pick received, tagged with who ranked it where.
@@ -228,7 +257,18 @@ final class RaceCoordinator {
         case .stateChanged(let state):
             transportState = state
         case .peerConnected, .peerDropped:
-            break   // lobby UI reads `players`, which tracks hellos
+            publishGrid()
+        case .playerDisconnected(let id):
+            reactionCamsOn.remove(id)
+            readiness[id] = false
+            if !raceRunning {
+                players.removeAll { $0.id == id }
+                designs.removeAll { $0.owner == id }
+                trackPicks.removeAll { $0.owner == id }
+                readiness[id] = nil
+                playlist.removeAll()
+            }
+            publishGrid()
         case .message(let message):
             handle(message)
         }
@@ -238,7 +278,8 @@ final class RaceCoordinator {
 
     private func handle(_ message: GameMessage) {
         switch message {
-        case .hello(let player, _):
+        case .hello(let player, let version):
+            guard version == gameProtocolVersion else { return }
             if let sharePayload { transport.send(.raceShare(sharePayload), reliably: true) }
             guard !players.contains(where: { $0.id == player.id }),
                   !AIRoster.playerIDs.contains(player.id) else { break }
@@ -308,6 +349,10 @@ final class RaceCoordinator {
             else { captureResult(using: frameCapture) }
         case .raceEvent, .raceSnapshot, .raceShare:
             break   // host-authored, never inbound
+        }
+        switch message {
+        case .hello, .carDesign, .trackBlueprint, .readyState: publishGrid()
+        default: break
         }
     }
 
@@ -425,6 +470,12 @@ final class RaceCoordinator {
     }
 
     private func startRaceIfReady() {
+        if let nearby {
+            // Don't let the host depart before a joining driver's car arrives.
+            guard (!nearby.hasLocalDriver || players.count > 1),
+                  nearby.online == Set(players.map(\.id)),
+                  players.allSatisfy({ design(for: $0.id) != nil }) else { return }
+        }
         guard isStarted, !raceRunning,
               let root = arenaRoot,
               !players.isEmpty,
@@ -438,6 +489,8 @@ final class RaceCoordinator {
         }
         guard let blueprint = nextBlueprint() else { return }
         raceRunning = true
+        lastRejection = nil
+        publishGrid(starting: blueprint)
         stopShowcase()   // clear the attract track before the real one spawns
 
         config = effectiveConfig
@@ -458,6 +511,8 @@ final class RaceCoordinator {
                 guard isStarted, self.lifecycleID == lifecycleID else { return }
                 lastRejection = "Arena build failed: \(error)"
                 raceRunning = false
+                readiness.removeAll()
+                publishGrid()
             }
             if self.lifecycleID == lifecycleID { buildTask = nil }
         }
@@ -474,6 +529,7 @@ final class RaceCoordinator {
                     // Final results are reliable; fresh READYs are required.
                     self.transport.send(.raceSnapshot(self.currentSnapshot()), reliably: true)
                     self.readiness = self.readiness.mapValues { _ in false }
+                    self.publishGrid(result: self.session.completedResult)
                     self.snapshotTask = nil
                     return
                 }
@@ -492,6 +548,7 @@ final class RaceCoordinator {
         guard raceRunning, session.phase == .results,
               !players.isEmpty,
               players.allSatisfy({ readiness[$0.id] == true }) else { return }
+        if let nearby, nearby.online != Set(players.map(\.id)) { return }
         raceIndex += 1
         clearShare()
         session.reset()

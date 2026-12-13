@@ -13,11 +13,7 @@ import RealityKit
 struct RootView: View {
     @Environment(AppModel.self) private var appModel
 
-    /// Browses for an Apple TV the whole time the home screen is up, so the
-    /// "Race on TV" tile only appears when there's a TV to race on. A tile
-    /// that leads to a permanent "Looking for your TV…" is a dead end for a
-    /// kid; no tile asks no questions.
-    @State private var tvFinder = TVFinder()
+    @Environment(\.horizontalSizeClass) private var widthClass
 
     /// Dev deep links: `simctl launch <app> --solo-arena | --customizer`.
     private let launchIntoArena = ProcessInfo.processInfo.arguments.contains("--solo-arena")
@@ -128,7 +124,7 @@ struct RootView: View {
         } else if launchIntoGarage {
             NavigationStack { GarageView() }
         } else if launchIntoRaceOnTV {
-            NavigationStack { RaceOnTVView() }
+            NavigationStack { RaceOnTVView(showSetup: true) }
         } else if appModel.selectedProfile == nil {
             // "Who's playing?" gate — one tap, then home. Dev deep links
             // above skip it on purpose.
@@ -144,34 +140,22 @@ struct RootView: View {
 
     private var homeScreen: some View {
         NavigationStack {
-            VStack(spacing: 20) {
-                Text("iPad Workshop")
-                    .font(.system(size: 64, weight: .heavy, design: .rounded))
-                NavigationLink {
-                    QuickPlayView()
-                } label: {
-                    Label("QUICK PLAY!", systemImage: "play.fill")
-                        .font(.system(size: 44, weight: .black, design: .rounded))
-                        .frame(width: 660, height: 96)
+            ScrollView {
+                VStack(spacing: 16) {
+                    Text(widthClass == .compact ? "Workshop" : "iPad Workshop")
+                        .font(.system(size: widthClass == .compact ? 36 : 54, weight: .heavy, design: .rounded))
+                    ViewThatFits(in: .horizontal) {
+                        HStack { quickLink; nearbyLink }
+                        VStack { nearbyLink; quickLink }
+                    }
+                    homeBoard
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.yellow)
-                .foregroundStyle(.black)
-                homeBoard
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(red: 0.09, green: 0.10, blue: 0.16))
             .foregroundStyle(.white)
-            // Browsing is cheap and stops the moment you leave home. The
-            // tile fades in when a TV starts advertising, which is exactly
-            // when a kid opens the app on the Apple TV.
-            .onAppear {
-                SoundBank.shared.playMusic("workshop_ambience")
-                tvFinder.start()
-            }
-            .onDisappear { tvFinder.stop() }
-            .animation(.easeInOut(duration: 0.3), value: tvFinder.foundTV)
-            .animation(.easeInOut(duration: 0.3), value: tvFinder.blocked)
+            .onAppear { SoundBank.shared.playMusic("workshop_ambience") }
             #if os(iOS)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { profileChip }
@@ -218,11 +202,25 @@ struct RootView: View {
         .foregroundStyle(.white)
     }
 
-    /// The home board's tiles, in the order they read: build, race, manage,
-    /// share. Declared as a list rather than hand-laid GridRows so a tile that
-    /// isn't available closes the gap behind it — a fixed grid left a hole in
-    /// the middle of the board whenever "Race on TV" was away.
-    ///
+    private var quickLink: some View {
+        NavigationLink { QuickPlayView() } label: {
+            Label("QUICK PLAY!", systemImage: "play.fill")
+                .font(.system(.title, design: .rounded, weight: .black))
+                .frame(minWidth: 258, maxWidth: 292, minHeight: 72)
+        }
+        .buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black)
+    }
+
+    private var nearbyLink: some View {
+        NavigationLink { RaceOnTVView() } label: {
+            Label("Race Nearby", systemImage: "flag.2.crossed.fill")
+                .font(.system(.title, design: .rounded, weight: .black))
+                .frame(minWidth: 258, maxWidth: 292, minHeight: 72)
+        }
+        .buttonStyle(.borderedProminent).tint(.indigo)
+        .accessibilityIdentifier("home-nearby")
+    }
+
     /// Two screens deliberately have no tile, both reachable by launch arg:
     /// the PiP tuner (`--pip-tuner`, framing is settled) and the physics A/B
     /// bench (`--test-mode`). The bench went behind a flag because "Test My
@@ -230,7 +228,7 @@ struct RootView: View {
     /// `CarDesign.demoPair` — and its rails toggle wrote a session-wide
     /// physics global that no other screen mentions.
     private enum HomeTile: CaseIterable {
-        case buildCar, buildTrack, raceRobot, raceOnTV
+        case buildCar, buildTrack, raceRobot
         case garage, twoPlayer, myRacers
 
         var title: String {
@@ -238,7 +236,6 @@ struct RootView: View {
             case .buildCar: "Build a Car"
             case .buildTrack: "Build a Track"
             case .raceRobot: "Race a Robot"
-            case .raceOnTV: "Race on TV"
             case .garage: "Garage"
             case .twoPlayer: "2-Player Build"
             case .myRacers: "My Racers"
@@ -262,7 +259,6 @@ struct RootView: View {
             case .buildCar: .toy("tile-build-car")
             case .buildTrack: .toy("tile-build-track")
             case .raceRobot: .toy("tile-race-robot")
-            case .raceOnTV: .symbol("tv.fill")
             case .garage: .symbol("door.garage.closed")
             case .twoPlayer: .toy("tile-two-player")
             case .myRacers: .toy("tile-my-racers")
@@ -270,33 +266,11 @@ struct RootView: View {
         }
     }
 
-    /// Two to a row, in order, with an odd tile centred under the board rather
-    /// than hanging off the left edge. Two columns of 320 + 20 of gutter is
-    /// 660 — the same width as QUICK PLAY above it, which is what makes the
-    /// whole screen line up.
     private var homeBoard: some View {
-        let tiles = HomeTile.allCases.filter { tile in
-            // "Race on TV" is only real when there's a TV to race on — or when
-            // we were blocked from looking, so denying the Local Network
-            // prompt doesn't hide the feature for good.
-            tile != .raceOnTV || tvFinder.foundTV || tvFinder.blocked
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 280, maximum: 320), spacing: 20)], spacing: 16) {
+            ForEach(HomeTile.allCases, id: \.self) { tile in homeLink(tile) }
         }
-        let rows = stride(from: 0, to: tiles.count, by: 2).map {
-            Array(tiles[$0..<min($0 + 2, tiles.count)])
-        }
-        return Grid(horizontalSpacing: 20, verticalSpacing: 20) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                GridRow {
-                    ForEach(row, id: \.self) { tile in
-                        homeLink(tile)
-                        // A lone tile spans both columns so the Grid centres
-                        // it. Spanning cells don't set column widths, so the
-                        // full rows above still size the board.
-                        .gridCellColumns(row.count == 1 ? 2 : 1)
-                    }
-                }
-            }
-        }
+        .frame(maxWidth: 660)
     }
 
     @ViewBuilder
@@ -305,7 +279,6 @@ struct RootView: View {
         case .buildCar: CustomizerView()
         case .buildTrack: TrackBuilderView()
         case .raceRobot: RobotRacePickerView()
-        case .raceOnTV: RaceOnTVView()
         case .garage: GarageView()
         case .twoPlayer: CustomizerSplitView()
         case .myRacers: CharacterSelectView()
@@ -335,7 +308,7 @@ struct RootView: View {
                 Text(tile.title)
                     .font(.system(size: 26, weight: .heavy, design: .rounded))
             }
-            .frame(width: 320, height: 140)
+            .frame(maxWidth: .infinity, minHeight: 126)
         }
         .buttonStyle(.bordered)
         .tint(.yellow)

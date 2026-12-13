@@ -27,7 +27,7 @@ final class DashboardModel {
 
     init(transport: any GameTransport, playerName: String) {
         self.transport = transport
-        self.player = PlayerInfo(id: UUID(), name: playerName, deviceRole: .iPad)
+        self.player = PlayerInfo(id: (transport as? MultipeerTransport)?.playerID ?? UUID(), name: playerName, deviceRole: .iPad)
     }
 
     var myCar: CarSnapshot? {
@@ -150,6 +150,7 @@ final class DashboardModel {
         switch event {
         case .stateChanged(let state):
             transportState = state
+            if state == .dropped { endBoost(); readySent = false }
         case .message(.raceSnapshot(let snap)):
             if snap.phase != .results { sharedRace = nil }
             snapshot = snap

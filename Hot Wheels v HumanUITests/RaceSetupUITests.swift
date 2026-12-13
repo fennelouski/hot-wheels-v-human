@@ -17,7 +17,7 @@ final class RaceSetupUITests: XCTestCase {
     @MainActor
     func testTrackDraftFlow() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--race-on-tv"]
+        app.launchArguments = ["--race-on-tv", "-HWTestSession", UUID().uuidString]
         app.launch()
 
         // Setup screen is up.
@@ -62,15 +62,58 @@ final class RaceSetupUITests: XCTestCase {
         XCTAssertTrue(goButton(app, "RACE 5 TRACKS!").exists)
         snap(app, "3-capped-at-five")
 
-        // GO → the dashboard takes over and starts browsing for the TV.
-        // Matched loosely: the headline is kid-facing copy with a curly
-        // apostrophe, and an exact-string match on it is what left this
-        // assertion stale when the wording changed.
         goButton(app, "RACE 5 TRACKS!").tap()
-        XCTAssertTrue(app.staticTexts
-            .containing(NSPredicate(format: "label CONTAINS 'find your TV'"))
-            .firstMatch.waitForExistence(timeout: 10))
-        snap(app, "4-dashboard-browsing")
+        XCTAssertTrue(app.buttons["nearby-join"].waitForExistence(timeout: 10))
+        app.buttons["nearby-join"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["nearby-browser"].waitForExistence(timeout: 10))
+        snap(app, "4-nearby-discovery")
+    }
+
+    @MainActor
+    func testNearbyHostAndJoinFromLaunch() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-HWTestSession", UUID().uuidString]
+        app.launch()
+        let nearby = app.buttons["launch-nearby"]
+        XCTAssertTrue(nearby.waitForExistence(timeout: 12))
+        nearby.tap()
+        XCTAssertTrue(app.buttons["nearby-host"].waitForExistence(timeout: 12))
+        snap(app, "nearby-setup")
+        app.buttons["nearby-host"].tap()
+        let code = app.staticTexts["nearby-code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 12))
+        XCTAssertEqual(code.label.filter(\.isNumber).count, 6)
+        XCTAssertTrue(app.staticTexts["Waiting for a racer…"].waitForExistence(timeout: 6))
+        snap(app, "nearby-host")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(nearby.waitForExistence(timeout: 8))
+        nearby.tap()
+        XCTAssertTrue(app.buttons["nearby-join"].waitForExistence(timeout: 12))
+        app.buttons["nearby-join"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["nearby-browser"].waitForExistence(timeout: 8))
+        snap(app, "nearby-join")
+    }
+
+    @MainActor func testNearbyRaceWithEncryptedSecondDashboard() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-HWTestSession", UUID().uuidString, "-HWNearbyPeer"]
+        app.launch()
+        defer { app.terminate() }
+        let launch = app.buttons["launch-nearby"]
+        XCTAssertTrue(launch.waitForExistence(timeout: 12))
+        launch.tap()
+        app.buttons["nearby-host"].tap()
+        let ready = app.buttons["nearby-ready"]
+        XCTAssertTrue(ready.waitForExistence(timeout: 20))
+        snap(app, "nearby-two-seat-grid")
+        ready.tap()
+        XCTAssertTrue(app.buttons["race-camera"].waitForExistence(timeout: 25))
+        XCTAssertTrue(ready.waitForNonExistence(timeout: 15))
+        snap(app, "nearby-arena")
+        XCTAssertTrue(ready.waitForExistence(timeout: 100))
+        XCTAssertTrue(ready.label.contains("Race again"))
+        snap(app, "nearby-timed-result")
     }
 
     /// The wizard's forward button. It becomes the GO button on the last

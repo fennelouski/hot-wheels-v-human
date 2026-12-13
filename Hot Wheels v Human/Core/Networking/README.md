@@ -1,22 +1,11 @@
-# Core/Networking/ — transport layer (Loopback in Phase 2, Multipeer in Phase 3)
+# Race Nearby
 
-Files to create
-- `GameTransport.swift` — protocol (see ARCHITECTURE.md): `events: AsyncStream<TransportEvent>`, `send(_:reliably:)`, `start(role:)`, `stop()`. `TransportEvent = .peerConnected(PlayerInfo) | .peerDropped | .message(GameMessage) | .stateChanged(TransportState)`.
-- `LoopbackTransport.swift` — in-process host+player pair for Solo Arena, previews, and integration tests. Build this FIRST; all features develop against it.
-- `MultipeerTransport.swift` — `MCSession` wrapper. Service type `hwvh-race` (must match Info.plist `NSBonjourServices`). TV/solo-host = `MCNearbyServiceAdvertiser`, iPad = `MCNearbyServiceBrowser` with auto-invite to first found host (v1: no pairing UI beyond a confirm sheet listing host name). JSON-encode `GameMessage` → `session.send(_:toPeers:with: .reliable/.unreliable)`.
-- `MessageCodec.swift` — JSONEncoder/Decoder pair, single place for wire format; unreliable sends get a monotonic sequence number so stale `RaceSnapshot`s are dropped.
-- `ReliabilityHelpers.swift` — token-dedupe set for boost retries (send ×3 @100 ms; host executes once).
+**One arena, one to four controllers.** A phone or tablet can host and drive its own car with one to three other players. The TV is the arena for one to four guest drivers. Each guest selects **Race Nearby → Join**, picks the room alias on the host screen, types its six-digit code, and taps Ready. No Apple ID, Family Sharing, remote service, or internet matchmaking is involved. The game runs in the foreground, on a trusted local network. This is not a durable identity or account login. Use the same updated build everywhere; original auto-joining MCSession controllers are deliberately not accepted.
 
-Gotchas (hard-won, do not skip)
-- Info.plist keys (`NSLocalNetworkUsageDescription`, `NSBonjourServices`) are mandatory — without them discovery silently fails.
-- Multipeer between two Simulators is flaky; use LoopbackTransport for automated tests and a real device for network testing.
-- Keep payloads < 10 KB for `.unreliable` (message-size limits); `RaceSnapshot` at 10 Hz is tiny — never stream per-frame transforms to iPads, they don't render the 3D scene.
-- Reconnect: on `.notConnected`, browser restarts and re-`hello`s; host keeps race paused ≤5 s (RaceCoordinator owns that policy, not the transport).
+- **Discovery:** no background scan from Home. Bonjour advertises a per-room random name using `_hwvh-race._tcp` (declared in Info.plist). No personal names, device hostnames or passcodes in discovery. Standalone TV Share exposes a separate, temporary receive-only room to guests.
+- **Links:** `RaceWire` uses one ordered TLS-PSK stream per guest via Network.framework, with a new short out-of-band code for each room. Length-prefix validation, heartbeat timeout, bounded queues, and pre-enqueue telemetry shedding prevent snapshot backlog. Never expose the listener on a public network; a temporary PIN is appropriate only for casual local play.
+- **Authority:** `RaceAdmissions` validates version, room, private per-seat reconnect token, capacity and message ownership. Guests cannot inject results, alter match physics or control another driver. The existing `RaceCoordinator` validates each draft, selects the actual full blueprint, and announces its ID plus a canonical digest and a fresh heat UUID. Guests render the host's snapshots and individual elapsed standings, never run a second physics clock. Finish order is not timing rank.
+- **Recovery:** an empty lobby seat is reclaimed when its link drops. Once racing, a live room keeps the same seat reserved and the host continues the simulation. The same still-open guest screen retries the same host, authenticating again and receiving the current grid, latest snapshot and frozen results, even if it missed the finish. A closed app or host restart ends the pairing; start a new room rather than transferring authority.
+- **Verification:** `NearbyRaceTests` runs real TLS over loopback, without Bonjour or network prompts. `RaceSetupUITests/testNearbyHostAndJoinFromLaunch` verifies navigation only. Still exercise a physical iPhone ↔ iPad on different Apple accounts outside Family Sharing on Wi-Fi, swap hosting roles, and try four clients on Apple TV. Verify two devices picking the same preset, per-car boost ownership, dropping and reconnecting across the finish, rematch, incorrect code and standalone photo handoff. Simulator screenshots alone do not verify discovery, Wi-Fi or hardware.
 
-Tests: LoopbackTransport full-flow (hello→blueprint→ready→snapshot); codec seq-number dropping; dedupe.
-
-### Finished image handoff, 2026-10-04 candidate
-
-The additive reliable messages are `requestRaceShare` and `raceShare(RaceSharePayload)`. Existing race messages keep their wire shapes. Old peers drop unknown share messages; both devices need updated apps to share the image. A result image is a single bounded payload, never unreliable telemetry. Decode rejects share-image envelopes above 3 MB while preserving existing large drawing/photo messages, images above 2 MB, invalid image metadata, excessive dimensions and nonfinite result statistics.
-
-`RaceShareHandoff` opens a temporary host on the existing `hwvh-race` service only while standalone TV Share is presented. A dashboard can receive an image without inventing a car or race telemetry. Networked arenas reuse the coordinator's existing encrypted session. Closing a panel or dashboard cancels its stream consumer and releases the temporary host. Automated tests use actual codec/loopback messages; physical TV-to-iPad discovery and delivery remain a separate required check.
+See [Apple's peer-to-peer networking sample](https://developer.apple.com/documentation/network/building-a-custom-peer-to-peer-protocol).

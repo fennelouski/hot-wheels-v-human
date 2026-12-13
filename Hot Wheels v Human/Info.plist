@@ -3,11 +3,10 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connects nearby iPads and Apple TVs so you can race together.</string>
+	<string>Connects nearby iPhones, iPads and Apple TVs so you can race together.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_hwvh-race._tcp</string>
-		<string>_hwvh-race._udp</string>
 	</array>
 	<key>UIStatusBarHidden</key>
 	<true/>

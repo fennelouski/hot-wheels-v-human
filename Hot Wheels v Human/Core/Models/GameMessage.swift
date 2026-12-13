@@ -9,7 +9,7 @@
 import Foundation
 
 /// Bump when a wire-breaking change ships. `hello` carries it for forward compat.
-let gameProtocolVersion = 1
+nonisolated let gameProtocolVersion = 1
 
 nonisolated enum GameMessage: Codable, Equatable, Sendable {
     // reliable

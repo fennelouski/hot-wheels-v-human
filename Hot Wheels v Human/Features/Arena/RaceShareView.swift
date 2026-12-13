@@ -100,7 +100,7 @@ struct RaceShareSheet: View {
                     .accessibilityIdentifier("race-share-image")
             }
             #if os(tvOS)
-            Label(nearbyHost ? (handoff.connected ? "Connected to your iPad" : "Open Race on TV on your iPad") : "Share from your connected iPad", systemImage: handoff.connected ? "checkmark.circle.fill" : "ipad.and.arrow.forward")
+            Label(nearbyHost ? (handoff.connected ? "Connected" : "Race Nearby → Join · \(handoff.invitation)") : "Share from a connected device", systemImage: handoff.connected ? "checkmark.circle.fill" : "ipad.and.arrow.forward")
                 .font(.system(.title2, design: .rounded, weight: .heavy))
                 .foregroundStyle(.yellow).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("race-share-handoff")

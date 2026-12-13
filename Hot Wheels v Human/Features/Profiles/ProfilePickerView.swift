@@ -46,7 +46,7 @@ struct ProfilePickerView: View {
                 .padding(.horizontal, 32)
                 .padding(.top, 24)
             GeometryReader { geo in
-                if dynamicTypeSize.isAccessibilitySize {
+                if dynamicTypeSize.isAccessibilitySize || geo.size.width < 640 {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 24)], spacing: 24) {
                             ForEach(records) { profileTile($0, seed: 0, time: 0) }
@@ -103,6 +103,15 @@ struct ProfilePickerView: View {
                 #endif
                 .accessibilityIdentifier("launch-settings")
             }
+            #if !os(tvOS)
+            NavigationLink { RaceOnTVView() } label: {
+                Label("Race Nearby", systemImage: "flag.2.crossed.fill")
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .frame(maxWidth: .infinity, minHeight: 52)
+            }
+            .buttonStyle(.borderedProminent).tint(.indigo)
+            .accessibilityIdentifier("launch-nearby")
+            #endif
             Text("Who's playing?")
                 .font(.system(.title2, design: .rounded, weight: .heavy))
                 .foregroundStyle(.white.opacity(0.8))

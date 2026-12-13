@@ -27,6 +27,7 @@ nonisolated enum TransportState: Equatable, Sendable {
 nonisolated enum TransportEvent: Sendable {
     case peerConnected(peerName: String)
     case peerDropped(peerName: String)
+    case playerDisconnected(UUID)
     case message(GameMessage)
     case stateChanged(TransportState)
 }

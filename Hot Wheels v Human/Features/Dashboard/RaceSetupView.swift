@@ -61,7 +61,7 @@ struct RaceSetupView: View {
         HStack(spacing: 16) {
             HomeButton()
             VStack(alignment: .leading, spacing: 2) {
-                Label("Race on TV", systemImage: "tv.fill")
+                Label("Race Nearby", systemImage: "flag.2.crossed.fill")
                     .font(.system(size: 30, weight: .heavy, design: .rounded))
                 Text(stepTitles[step])
                     .font(.system(size: 20, weight: .bold, design: .rounded))
@@ -185,7 +185,7 @@ struct RaceSetupView: View {
                 Button(action: onGo) {
                     Label(appModel.rankedTrackPicks.count > 1
                               ? "RACE \(appModel.rankedTrackPicks.count) TRACKS!"
-                              : "TO THE TV!",
+                              : "CONTINUE",
                           systemImage: "flag.checkered")
                         .font(.system(size: 30, weight: .black, design: .rounded))
                         .frame(height: 76).frame(maxWidth: .infinity)
