@@ -56,6 +56,111 @@ nonisolated enum TunnelPlan {
         layout.pieces.filter(isFullyUnderground).map(\.worldFootprint)
     }
 
+    // Keep a shoulder outside the 400 mm deck for both rails and the
+    // overhang of a pitched vehicle. In particular, do not infer this from
+    // lane spacing: lane centres are only 100 mm apart.
+    static let openingHalfWidth: Float = 0.238
+
+    /// One slot per ramp reaching daylight. The full-depth beds stay
+    /// covered, even when an upper roadway crosses the tunnel. All
+    /// crossing ramps are straight in the four cardinal traversal frames.
+    static func openings(in layout: TrackLayout) -> [FootprintRect] {
+        layout.pieces.compactMap { piece in
+            guard isUnderground(piece), !isFullyUnderground(piece) else { return nil }
+            let a = piece.entryPosition
+            let b = a + rotated(piece.definition.exitOffset, by: piece.entryYaw)
+            let padX = abs(b.z - a.z) > abs(b.x - a.x) ? openingHalfWidth : 0
+            let padZ = padX == 0 ? openingHalfWidth : 0
+            return FootprintRect(minX: min(a.x, b.x) - padX, minZ: min(a.z, b.z) - padZ,
+                                 maxX: max(a.x, b.x) + padX, maxZ: max(a.z, b.z) + padZ)
+        }
+    }
+
+    /// Subtract the exact slots from the visible ground, not from physics.
+    /// The low-poly field can have 750 mm grid spacing: removing whole
+    /// triangles would leave ragged holes larger than the 400 mm road.
+    /// Keep the original grid for height lookups. New boundary vertices
+    /// interpolate height and UV on the same edge with the same winding.
+    static func carve(_ openings: [FootprintRect], positions: inout [SIMD3<Float>],
+                      uvs: inout [SIMD2<Float>], indices: inout [UInt32]) {
+        guard !openings.isEmpty, positions.count == uvs.count, indices.count.isMultiple(of: 3) else { return }
+        // Index by metre-wide X strips so a large editor track does not
+        // repeatedly test every triangle against every entrance.
+        var strips = [Int: [FootprintRect]]()
+        for r in openings where r.minX < r.maxX && r.minZ < r.maxZ {
+            for x in Int(floor(r.minX))...Int(floor(r.maxX)) { strips[x, default: []].append(r) }
+        }
+        var result = [UInt32]()
+        result.reserveCapacity(indices.count)
+        for i in stride(from: 0, to: indices.count, by: 3) {
+            let a = positions[Int(indices[i])]
+            let b = positions[Int(indices[i + 1])]
+            let c = positions[Int(indices[i + 2])]
+            let lo = simd_min(a, simd_min(b, c)), hi = simd_max(a, simd_max(b, c))
+            let first = Int(floor(lo.x))
+            var fragments: [[UInt32]]?
+            for x in first...Int(floor(hi.x)) {
+                guard let cuts = strips[x] else { continue }
+                for r in cuts where (x == first || Int(floor(r.minX)) == x)
+                    && r.minX < hi.x && lo.x < r.maxX && r.minZ < hi.z && lo.z < r.maxZ {
+                    let input = fragments ?? [Array(indices[i...i + 2])]
+                    var kept = [[UInt32]]()
+                    for polygon in input {
+                        subtract(r, from: polygon, positions: &positions, uvs: &uvs, into: &kept)
+                    }
+                    fragments = kept
+                }
+            }
+            guard let fragments else {
+                result.append(indices[i]); result.append(indices[i + 1]); result.append(indices[i + 2])
+                continue
+            }
+            for polygon in fragments {
+                for j in 2..<polygon.count {
+                    let p = positions[Int(polygon[0])]
+                    let edge = positions[Int(polygon[j - 1])] - p
+                    let other = positions[Int(polygon[j])] - p
+                    if abs(edge.x * other.z - edge.z * other.x) > 1e-10 {
+                        result += [polygon[0], polygon[j - 1], polygon[j]]
+                    }
+                }
+            }
+        }
+        indices = result
+    }
+
+    /// Split the convex remainder at each side. Emit the outside strip,
+    /// carry the inside to the next plane, discard the eventual interior.
+    private static func subtract(_ rect: FootprintRect, from polygon: [UInt32],
+                                 positions: inout [SIMD3<Float>], uvs: inout [SIMD2<Float>],
+                                 into kept: inout [[UInt32]]) {
+        var inner = polygon
+        for (axis, limit, sign) in [(0, rect.minX, Float(1)), (0, rect.maxX, -1),
+                                    (2, rect.minZ, 1), (2, rect.maxZ, -1)] {
+            guard inner.count >= 3, var a = inner.last else { return }
+            var left = [UInt32](), right = [UInt32]()
+            for b in inner {
+                let pa = positions[Int(a)], pb = positions[Int(b)]
+                let da = (pa[axis] - limit) * sign, db = (pb[axis] - limit) * sign
+                if (da < 0 && db > 0) || (da > 0 && db < 0) {
+                    let t = da / (da - db)
+                    let id = UInt32(positions.count)
+                    var point = pa + t * (pb - pa)
+                    point[axis] = limit
+                    let ua = uvs[Int(a)], ub = uvs[Int(b)]
+                    positions.append(point)
+                    uvs.append(ua + t * (ub - ua))
+                    left.append(id); right.append(id)
+                }
+                if db <= 0 { left.append(b) }
+                if db >= 0 { right.append(b) }
+                a = b
+            }
+            if left.count >= 3 { kept.append(left) }
+            inner = right
+        }
+    }
+
     /// One end of a tunnel: the seam where the bed crosses ground level.
     struct Mouth: Sendable, Equatable {
         var position: SIMD3<Float>
