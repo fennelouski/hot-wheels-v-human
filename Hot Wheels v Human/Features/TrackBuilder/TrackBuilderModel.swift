@@ -15,6 +15,8 @@ import SwiftData
 final class TrackBuilderModel {
 
     private var trackID = UUID()
+    private var trackFinish: String?
+    private var legacyRings: Set<Int> = []
     private(set) var types: [PieceType] = [.startGate]
     /// Portal exit spots, keyed by SEGMENT INDEX of the portalOut piece.
     /// Indices are stable because mutations are append/removeLast only.
@@ -57,6 +59,7 @@ final class TrackBuilderModel {
 
     var blueprint: TrackBlueprint {
         var bp = makeBlueprint(types)
+        bp.trackFinish = trackFinish
         bp.worldTheme = worldTheme
         bp.scenery = scenery.isEmpty ? nil : scenery
         bp.worldEmpty = worldEmpty ? true : nil
@@ -116,12 +119,15 @@ final class TrackBuilderModel {
             types.removeLast()
         }
         ghostIndices.remove(types.count - 1)
+        legacyRings.remove(types.count - 1)
         types.removeLast()
         SoundBank.shared.play("piece_delete_pop")
     }
 
     func clear() {
         trackID = UUID()
+        trackFinish = nil
+        legacyRings.removeAll()
         types = [.startGate]
         scenery = []
         sceneryIDs = []
@@ -135,6 +141,8 @@ final class TrackBuilderModel {
     /// "Start from one of these" — replace the build with a preset track.
     func load(preset: TrackBlueprint) {
         trackID = preset.trackId
+        trackFinish = preset.trackFinish
+        legacyRings = Set(preset.segments.filter { $0.type == .loop && $0.wideLoop != true }.map(\.index))
         types = preset.segments.map(\.type)
         portalExits = Dictionary(uniqueKeysWithValues:
             preset.segments.compactMap { segment in
@@ -364,10 +372,12 @@ final class TrackBuilderModel {
     private func makeBlueprint(_ types: [PieceType]) -> TrackBlueprint {
         TrackBlueprint(trackId: trackID, lanes: 2,
                        segments: types.enumerated().map { index, type in
-                           SegmentSpec(index: index, type: type,
+                           var tile = SegmentSpec(index: index, type: type,
                                        portalX: portalExits[index]?.x,
                                        portalZ: portalExits[index]?.y,
                                        isGhost: ghostIndices.contains(index) ? true : nil)
+                           if legacyRings.contains(index) { tile.wideLoop = nil }
+                           return tile
                        })
     }
 }

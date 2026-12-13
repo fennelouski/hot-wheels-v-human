@@ -12,7 +12,7 @@ struct SkyweaverTests {
         let validation = BlueprintValidator.validate(track)
         #expect(validation.reasons == [])
         #expect(model.isRaceable && model.isDigging)
-        #expect(model.types.count == 59)
+        #expect(model.types.count == 53)
         #expect(Set(model.types) == Set(PieceType.allCases))
         #expect(model.ghostIndices.count == 1)
         #expect(model.portalExits.count == 1)
@@ -34,7 +34,7 @@ struct SkyweaverTests {
 
     @Test func levelBridgeClearsBothUnderpassesAndAllSupportsMissTheRoad() throws {
         let layout = TrackLayoutSolver.solve(TrackBlueprint.skyweaver.blueprint)
-        let bridge = layout.pieces.filter { $0.entryLevel == 4 && $0.definition.type == .straight }
+        let bridge = layout.pieces.filter { $0.entryLevel == 6 && $0.definition.type == .straight }
         #expect(bridge.count == 6)
         let z = try #require(bridge.first?.entryPosition.z)
         for x: Float in [0, -3.2] {
@@ -47,7 +47,7 @@ struct SkyweaverTests {
             let crossing = bridge.filter { abs($0.entryPosition.x - x) < 0.001 }
             let upper = try #require(crossing.first)
             #expect(abs(cos(upper.entryYaw)) < 0.001)
-            #expect(upper.entryPosition.y - lower.entryPosition.y > 0.79)
+            #expect(upper.entryPosition.y - lower.entryPosition.y > 1.19)
             for span in bridge {
                 let box = span.worldFootprint
                 let postX = (box.minX + box.maxX) / 2
@@ -59,7 +59,7 @@ struct SkyweaverTests {
         for i in points.indices.dropLast() {
             let distance = simd_distance(points[i], points[i + 1])
             if layout.lanes.teleports.contains(i) {
-                #expect(distance > 6)
+                #expect(distance > 0.70)
             } else {
                 #expect(distance > 0.001 && distance < 0.17)
             }
@@ -97,20 +97,20 @@ struct SkyweaverTests {
                         Issue.record("Invalid motion at waypoint \(index)"); break
                     }
                     if index <= portal && follow.nextIndex > portal {
-                        #expect(simd_distance(p, previous) > 6)
+                        #expect(simd_distance(p, previous) > 0.70)
                         logOnce("warp")
                     } else if simd_distance(p, previous) > 0.35 {
                         Issue.record("Unexpected gap at \(index)"); break
                     }
                     previous = p
-                    if abs(p.z - 3.107) < 0.10 && p.y < 0.15 {
+                    if abs(p.z - 2.414) < 0.10 && p.y < 0.15 {
                         if abs(p.x) < 0.15 { logOnce("under") }
                         if abs(p.x + 3.2) < 0.15 { logOnce("under again") }
                     }
                     if pose.orientation.act([0, 1, 0]).y < -0.92 {
                         logOnce(follow.nextIndex < portal ? "loop" : "return loop")
                     }
-                    if abs(p.x) < 0.12 && p.y > 0.77 && abs(p.z - 3.107) < 0.15 { logOnce("over") }
+                    if abs(p.x) < 0.12 && p.y > 1.17 && abs(p.z - 2.414) < 0.15 { logOnce("over") }
                     if p.y < -0.3 { logOnce("tunnel") }
                     if jump.launch.contains(follow.nextIndex) && follow.airborne { logOnce("jump") }
                     if (starts[jumpPiece+1]...starts[jumpPiece+2]+1).contains(follow.nextIndex),

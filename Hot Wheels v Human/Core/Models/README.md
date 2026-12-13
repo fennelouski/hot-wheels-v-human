@@ -19,3 +19,5 @@ C-series additions (character creation — `Documents/CHARACTER-SPEC.md`)
 - `TrackBlueprint.starters` puts the Skyweaver and Midway Dash showcases ahead of `presets` in the builder and race draft. Keep numbered races on `presets` to retain their original IDs and order.
 
 Tests (`Hot Wheels v HumanTests/ModelTests.swift`): Codable round-trips for every message case; blueprint JSON matches PRD §4 sample; enum raw-value stability (wire compat).
+
+`SegmentSpec.wideLoop` marks newly placed two-lane loops. A missing flag means the compact original, so an older route's ports and all subsequent placements are preserved through edits and saves. `TrackBlueprint.trackFinish` carries starter-specific painting independent of track ID; absent values use stock paint.

@@ -22,6 +22,9 @@ nonisolated struct SegmentSpec: Codable, Equatable, Sendable {
     /// checkpoints — but the arena can make the model vanish, so the car
     /// drives on thin air. Additive optional; nil = a normal, solid piece.
     var isGhost: Bool?
+    /// Missing on historical zero-run rings. Never silently move a saved
+    /// turn, crossing, finish line or portal to accommodate a longer mould.
+    var wideLoop: Bool?
 
     init(index: Int, type: PieceType, portalX: Float? = nil, portalZ: Float? = nil,
          isGhost: Bool? = nil) {
@@ -30,6 +33,7 @@ nonisolated struct SegmentSpec: Codable, Equatable, Sendable {
         self.portalX = portalX
         self.portalZ = portalZ
         self.isGhost = isGhost
+        self.wideLoop = type == .loop ? true : nil
     }
 }
 
@@ -57,6 +61,9 @@ nonisolated struct TrackBlueprint: Codable, Equatable, Sendable {
     /// Empty world: keep the theme's sky/ground/terrain, skip all the
     /// auto-placed stuff — the kid designs everything. Additive optional.
     var worldEmpty: Bool?
+    /// Optional molded parts and printed markings on a starter. This follows
+    /// Save a copy independently of its ID; unknown finishes use stock pieces.
+    var trackFinish: String?
 
     /// Phase 1 hardcoded demo: straight–loop–curve–finish (BUILD-ORDER P1 DoD).
     static let demo = TrackBlueprint(

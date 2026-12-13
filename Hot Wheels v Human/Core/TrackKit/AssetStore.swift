@@ -8,6 +8,7 @@
 //
 
 import RealityKit
+import UIKit
 
 @MainActor
 final class AssetStore {
@@ -19,7 +20,16 @@ final class AssetStore {
         if let cached = prototypes[name] {
             return cached.clone(recursive: true)
         }
-        let loaded = try await Entity(named: name)
+        let loaded: Entity
+        if name == WideLoop.model {
+            var mesh = MeshDescriptor(name: name)
+            mesh.positions = .init(WideLoop.triangles)
+            mesh.primitives = .triangles(Array(0..<UInt32(WideLoop.triangles.count)))
+            loaded = ModelEntity(mesh: try MeshResource.generate(from: [mesh]),
+                                 materials: [SimpleMaterial(color: .systemOrange, roughness: 0.4, isMetallic: false)])
+        } else {
+            loaded = try await Entity(named: name)
+        }
         prototypes[name] = loaded
         return loaded.clone(recursive: true)
     }

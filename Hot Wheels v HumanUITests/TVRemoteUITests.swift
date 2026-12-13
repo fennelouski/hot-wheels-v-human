@@ -187,7 +187,7 @@ final class TVRemoteUITests: XCTestCase {
         let app = launch(["--trackbuilder"])
         try select(button("Library", in: app), in: app)
         try select(app.buttons["tvTrackPreset-534B5957-4541-4000-8000-000000000001"], in: app)
-        XCTAssertTrue(app.staticTexts["59 pieces"].exists)
+        XCTAssertTrue(app.staticTexts["53 pieces"].exists)
         settle(4)
         screenshot("Skyweaver TV overview")
         try select(button("Race it!", in: app), in: app)
@@ -201,11 +201,11 @@ final class TVRemoteUITests: XCTestCase {
             settle(2)
             screenshot("Skyweaver TV race \(shot)")
         }
-        try expect("Finish the whole race", timeout: 135, in: app) { app.buttons["race-rematch"].exists }
+        try expect("Finish the whole race", timeout: 420, in: app) { app.buttons["race-rematch"].exists }
         XCTAssertTrue(app.staticTexts["Top speed"].exists)
         screenshot("Skyweaver TV finish")
         try select(app.buttons["race-preview-close"], in: app)
-        XCTAssertTrue(app.staticTexts["59 pieces"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["53 pieces"].waitForExistence(timeout: 10))
     }
 
     func testMidwayRemotePlacementAndRace() throws {

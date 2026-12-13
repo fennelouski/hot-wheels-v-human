@@ -31,7 +31,7 @@ enum MidwayFactory {
         return SimpleMaterial(color: tint, roughness: 0.43, isMetallic: false)
     }
 
-    private static func assemble(_ part: Midway.Part, finish: Midway.Finish) throws -> Entity {
+    static func assemble(_ part: Midway.Part, finish: Midway.Finish) throws -> Entity {
         let entity: Entity
         if part.faces.isEmpty {
             entity = Entity()

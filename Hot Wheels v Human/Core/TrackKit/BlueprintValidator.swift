@@ -84,17 +84,26 @@ nonisolated enum BlueprintValidator {
         // Footprint overlap at the same elevation level. Rects are shrunk a
         // hair so touching edges (which is the whole point) don't count.
         //
-        // The loop is skipped: it's an OVERPASS. Both its connect points sit
-        // at the same spot (it corkscrews sideways without advancing), so the
-        // straights it joins always sit under its ground plate, and its arc
-        // bulges 0.4 m fore and aft over them. Real pieces still get checked
-        // against each other — only the loop's own rect is exempt.
+        // The full-width loop owns its complete swept footprint. Only
+        // historic zero-run rings were designed to overlap their neighbours.
         let rects = layout.pieces
-            .filter { $0.definition.type != .loop }
-            .map { (level: $0.entryLevel, rect: $0.worldFootprint, number: $0.index + 1) }
+            .filter { $0.definition.modelName != PieceCatalog.legacyRing.modelName }
+            .map { piece in
+                let entry = piece.entryLevel
+                let exit = entry + piece.definition.elevationDelta
+                let wide = piece.definition.modelName == WideLoop.model
+                // Include the crown and the next partially occupied level.
+                // Otherwise an upper crossing can cut through the ring.
+                let rise = wide ? Int(ceil(2 * WideLoop.radius / RaceTuning.elevationLevelHeight)) : 0
+                return (level: entry, rect: piece.worldFootprint, number: piece.index + 1,
+                        wide: wide, levels: min(entry,exit)...max(exit,entry + rise))
+            }
         let epsilon: Float = 0.02
         outer: for i in 0..<rects.count {
-            for j in (i + 1)..<rects.count where rects[i].level == rects[j].level {
+            for j in (i + 1)..<rects.count {
+                let checkVolume = rects[i].wide || rects[j].wide
+                guard checkVolume ? rects[i].levels.overlaps(rects[j].levels)
+                                  : rects[i].level == rects[j].level else { continue }
                 let a = rects[i].rect, b = rects[j].rect
                 if a.minX + epsilon < b.maxX && b.minX + epsilon < a.maxX
                     && a.minZ + epsilon < b.maxZ && b.minZ + epsilon < a.maxZ {

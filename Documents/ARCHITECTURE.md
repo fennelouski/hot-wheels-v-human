@@ -82,13 +82,12 @@ offsets in a "traversal frame" (entry at origin, travel +Z, surface y = 0) inste
 of the originally planned grid `ConnectionPoint`s. Headings stay multiples of 90°,
 so validator overlap checks use axis-aligned world rects.
 
-The **loop** is the piece that breaks the "footprint = what the piece occupies"
-assumption, and it is worth knowing before touching layout code. Its two connect
-points sit at the *same* spot (`exitOffset = [-0.2, 0, 0]`): it climbs, crosses
-over, and sets the car down one bed width to the RIGHT, advancing nothing. Its arc
-then bulges ±0.4 m fore and aft, so the straights it joins run **under** it. That
-makes it an overpass, and `BlueprintValidator` skips its rect in the overlap check
-for exactly that reason — everything else is still checked normally.
+The **loop** uses a 40 cm swept bed. A new placement includes two shoulders and
+exits at `[-0.2, 0, 1.6]`. Its centerline, normals and lateral lane vectors come
+from `WideLoop.frames`, also used to create the rendered mesh. The validator
+reserves the swept footprint through the crown. For backward compatibility
+only, unmarked loops from older saves retain the original `[-0.2, 0, 0]`
+connector, narrow mesh and intentional footprint exemption.
 
 ## RealityKit specifics
 - `RealityView { content in ... } update: { ... }` on both platforms; camera = `PerspectiveCamera` entity (chase camera rig follows leader car; smooth via lerp each frame).

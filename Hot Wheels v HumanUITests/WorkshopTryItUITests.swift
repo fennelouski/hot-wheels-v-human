@@ -50,7 +50,7 @@ final class WorkshopTryItUITests: XCTestCase {
     func testSkyweaverRace() throws {
         let app = launch("--trackbuilder")
         tap(app, "Skyweaver")
-        XCTAssertTrue(app.staticTexts["59 pieces"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["53 pieces"].waitForExistence(timeout: 8))
         settle(seconds: 4)
         snap(app, "Skyweaver iPad overview")
         let race = button(app, "Race it")
@@ -64,11 +64,11 @@ final class WorkshopTryItUITests: XCTestCase {
             settle(seconds: shot == 1 ? 5 : 2)
             snap(app, "Skyweaver iPad race \(shot)")
         }
-        XCTAssertTrue(app.buttons["race-rematch"].waitForExistence(timeout: 135))
+        XCTAssertTrue(app.buttons["race-rematch"].waitForExistence(timeout: 420))
         XCTAssertTrue(app.staticTexts["Top speed"].exists)
         snap(app, "Skyweaver iPad finish")
         closeCover(app)
-        XCTAssertTrue(app.staticTexts["59 pieces"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["53 pieces"].waitForExistence(timeout: 10))
     }
 
     @MainActor

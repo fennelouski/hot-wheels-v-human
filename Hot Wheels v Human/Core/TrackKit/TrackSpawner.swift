@@ -81,7 +81,7 @@ enum TrackSpawner {
                 try await addStaticCollision(to: model)
             case .loop:
                 root.addChild(splineCollision(for: piece, index: pi,
-                                              lanes: layout.lanes, width: 0.2))
+                                              lanes: layout.lanes, width: piece.definition.modelName == WideLoop.model ? 0.4 : 0.2))
             case _ where isProfiled(piece.definition.shape):
                 // A hill's bed is a measured curve that bows up to 7 cm
                 // away from its own chord, so one pitched slab can't
@@ -94,6 +94,9 @@ enum TrackSpawner {
                 root.addChild(bedCollision(for: piece))
             }
             let next = pi + 1 < layout.pieces.count ? layout.pieces[pi+1].definition.type : nil
+            if layout.trackFinish == "skyweaver" {
+                try SkyweaverFinish.dress(model, pieceAt: pi, in: layout)
+            }
             if let arrows = TrackArrows.stencil(for: piece, before: next) { model.addChild(arrows) }
             root.addChild(model)
 
@@ -274,9 +277,13 @@ enum TrackSpawner {
     /// stray lips either way.
     private static func splineCollision(for piece: PlacedPiece, index: Int,
                                         lanes: LaneSplines, width: Float) -> Entity {
-        let start = lanes.pieceStartIndices[index]
+        // The common seam belongs to the preceding piece in LaneSplines.
+        // Start on it, and end on the last sample still owned by this
+        // piece, or collision leaves a missing span at the inbound port.
+        let wide = piece.definition.modelName == WideLoop.model
+        let start = max(0, lanes.pieceStartIndices[index] - (wide ? 1 : 0))
         let end = index + 1 < lanes.pieceStartIndices.count
-            ? lanes.pieceStartIndices[index + 1] : lanes.center.count - 1
+            ? lanes.pieceStartIndices[index + 1] - (wide ? 1 : 0) : lanes.center.count - 1
 
         let holder = Entity()
         holder.name = "bed-\(piece.index)"
@@ -294,7 +301,8 @@ enum TrackSpawner {
             up = simd_normalize(up)
             let right = simd_normalize(simd_cross(up, forward))
             let box = Entity()
-            box.position = (p0 + p1) / 2 - up * (thickness / 2)
+            let surface = wide ? RaceTuning.bedSurfaceHeight : 0
+            box.position = (p0 + p1) / 2 - up * (thickness / 2 - surface)
             box.orientation = simd_quatf(simd_float3x3(columns: (right, up, forward)))
             // 20% overlap hides the tiny angular steps between segments.
             box.components.set(CollisionComponent(

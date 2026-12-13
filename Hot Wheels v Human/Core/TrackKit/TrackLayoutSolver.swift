@@ -69,6 +69,7 @@ nonisolated struct TrackLayout: Sendable {
     let exitPosition: SIMD3<Float>
     let exitYaw: Float
     let exitLevel: Int
+    var trackFinish: String?
     /// Exit meets the start again (position + heading) → circuit.
     var isClosedCircuit: Bool {
         simd_length(exitPosition - startPosition) < 0.05
@@ -127,7 +128,7 @@ nonisolated enum TrackLayoutSolver {
             pieces: pieces,
             lanes: splines(for: pieces),
             startPosition: startPosition,
-            exitPosition: position, exitYaw: yaw, exitLevel: level)
+            exitPosition: position, exitYaw: yaw, exitLevel: level, trackFinish: blueprint.trackFinish)
     }
 
     /// One definition per segment, with each hill resolved against its
@@ -144,6 +145,9 @@ nonisolated enum TrackLayoutSolver {
         let types = blueprint.segments.map(\.type)
         return types.indices.map { i in
             let type = types[i]
+            if type == .loop && blueprint.segments[i].wideLoop != true {
+                return PieceCatalog.legacyRing
+            }
             guard type == .hillUp || type == .hillDown else {
                 return PieceCatalog.definition(for: type)
             }
@@ -188,8 +192,8 @@ nonisolated enum TrackLayoutSolver {
             }
         }
 
-        // Taper lane width across wide↔narrow piece transitions (the loop,
-        // the gates). A hard step jogs the lane sideways between adjacent
+        // Taper lane width across legacy narrow rings only.
+        // A hard step jogs the lane sideways between adjacent
         // waypoints; DriveSystem's centripetal feedforward reads that jog as
         // an impossibly tight curve and catapults the car off the track
         // (sim drills: 30 m/s ejections at the seams). Real Hot Wheels
@@ -285,6 +289,9 @@ nonisolated enum TrackLayoutSolver {
             }
 
         case .verticalLoop(let radius, let advance, let lateralShift):
+            if def.modelName == WideLoop.model {
+                return (WideLoop.frames.map(\.center), WideLoop.frames.map(\.left))
+            }
             let stub = advance / 2
             points.append([0, 0, 0]); lateral.append([1, 0, 0])
             let n = max(8, Int((2 * .pi * radius / spacing).rounded(.up)))

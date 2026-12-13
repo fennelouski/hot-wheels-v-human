@@ -103,12 +103,12 @@ struct SolverTests {
     @Test func demoPlacementsAccumulateCorrectly() {
         let layout = TrackLayoutSolver.solve(.demo)
         #expect(layout.pieces.count == 5)
-        // startGate 0→0.8, straight 0.8→1.6, loop corkscrews one bed width
-        // right without advancing (see loopCorkscrewsSidewaysWithoutAdvancing).
+        // startGate 0→0.8, straight 0.8→1.6, then two 0.8 m shoulders
+        // with the same 0.2 m step to the right as a saved loop.
         #expect(layout.pieces[1].entryPosition == SIMD3<Float>(0, 0, 0.8))
         #expect(layout.pieces[2].entryPosition == SIMD3<Float>(0, 0, 1.6))
         let curveEntry = layout.pieces[3].entryPosition
-        #expect(abs(curveEntry.x + 0.2) < 1e-5 && abs(curveEntry.z - 1.6) < 1e-5)
+        #expect(abs(curveEntry.x + 0.2) < 1e-5 && abs(curveEntry.z - 3.2) < 1e-5)
         // curve90R turns the heading −90°: finish gate runs toward −X.
         #expect(abs(layout.pieces[4].entryYaw + .pi / 2) < 1e-5)
         #expect(!layout.isClosedCircuit)
@@ -132,8 +132,8 @@ struct SolverTests {
 
     @Test func loopSplineActuallyLoops() {
         let center = TrackLayoutSolver.solve(.demo).lanes.center
-        // Vertical circle radius 0.4 → top of loop ≈ 0.8 m up.
-        #expect(center.map(\.y).max()! > 0.7)
+        // Vertical circle radius 0.54 → top of loop ≈ 1.08 m up.
+        #expect(center.map(\.y).max()! > 1.07)
         #expect(center.map(\.y).min()! > -0.01)
     }
 
@@ -146,8 +146,12 @@ struct SolverTests {
     /// It used to claim a 0.18 m advance with the step to the LEFT and the
     /// mesh offset +0.2 in x — which drove cars in through the loop's exit
     /// tab and left the spline 0.09 m off the mesh at both seams.
-    @Test func loopCorkscrewsSidewaysWithoutAdvancing() {
-        let loop = PieceCatalog.definition(for: .loop)
+    @Test func legacyLoopCorkscrewsSidewaysWithoutAdvancing() throws {
+        var demo = TrackBlueprint.demo
+        demo.segments[2].wideLoop = nil
+        let saved = try JSONEncoder().encode(demo)
+        let layout = TrackLayoutSolver.solve(try JSONDecoder().decode(TrackBlueprint.self, from: saved))
+        let loop = layout.pieces[2].definition
         #expect(loop.exitOffset.z == 0)      // climbs and crosses over; goes nowhere
         #expect(loop.exitOffset.x == -0.2)   // one bed width to the RIGHT (+X is left)
         #expect(loop.exitOffset.y == 0)
@@ -157,7 +161,6 @@ struct SolverTests {
         #expect(abs((loop.footprint.maxX - loop.footprint.minX) - 0.4) < 1e-5)
 
         // Arc centred on the connect plane, matching the mesh's 0.8 m depth.
-        let layout = TrackLayoutSolver.solve(.demo)
         let index = layout.pieces.firstIndex { $0.definition.type == .loop }!
         let lanes = layout.lanes
         let start = lanes.pieceStartIndices[index]

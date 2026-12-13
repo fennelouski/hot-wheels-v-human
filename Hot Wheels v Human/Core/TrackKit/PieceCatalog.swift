@@ -4,7 +4,7 @@
 //
 //  Geometry metadata for every piece, measured ONCE from the converted
 //  USDZ/GLB sources (Blender vertex inspection, 0.2 scale; gates 0.3) and
-//  hardcoded here — the models stay pristine Kenney assets.
+//  hardcoded here. WideLoop supplies the new procedural ring.
 //
 //  Coordinate convention — the "traversal frame" of a piece:
 //    • entry connect point at the origin, driving surface at y = 0
@@ -15,10 +15,9 @@
 //  below are already in RealityKit metres at conversion scale.
 //
 //  Kenney pieces are NOT a uniform grid (straight = 0.8 m, small corner
-//  radius = 0.4 m, and the loop advances 0 m — it corkscrews sideways), so
-//  footprints are real-valued ground rects, not grid cells. Some pieces
-//  reach outside their footprint: the loop's arc passes OVER its neighbours.
-//  ARCHITECTURE.md updated to match.
+//  radius = 0.4 m). Footprints are real-valued ground rects, not cells.
+//  The new ring fits between its ports. Only legacy saves have the old
+//  zero-advance corkscrew, which intentionally oversails adjacent track.
 //
 
 import simd
@@ -326,6 +325,15 @@ nonisolated enum PieceCatalog {
     static let definitions: [PieceType: TrackPieceDefinition] =
         Dictionary(uniqueKeysWithValues: all.map { ($0.type, $0) })
 
+    // Old files have coincident longitudinal ports. Keep that geometry
+    // solely when decoding them; no picker or new recipe emits it.
+    static let legacyRing = TrackPieceDefinition(
+        type: .loop, modelName: "track-narrow-looping", modelOffset: bedLift,
+        exitOffset: [-0.2,0,0],
+        footprint: FootprintRect(minX: -0.3, minZ: -0.09, maxX: 0.1, maxZ: 0.09),
+        shape: .verticalLoop(radius: 0.4, advance: 0, lateralShift: -0.2),
+        laneHalfWidth: RaceTuning.laneOffsetNarrow, minEntrySpeed: RaceTuning.loopMinEntrySpeed)
+
     private static let all: [TrackPieceDefinition] = [
         // Gates = a straight with the gate arch standing over its entry.
         TrackPieceDefinition(
@@ -397,28 +405,15 @@ nonisolated enum PieceCatalog {
             footprint: straightRect,
             shape: .crest(length: 0.8, height: RaceTuning.rampCrestHeight)),
 
-        // Narrow loop — a CORKSCREW, not a straight with a circle on it.
-        // Measured off the GLB (POSITION accessor bounds + connector-tab
-        // vertices, ×0.2): both connect points sit at z = 0, one at x = 0
-        // and one at x = −0.2. It climbs, crosses over, and sets you down
-        // one bed width to the RIGHT having advanced nothing — the toy.
-        //
-        // It used to claim `advance: 0.18` (that's the ground PLATE's depth,
-        // not a run) shifting LEFT, with modelOffset.x = 0.2 — which put the
-        // mesh's exit tab on the layout's entry, so cars drove the loop
-        // backwards through its own lead-in ramps, corkscrewing against the
-        // drawn bed with the spline 0.09 m off the mesh at both seams.
-        //
-        // Footprint is the ground plate: 0.4 m across, i.e. the entry lane
-        // plus the exit lane. The arc bulges ±0.4 m in z over the straights
-        // either side, so BlueprintValidator skips this rect — overpass.
+        // Splayed entry/exit keep the two halves of a dual-lane ring
+        // separate. The entire swept volume fits between its two ports.
         TrackPieceDefinition(
-            type: .loop, modelName: "track-narrow-looping",
-            modelYaw: 0, modelOffset: bedLift,
-            exitOffset: [-0.2, 0, 0],
-            footprint: FootprintRect(minX: -0.3, minZ: -0.09, maxX: 0.1, maxZ: 0.09),
-            shape: .verticalLoop(radius: 0.4, advance: 0, lateralShift: -0.2),
-            laneHalfWidth: RaceTuning.laneOffsetNarrow,
+            type: .loop, modelName: WideLoop.model,
+            exitOffset: [WideLoop.shift, 0, WideLoop.run],
+            footprint: FootprintRect(minX: WideLoop.shift - WideLoop.flare - 0.2,
+                                     minZ: 0, maxX: WideLoop.flare + 0.2, maxZ: WideLoop.run),
+            shape: .verticalLoop(radius: WideLoop.radius, advance: WideLoop.run,
+                                 lateralShift: WideLoop.shift),
             minEntrySpeed: RaceTuning.loopMinEntrySpeed),
 
         // Portals: a straight with a ring arch over it. Drive into the IN
