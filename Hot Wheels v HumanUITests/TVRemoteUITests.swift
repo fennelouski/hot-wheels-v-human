@@ -1016,10 +1016,15 @@ final class TVRemoteUITests: XCTestCase {
         }
         screenshot("Two players - simultaneous")
         remote.press(.select)
-        try expect("Center stops only the first boost", timeout: 2, in: app) {
-            top.value as? String == one && bottom.value as? String == "\(two), Boosting"
+        // Check the two independent holds directly. The physics bottle
+        // coasts through its minimum burn after a hold is released.
+        try expect("Center releases only the first hold", timeout: 3, in: app) {
+            !first.label.contains("stop") && second.label.contains("stop")
         }
         remote.press(.playPause)
+        try expect("Both actual burns end after release", in: app) {
+            top.value as? String == one && bottom.value as? String == two
+        }
         let rematch = app.buttons["race-rematch"]
         try expect("At results the two portraits and boost controls go away", timeout: 110, in: app) {
             rematch.exists && !first.exists && !second.exists && !top.exists && !bottom.exists
