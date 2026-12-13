@@ -41,6 +41,7 @@ final class RaceSession {
     /// Which track is (about to be) built — ArenaView themes the
     /// environment from this, so a TV series re-themes per race.
     private(set) var trackID: UUID?
+    private(set) var bridgeAtFinish = false
     /// The blueprint's picked world, if the kid chose one in the builder.
     private(set) var worldTheme: String?
     /// Hand-placed decorations riding the same blueprint.
@@ -151,6 +152,15 @@ final class RaceSession {
         scenery = blueprint.scenery ?? []
         worldEmpty = blueprint.worldEmpty ?? false
         let layout = TrackLayoutSolver.solve(blueprint)
+        // Truss legs are intentionally non-colliding. The usual raycast
+        // cannot see them between the default chase position and the flag.
+        let flag = layout.exitPosition
+        bridgeAtFinish = layout.pieces.last?.definition.type == .finishGate && layout.pieces.contains {
+            guard $0.entryLevel > layout.exitLevel, $0.definition.elevationDelta == 0 else { return false }
+            let f = $0.worldFootprint
+            return f.minX < flag.x + 0.4 && f.maxX > flag.x - 0.4 &&
+                   f.maxZ > flag.z - 2 && f.maxZ < flag.z - 0.25
+        }
         let rects = layout.pieces.map(\.worldFootprint)
         trackFootprint = FootprintRect(
             minX: rects.map(\.minX).min() ?? 0, minZ: rects.map(\.minZ).min() ?? 0,

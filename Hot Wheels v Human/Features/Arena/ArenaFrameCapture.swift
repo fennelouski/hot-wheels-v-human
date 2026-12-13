@@ -5,12 +5,67 @@ import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 
+#if os(iOS) && targetEnvironment(simulator)
+import SwiftUI
+
+/// On the iPad simulator the Metal pass completes while the hosted
+/// RealityView can present seconds-old buffers behind a live HUD. Hand
+/// completed frames to Core Animation directly. Never queue a backlog;
+/// a busy display simply takes the next available frame. Device rendering
+/// stays entirely in RealityKit. This is independent of the share request.
+nonisolated final class SimulatorArenaPresenter: @unchecked Sendable {
+    @MainActor weak var view: UIView?
+    private let lock = NSLock()
+    private var next: TimeInterval = 0
+    private var busy = false
+    private let context = CIContext(options: [.cacheIntermediates: false])
+
+    func acquire() -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock(); defer { lock.unlock() }
+        guard !busy && now >= next else { return false }
+        busy = true
+        next = now + 1.0/30
+        return true
+    }
+    func release() { lock.lock(); busy = false; lock.unlock() }
+    func show(_ texture: any MTLTexture) {
+        // RealityKit's SDR scene stores linear RGB; a color-managed layer
+        // performs the final transfer to the display, as Metal normally does.
+        guard let input = CIImage(mtlTexture: texture, options: [.colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!]),
+              let image = context.createCGImage(input.oriented(.downMirrored), from: input.extent) else {
+            release()
+            return
+        }
+        DispatchQueue.main.async { [self] in
+            view?.layer.contents = image
+            release()
+        }
+    }
+}
+
+struct SimulatorArenaDisplay: UIViewRepresentable {
+    let presenter: SimulatorArenaPresenter
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isOpaque = false
+        view.isUserInteractionEnabled = false
+        presenter.view = view
+        return view
+    }
+    func updateUIView(_ uiView: UIView, context: Context) { presenter.view = uiView }
+}
+#endif
+
 /// A one-shot request, consumed by RealityKit's render callback. It reads the
 /// actual finished scene, without UIKit window screenshots or fake car art.
 nonisolated final class ArenaFrameCapture: @unchecked Sendable {
     typealias Completion = @Sendable (Data?) -> Void
     private let lock = NSLock()
     private var pending: Completion?
+    #if os(iOS) && targetEnvironment(simulator)
+    let presenter = SimulatorArenaPresenter()
+    #endif
 
     func request(_ completion: @escaping Completion) {
         lock.lock(); defer { lock.unlock() }; pending = completion
@@ -68,19 +123,39 @@ nonisolated struct ArenaSnapshotEffect: PostProcessEffect, @unchecked Sendable {
             completion?(nil)
             return
         }
-        guard let completion else { return }
+        #if os(iOS) && targetEnvironment(simulator)
+        let display = capture.presenter.acquire() ? capture.presenter : nil
+        guard completion != nil || display != nil else { return }
+        #else
+        guard completion != nil else { return }
+        #endif
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: target.pixelFormat,
             width: target.width, height: target.height, mipmapped: false)
         descriptor.storageMode = .shared
         descriptor.usage = [.shaderRead, .shaderWrite]
         guard let copy = context.device.makeTexture(descriptor: descriptor),
-              let blit = context.commandBuffer.makeBlitCommandEncoder() else { completion(nil); return }
+              let blit = context.commandBuffer.makeBlitCommandEncoder() else {
+            #if os(iOS) && targetEnvironment(simulator)
+            display?.release()
+            #endif
+            completion?(nil)
+            return
+        }
         blit.copy(from: target, to: copy)
         blit.endEncoding()
         context.commandBuffer.addCompletedHandler { buffer in
-            guard buffer.status == .completed else { completion(nil); return }
+            guard buffer.status == .completed else {
+                #if os(iOS) && targetEnvironment(simulator)
+                display?.release()
+                #endif
+                completion?(nil)
+                return
+            }
             DispatchQueue.global(qos: .userInitiated).async {
-                completion(ArenaFrameCapture.jpeg(from: copy))
+                #if os(iOS) && targetEnvironment(simulator)
+                display?.show(copy)
+                #endif
+                completion?(ArenaFrameCapture.jpeg(from: copy))
             }
         }
     }

@@ -218,6 +218,12 @@ struct ArenaView: View {
                     let behind = SIMD3<Float>(0, distance * 0.4, -distance)
                     let side = RaceTuning.loopCameraOffset(entryLeft: loopSide, distance: distance)
                     var offset = simd_mix(behind, side, SIMD3<Float>(repeating: loopBias))
+                    // Begin the sideline shot on approach, not behind the
+                    // non-colliding truss legs when the results already cover it.
+                    let sideline = session.bridgeAtFinish && (atTheFlag || hero?.entity.flatMap {
+                        $0.components[LaneFollowComponent.self].map { $0.nextIndex >= $0.waypoints.count - 24 }
+                    } == true)
+                    if sideline { offset = SIMD3<Float>(0.65, 0.44, 0.84) * distance }
                     let yaw = nudge.yaw
                     offset = SIMD3<Float>(
                         offset.x * cos(yaw) - offset.z * sin(yaw),
@@ -238,14 +244,14 @@ struct ArenaView: View {
                     // undo itself the moment it works, and the camera flaps
                     // back and forth between the two.
                     let subject = hero?.entity?.position(relativeTo: nil) ?? mid
-                    func clear(_ from: SIMD3<Float>) -> Bool {
+                    @MainActor func clear(_ from: SIMD3<Float>) -> Bool {
                         !event.scene.raycast(from: from, to: subject, query: .nearest,
                                              mask: .all, relativeTo: nil)
                             .contains { !Self.isCar($0.entity) }
                     }
                     blockedFor = clear(goal) ? 0 : blockedFor + event.deltaTime
                     let follow = RaceTuning.loopEase(dt: event.deltaTime, rate: RaceTuning.loopFollowRate)
-                    var ease = simd_mix(Float(0.04), follow, loopBias)
+                    var ease = sideline ? follow : simd_mix(Float(0.04), follow, loopBias)
                     if blockedFor > RaceTuning.camBlockedGrace {
                         let offset = goal - mid
                         let flat = SIMD3<Float>(offset.x, 0, offset.z)
@@ -308,6 +314,10 @@ struct ArenaView: View {
                     holder.name = "environment"
                 }
             }
+            #if os(iOS) && targetEnvironment(simulator)
+            .overlay { SimulatorArenaDisplay(presenter: coordinator.frameCapture.presenter)
+                .allowsHitTesting(false).accessibilityHidden(true) }
+            #endif
             // The scene runs edge to edge (under the status bar, out to the
             // TV's overscan); everything below stays inside the safe area.
             .ignoresSafeArea()
