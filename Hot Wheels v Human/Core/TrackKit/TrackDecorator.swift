@@ -124,8 +124,9 @@ enum TrackDecorator {
         // Run each depth band across the full route before starting the next.
         // An already decorated course with only a few open slots gets landmarks
         // spread along the route rather than all available props at its start.
-        for layer in 0..<5 {
+        for layer in 0..<6 {
             for (ordinal, index) in districts.enumerated() {
+                guard plan.count < RaceTuning.maxSceneryItems else { break }
                 let side: Float = ordinal.isMultiple(of: 2) ? 1 : -1
                 switch layer {
                 case 0:
@@ -141,9 +142,15 @@ enum TrackDecorator {
                     place(kit.accents[ordinal % 3], at: index, side: side, setback: 0.35, offset: -1.15)
                 case 3:
                     place(kit.accents[(ordinal + 1) % 3], at: index, side: -side, setback: 0.45, offset: 1.25)
-                default:
+                case 4:
                     guard districtCount >= 3 else { continue }
                     place(kit.landmarks[(ordinal + 1) % 2], at: index, side: side, setback: 2.65, offset: 1.45, scale: 1.4)
+                default:
+                    // Link the landmark clusters with accents beyond their
+                    // shoulders. Tight districts still keep empty breathing room.
+                    guard districtCount >= 3 else { continue }
+                    place(kit.accents[(ordinal + 2) % 3], at: index, side: -side, setback: 1.35,
+                          offset: -2.0, scale: 1.15)
                 }
             }
         }
