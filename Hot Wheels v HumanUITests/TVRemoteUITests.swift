@@ -10,6 +10,40 @@ final class TVRemoteUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testTVTunnelBothEnds() throws {
+        let app = launch(["--trackbuilder", "-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        for name in ["straight", "hillDown", "straight", "straight", "hillUp", "straight", "finishGate"] {
+            try select(app.buttons["tvTrackAppend-\(name)"], in: app)
+        }
+        XCTAssertTrue(app.staticTexts["8 pieces"].exists)
+        XCTAssertTrue(app.buttons["tvTrackRace"].isEnabled)
+        try select(app.buttons["tvTrackSection-Camera"], in: app)
+        try select(app.buttons["tvTrackTiltDown"], in: app)
+        Thread.sleep(forTimeInterval: 0.8)
+        screenshot("Tunnel approach")
+        try focus(app.buttons["tvTrackOrbitLeft"], in: app)
+        for _ in 0..<5 { XCUIRemote.shared.press(.select) }
+        Thread.sleep(forTimeInterval: 0.8)
+        screenshot("Tunnel return")
+        // A fresh scratch ID can hash to Space (which intentionally has no
+        // terrain or tunnel). Race in daylight with a real ground surface.
+        try select(button("Worlds", in: app), in: app)
+        try select(app.buttons["tvTrackWorld-day"], in: app)
+        XCTAssertTrue(app.staticTexts["8 pieces"].exists)
+        try select(app.buttons["tvTrackRace"], in: app)
+        try expect("Race the tunnel", timeout: 30, in: app) {
+            app.descendants(matching: .any)["race-driver-inset"].firstMatch.exists
+        }
+        screenshot("Tunnel race")
+        try expect("Drive out of the tunnel and finish", timeout: 60, in: app) {
+            app.buttons["race-rematch"].exists
+        }
+        screenshot("Tunnel finish")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.staticTexts["8 pieces"].waitForExistence(timeout: 10))
+    }
+
     func testRaceDayBrowseAndRememberExactGrid() throws {
         let app = launch(["-HWTestSession", UUID().uuidString])
         defer { app.terminate() }

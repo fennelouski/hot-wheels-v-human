@@ -27,6 +27,127 @@ private func layout(_ types: [PieceType]) -> TrackLayout {
 
 struct TunnelPlanTests {
 
+    @Test func triangleCutsKeepUVsWindingAndCoverBetweenRamps() {
+        // Deliberately coarse sloping triangles; one opening sits inside
+        // a single triangle and another straddles their shared edge.
+        var points: [SIMD3<Float>] = [[-2,-1,-2], [2,1,-2], [-2,-1,2], [2,1,2]]
+        var uv = points.map { SIMD2($0.x, $0.z) }
+        var indices: [UInt32] = [0,2,1, 1,2,3]
+        let holes = [FootprintRect(minX: -1.6, minZ: -1.7, maxX: -1.2, maxZ: -0.9),
+                     FootprintRect(minX: -0.2, minZ: -0.4, maxX: 0.2, maxZ: 0.4)]
+        let samples = points
+        TunnelPlan.carve(holes + [holes[0]], positions: &points, uvs: &uv, indices: &indices)
+        #expect(Array(points.prefix(4)) == samples)
+        #expect(indices.count.isMultiple(of: 3))
+        #expect(uv.count == points.count)
+        var area: Float = 0
+        for i in stride(from: 0, to: indices.count, by: 3) {
+            let triangle = indices[i...i+2].map { points[Int($0)] }
+            let n = simd_cross(triangle[1] - triangle[0], triangle[2] - triangle[0])
+            #expect(n.y > 0)
+            area += n.y / 2
+            for hole in holes {
+                let outside = triangle.allSatisfy { $0.x <= hole.minX }
+                    || triangle.allSatisfy { $0.x >= hole.maxX }
+                    || triangle.allSatisfy { $0.z <= hole.minZ }
+                    || triangle.allSatisfy { $0.z >= hole.maxZ }
+                #expect(outside)
+            }
+        }
+        #expect(abs(area - (16 - 0.64)) < 0.0001)
+        for (p, tex) in zip(points, uv) {
+            #expect(abs(p.y - p.x / 2) < 1e-5)
+            #expect(simd_distance(tex, [p.x, p.z]) < 1e-5)
+        }
+    }
+
+    @Test func bothDeckEdgesClearTheCutAtEveryHeading() {
+        for turns in 0..<4 {
+            for depth in 1...3 {
+                var route: [PieceType] = [.startGate] + Array(repeating: .curve90L, count: turns)
+                route += [.straight] + Array(repeating: .hillDown, count: depth)
+                route += [.straight, .straight] + Array(repeating: .hillUp, count: depth)
+                route += [.straight, .finishGate]
+                let solved = layout(route)
+                let slots = TunnelPlan.openings(in: solved)
+                #expect(slots.count == 2)
+                for (r, mouth) in zip(slots, TunnelPlan.mouths(in: solved)) {
+                    let direction: Float = mouth.isEntrance ? 1 : -1
+                    for side: Float in [-0.20, 0.20] {
+                        for depth: Float in [0.001, 0.4, 0.799] {
+                            let p = mouth.position + rotated([side,0,direction * depth], by: mouth.yaw)
+                            #expect(r.minX < p.x && p.x < r.maxX && r.minZ < p.z && p.z < r.maxZ)
+                        }
+                    }
+                    let covered = mouth.position + rotated([0,0,direction * 0.86], by: mouth.yaw)
+                    #expect(!slots.contains { $0.minX < covered.x && covered.x < $0.maxX
+                        && $0.minZ < covered.z && covered.z < $0.maxZ })
+                }
+            }
+        }
+        #expect(TunnelPlan.openings(in: layout([.startGate, .hillUp, .hillDown, .finishGate])).isEmpty)
+    }
+
+    @Test func crossingRoadTakesPriorityOverAnOrnamentalRoof() throws {
+        let track = layout([.startGate, .hillDown, .straight, .hillUp, .finishGate])
+        let entry = try #require(TunnelPlan.mouths(in: track).first)
+        let bridge = PlacedPiece(index: 5, definition: PieceCatalog.definition(for: .straight),
+            entryPosition: entry.position + [-0.4,0.2,0.4], entryYaw: .pi / 2, entryLevel: 1)
+        let crossing = TrackLayout(pieces: track.pieces + [bridge], lanes: track.lanes,
+            startPosition: track.startPosition, exitPosition: track.exitPosition, exitYaw: 0, exitLevel: 0)
+        #expect(TunnelPlan.Vault.fits(entry, in: track))
+        #expect(!TunnelPlan.Vault.fits(entry, in: crossing))
+    }
+
+    /// Simulate each lane and project the corners of a 180×120×125 mm
+    /// vehicle envelope into the actual triangulated vault section.
+    @Test func bothLanesDriveThroughAnUnbrokenAperture() throws {
+        let rings = TunnelPlan.Vault.rim + TunnelPlan.Vault.hood.dropFirst()
+        for depth in 1...3 {
+            let hills = Array(repeating: PieceType.hillDown, count: depth)
+            let rises = Array(repeating: PieceType.hillUp, count: depth)
+            let solved = layout([.startGate, .straight] + hills + [.straight, .straight] + rises + [.straight, .finishGate])
+            for (i, lane) in [solved.lanes.left, solved.lanes.right].enumerated() {
+                var follow = LaneFollowComponent(waypoints: lane, laterals: solved.lanes.laterals)
+                var state = CarComponent(playerID: UUID(), design: .demoPair[i], livesLeft: 5,
+                                         rideHeight: CarFactory.rideHeight(visualHeight: 0.125))
+                let mouths = TunnelPlan.mouths(in: solved)
+                var entered = Set<Int>()
+                var clearance: Float = 10
+                for _ in 0..<1200 {
+                    let pose = DriveSystem.railStep(follow: &follow, state: &state, dt: 1 / 120)
+                    for mouth in mouths {
+                        let sense: Float = mouth.isEntrance ? 1 : -1
+                        for x: Float in [-0.06, 0.06] {
+                            for z: Float in [-0.09, 0.09] {
+                                let corner = pose.position + pose.orientation.act([x, 0.0625, z]) - mouth.position
+                                let d = sense * corner.z
+                                guard let k = rings.indices.dropFirst().first(where: {
+                                    rings[$0 - 1].z <= d && d <= rings[$0].z
+                                }) else { continue }
+                                entered.insert(mouth.pieceIndex)
+                                let a = rings[k-1], b = rings[k]
+                                let drop = a.drop + (b.drop - a.drop) * (d - a.z) / (b.z - a.z)
+                                let top = TunnelPlan.Vault.section(a, outer: false)
+                                let s = abs(corner.x)
+                                for j in 1...5 where top[j-1].x >= s && s >= top[j].x {
+                                    let t = (s - top[j].x) / (top[j-1].x - top[j].x)
+                                    let roof = top[j].y + t * (top[j-1].y - top[j].y)
+                                    clearance = min(clearance, roof + a.drop - drop + RaceTuning.bedSurfaceHeight - corner.y)
+                                }
+                                clearance = min(clearance, TunnelPlan.openingHalfWidth - s)
+                            }
+                        }
+                    }
+                    if follow.nextIndex == lane.count - 1 { break }
+                }
+                #expect(entered.count == 2)
+                #expect(clearance > 0.005)
+                #expect(follow.nextIndex == lane.count - 1)
+            }
+        }
+    }
+
     /// The plain dig: dive, cruise, climb out. One arch in, one arch out,
     /// both standing at ground level — that's the whole feature in one
     /// assertion.
@@ -299,8 +420,14 @@ struct TunnelDressingTests {
                 #expect(part.components[PhysicsBodyComponent.self] == nil)
             }
         }
-        // The arch is a ring of stones, not one lonely brick.
-        #expect(arches.allSatisfy { $0.children.count > 4 })
+        // Both rims face daylight, both sleeves reach into the hill.
+        for arch in arches {
+            #expect(arch.findEntity(named: "collar") != nil)
+            let hood = try #require(arch.findEntity(named: "hood"))
+            #expect(hood.components[GroundFadeComponent.self] != nil)
+            let inward = arch.orientation.act(SIMD3<Float>(0,0,1))
+            #expect(arch.name.hasSuffix("-in") ? inward.z > 0.99 : inward.z < -0.99)
+        }
     }
 
     /// A level track spawns no tunnel at all — no stray entities, no
