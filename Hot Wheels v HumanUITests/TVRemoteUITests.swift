@@ -10,6 +10,49 @@ final class TVRemoteUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testTVGroundTransitionsFromEditorToRaceAndBack() throws {
+        let app = launch(["--trackbuilder", "-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        for name in ["straight", "curve90L", "straight", "straight", "curve90R", "straight", "finishGate"] {
+            try select(app.buttons["tvTrackAppend-\(name)"], in: app)
+        }
+        try select(app.buttons["tvTrackSection-Worlds"], in: app)
+        try select(app.buttons["tvTrackWorld-day"], in: app)
+        // Keep the floor visible instead of letting random props obscure
+        // either screenshot. Auto Decorate can still sculpt an empty world.
+        let empty = app.buttons["tvTrackEmptyWorld"]
+        if empty.label.contains("Off") { try select(empty, in: app) }
+        XCTAssertTrue(empty.label.contains("On"))
+        for surface in ["Ordinary", "Sculpted"] {
+            if surface == "Sculpted" {
+                try select(app.buttons["tvTrackSection-Decorate"], in: app)
+                try select(app.buttons["tvTrackAutoDecorate"], in: app)
+                XCTAssertTrue(app.buttons["tvTrackUndoAutoDecorate"].waitForExistence(timeout: 6))
+            }
+            let pieces = app.staticTexts["8 pieces"]
+            XCTAssertTrue(pieces.exists)
+            let race = app.buttons["tvTrackRace"]
+            try focus(race, in: app)
+            settle(1)
+            screenshot("\(surface) ground - builder")
+            try select(race, in: app)
+            try expect("Enter the playable scene", timeout: 35, in: app) {
+                app.descendants(matching: .any)["race-driver-inset"].firstMatch.exists
+            }
+            settle(1)
+            screenshot("\(surface) ground - start")
+            settle(3)
+            screenshot("\(surface) ground - race")
+            try expect("Finish the course", timeout: 60, in: app) {
+                app.buttons["race-rematch"].exists
+            }
+            XCUIRemote.shared.press(.menu)
+            XCTAssertTrue(pieces.waitForExistence(timeout: 10))
+            settle(1)
+            screenshot("\(surface) ground - back in editor")
+        }
+    }
+
     func testTVTunnelBothEnds() throws {
         let app = launch(["--trackbuilder", "-HWTestSession", UUID().uuidString])
         defer { app.terminate() }
