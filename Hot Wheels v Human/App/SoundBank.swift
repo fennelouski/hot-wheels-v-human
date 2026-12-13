@@ -27,10 +27,28 @@ final class SoundBank {
     /// and the AI's voice keep their level, so turning the radio down leaves
     /// the race audible instead of muting it.
     var musicLevel: Float = 1 {
-        didSet { music?.setVolume(mixVolume, fadeDuration: 0.15) }
+        didSet { music?.setVolume(effectiveMusicVolume, fadeDuration: 0.15) }
     }
 
     private var mixVolume: Float { RaceTuning.musicVolume * musicLevel }
+    private var effectiveMusicVolume: Float {
+        Date() < duckedUntil ? mixVolume * RaceTuning.musicDuckFactor : mixVolume
+    }
+
+    private static func isDriverVoice(_ name: String) -> Bool {
+        name.hasPrefix("voice_") || name.hasPrefix("driver_woohoo") || name.hasPrefix("driver_dizzy")
+    }
+
+    /// Keep a single dialogue lane. Skip a competing quip rather than
+    /// queuing it until the reaction it describes is already over.
+    func playDriverVoice(_ name: String) {
+        guard !oneShots.contains(where: { Self.isDriverVoice($0.key) && $0.value.isPlaying }) else { return }
+        play(name)
+    }
+
+    func stopDriverVoices() {
+        for (name, player) in oneShots where Self.isDriverVoice(name) { player.stop() }
+    }
 
     /// Play a one-shot WAV from Resources/Audio (base name, no extension).
     /// High-frequency sounds have `_b`/`_c` siblings (SFX-SPEC variant
@@ -111,7 +129,7 @@ final class SoundBank {
         music?.stop()
         music = player
         player.numberOfLoops = -1
-        player.volume = mixVolume
+        player.volume = effectiveMusicVolume
         player.play()
     }
 
@@ -122,9 +140,8 @@ final class SoundBank {
 
     /// Duck music −8 dB for `seconds` (countdown, finish fanfare).
     func duckMusic(seconds: TimeInterval) {
-        guard let music else { return }
         duckedUntil = Date(timeIntervalSinceNow: seconds)
-        music.setVolume(mixVolume * RaceTuning.musicDuckFactor,
+        music?.setVolume(effectiveMusicVolume,
                         fadeDuration: 0.2)
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(seconds))

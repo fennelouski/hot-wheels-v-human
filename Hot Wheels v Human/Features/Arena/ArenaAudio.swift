@@ -15,6 +15,7 @@ import RealityKit
 final class ArenaAudio {
 
     private var lastPhase: RacePhase = .lobby
+    private var heardCountdown = false
     private struct Prev {
         var crashes = 0
         var boostMeter: Float = 0
@@ -41,14 +42,21 @@ final class ArenaAudio {
             switch phase {
             case .countdown:
                 prev.removeAll()   // rematch: stale meters must not misfire boosts
-                SoundBank.shared.duckMusic(seconds: 4)
+                SoundBank.shared.stopDriverVoices()
+                SoundBank.shared.duckMusic(seconds: RaceStartMix.duckDuration)
                 SoundBank.shared.play("race_countdown")
-                SoundBank.shared.play("grid_rev_anticipation")
-                playAIVoice(session: session, moment: "intro")
+                heardCountdown = true
             case .racing:
-                SoundBank.shared.play("start_gate_drop")
-                if radioOn { SoundBank.shared.playMusic(station.track) }
-                startEngines(session: session)
+                // The countdown recording already includes a GO cue. Do not
+                // stack a gate clack, rev sample, or spoken lines over it.
+                if RaceStartMix.launchesRace(from: lastPhase) {
+                    if RaceStartMix.usesGateFallback(heardCountdown: heardCountdown) {
+                        SoundBank.shared.play("start_gate_drop")
+                    }
+                    if radioOn { SoundBank.shared.playMusic(station.track) }
+                    startEngines(session: session)
+                }
+                heardCountdown = false
             case .results:
                 SoundBank.shared.duckMusic(seconds: 4)
                 SoundBank.shared.play("finish_fanfare")
@@ -65,7 +73,11 @@ final class ArenaAudio {
             var last = prev[racer.id] ?? Prev()
             if racer.crashes > last.crashes {
                 SoundBank.shared.play("car_crash_metal")
-                SoundBank.shared.play(racer.isAI ? "crowd_gasp" : "driver_dizzy")
+                if racer.isAI {
+                    SoundBank.shared.play("crowd_gasp")
+                } else if RaceStartMix.allowsBoostVoice(phase: phase, elapsed: session.raceClock) {
+                    SoundBank.shared.playDriverVoice("driver_dizzy")
+                }
             }
             if racer.isOut && !last.out {
                 SoundBank.shared.play("off_track_alarm")
@@ -73,12 +85,12 @@ final class ArenaAudio {
             }
             if racer.boosting && !last.boosting {
                 SoundBank.shared.play("speed_boost_fire")
-                if let key = AIRoster.voiceKey(for: racer.design) {
-                    SoundBank.shared.play("voice_\(key)_boost")
-                } else {
-                    SoundBank.shared.play("driver_woohoo")
+                if RaceStartMix.allowsBoostVoice(phase: phase, elapsed: session.raceClock) {
+                    SoundBank.shared.playDriverVoice(AIRoster.voiceKey(for: racer.design)
+                        .map { "voice_\($0)_boost" } ?? "driver_woohoo")
                 }
-            } else if last.boostMeter < 1 && racer.boostMeter >= 1 && !racer.isAI {
+            } else if last.boostMeter < 1 && racer.boostMeter >= 1 && !racer.isAI
+                        && RaceStartMix.allowsBoostVoice(phase: phase, elapsed: session.raceClock) {
                 SoundBank.shared.play("boost_ready_chime")
             }
             if racer.finishTime != nil && !last.finished {
@@ -114,14 +126,6 @@ final class ArenaAudio {
         }
     }
 
-    private func playAIVoice(session: RaceSession, moment: String) {
-        for racer in session.racers {
-            if let key = AIRoster.voiceKey(for: racer.design) {
-                SoundBank.shared.play("voice_\(key)_\(moment)")
-            }
-        }
-    }
-
     /// AI won → its win line + a kind kazoo for the human; AI lost → its
     /// gracious lose line. Humans-only races just keep the fanfare.
     private func announceResults(session: RaceSession) {
@@ -131,10 +135,10 @@ final class ArenaAudio {
         guard let ai = session.racers.first(where: { $0.isAI }),
               let key = AIRoster.voiceKey(for: ai.design) else { return }
         if winner?.id == ai.id {
-            SoundBank.shared.play("voice_\(key)_win")
+            SoundBank.shared.playDriverVoice("voice_\(key)_win")
             SoundBank.shared.play("nice_try_kazoo")
         } else {
-            SoundBank.shared.play("voice_\(key)_lose")
+            SoundBank.shared.playDriverVoice("voice_\(key)_lose")
         }
     }
 
@@ -168,5 +172,20 @@ final class ArenaAudio {
         for controller in engines.values { controller.stop() }
         engines.removeAll()
         appliedGain.removeAll()
+    }
+}
+
+
+/// Shared timing policy for the arena renderer and native regression tests.
+enum RaceStartMix {
+    static let duckDuration: TimeInterval = 4
+    static let boostVoiceDelay: TimeInterval = 1.25
+
+    static func launchesRace(from previous: RacePhase) -> Bool { previous != .paused }
+
+    static func usesGateFallback(heardCountdown: Bool) -> Bool { !heardCountdown }
+
+    static func allowsBoostVoice(phase: RacePhase, elapsed: TimeInterval) -> Bool {
+        phase == .racing && elapsed >= boostVoiceDelay
     }
 }

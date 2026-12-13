@@ -38,3 +38,5 @@ Implementation notes
 - iPad: plain `AVAudioPlayer` for UI sounds/music; duck music −8 dB during countdown & finish fanfare. The dash volume knob is `SoundBank.musicLevel` (0…1), which scales the music mix only — engines, SFX and the AI voices keep their level, so turning the radio down never mutes the race.
 - Keep WAV for SFX (latency), AAC/m4a for music (size). Target < 10 MB total audio.
 - Log every downloaded file's source URL + license in this README when added (same discipline as Graphics/).
+
+At the start, the 3-2-1-GO recording is the only foreground cue. Do not overlay the old grid rev, simultaneous bot introductions or a duplicate gate clack. The radio respects the duck window even if it starts on GO. Mid-race boost quips use one dialogue lane after the launch window; pausing/resuming does not replay the start.
