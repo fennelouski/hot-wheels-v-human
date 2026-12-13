@@ -57,7 +57,7 @@ struct ArenaView: View {
 
     private var showsRaceRadio: Bool {
         #if os(tvOS)
-        tvRadioExpanded
+        radioExpanded.wrappedValue
         #else
         coordinator.driverView || reduceMotion
         #endif
@@ -69,7 +69,8 @@ struct ArenaView: View {
     @State private var cameraPeekEnabled = false
     #if os(tvOS)
     @FocusState private var cameraPeekFocused: Bool
-    @State private var tvRadioExpanded = false
+    @FocusState private var radioFocused: Bool
+    @Environment(\.raceRadioExpanded) private var radioExpanded
     #endif
 
     var body: some View {
@@ -541,20 +542,29 @@ struct ArenaView: View {
         .accessibilityIdentifier("race-camera")
         .accessibilityLabel(reduceMotion ? current : "Switch to \(action)")
         .accessibilityValue(current)
-        .disabled(reduceMotion)
+        .disabled(reduceMotion || hero?.finishTime != nil)
+        // Don't leave the camera bolted to a parked car while the rest
+        // of a multi-car grid is still coming through the gate.
+        .onChange(of: hero?.finishTime != nil) { _, crossed in
+            if crossed && coordinator.driverView { coordinator.driverView = false }
+        }
     }
 
     private var tvRadioControl: some View {
-        Button { tvRadioExpanded.toggle() } label: {
-            Label("Radio controls", systemImage: tvRadioExpanded ? "radio.fill" : "radio")
+        Button { radioExpanded.wrappedValue.toggle() } label: {
+            Label("Radio controls", systemImage: radioExpanded.wrappedValue ? "radio.fill" : "radio")
                 .labelStyle(.iconOnly)
                 .font(.system(size: 25, weight: .bold))
                 .frame(width: 60, height: 60)
         }
-        .buttonStyle(TVWorkshopButtonStyle(selected: tvRadioExpanded))
+        .buttonStyle(TVWorkshopButtonStyle(selected: radioExpanded.wrappedValue))
         .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
+        .focused($radioFocused)
+        .onChange(of: radioExpanded.wrappedValue) { _, open in
+            if !open && showsCockpit { radioFocused = true }
+        }
         .accessibilityIdentifier("race-radio-controls")
-        .accessibilityAddTraits(tvRadioExpanded ? .isSelected : [])
+        .accessibilityAddTraits(radioExpanded.wrappedValue ? .isSelected : [])
     }
 
     private var cameraPeekControl: some View {

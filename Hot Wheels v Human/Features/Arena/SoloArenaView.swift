@@ -176,9 +176,6 @@ private struct RacePreviewModifier: ViewModifier {
             .accessibilityIdentifier("race-preview-close")
             #endif
         }
-        #if os(tvOS)
-        .onExitCommand { isPresented = false }
-        #endif
     }
 }
 

@@ -125,7 +125,7 @@ final class TVRemoteUITests: XCTestCase {
         try expect("Start the chosen custom race without a companion", timeout: 40, in: app) {
             app.buttons["race-boost"].firstMatch.exists && app.staticTexts["Banana Bolt"].exists
         }
-        XCUIRemote.shared.press(.menu)
+        try leaveRace(in: app)
         try expect("Return to the explicit race choice", in: app) { track.exists && track.label == "Afterglow" }
         try returnHome(app)
         try select(app.buttons["tv-home-raceDay"], in: app)
@@ -169,7 +169,7 @@ final class TVRemoteUITests: XCTestCase {
         screenshot("TV Race Day result")
         try select(app.buttons["race-rematch"], in: app)
         try expect("Rematch returns to the starting grid", timeout: 25, in: app) { boost.exists }
-        XCUIRemote.shared.press(.menu)
+        try leaveRace(in: app)
         try expect("Back preserves the grid", in: app) { track.exists && track.label == "Sunbeam Sprint" }
         XCTAssertEqual(app.staticTexts["tv-grid-car"].label, "Banana Bolt")
         try returnHome(app)
@@ -189,7 +189,7 @@ final class TVRemoteUITests: XCTestCase {
         let carEdges = ["Fire Chief", "Crusher", "Zapp", "Oobi-Bot"].map { app.staticTexts[$0].frame.maxX }
         XCTAssertLessThan((carEdges.max() ?? 0) + 16, camera.frame.minX)
         screenshot("TV Race Day four-car launch")
-        XCUIRemote.shared.press(.menu)
+        try leaveRace(in: app)
         try expect("Back keeps the selected race size", in: app) {
             app.buttons["tv-grid-robots-3"].exists && app.buttons["tv-grid-robots-3"].isSelected
         }
@@ -246,7 +246,7 @@ final class TVRemoteUITests: XCTestCase {
         try expect("Quick Play must create a playable local race", timeout: 30, in: app) {
             app.descendants(matching: .any)["race-driver-inset"].firstMatch.exists
         }
-        XCUIRemote.shared.press(.menu)
+        try leaveRace(in: app)
         try expect("Menu must return Quick Play to the workshop", in: app) {
             app.buttons["tv-home-quickPlay"].exists
         }
@@ -755,7 +755,7 @@ final class TVRemoteUITests: XCTestCase {
             app.descendants(matching: .any)["race-driver-inset"].firstMatch.exists
         }
         screenshot("TV15 - Race the new track")
-        XCUIRemote.shared.press(.menu)
+        try leaveRace(in: app)
         try expect("Menu must close the preview and retain the track draft", in: app) {
             button("Race it!", in: app).exists && app.staticTexts["6 pieces"].exists
         }
@@ -888,7 +888,7 @@ final class TVRemoteUITests: XCTestCase {
             app.buttons.matching(identifier: "race-boost").count == 2
         }
         screenshot("TV18 - Race two local players on Apple TV")
-        XCUIRemote.shared.press(.menu)
+        try leaveRace(in: app)
         try expect("Menu must return Race Together to both retained drafts", in: app) {
             app.buttons["tv-two-player-next"].exists && !app.buttons["race-preview-close"].exists
         }
@@ -965,7 +965,12 @@ final class TVRemoteUITests: XCTestCase {
     }
 
     func testTV10RobotResultsAndRemoteRematch() throws {
-        let app = launch(["--robot-race"])
+        let app = launch(["--robot-race", "-HWTestSession", UUID().uuidString])
+        try assertDriverInset(in: app)
+        let camera = app.buttons["race-camera"]
+        try select(camera, in: app)
+        try expect("Enter driver view before the flag", in: app) { camera.value as? String == "Driver View" }
+        screenshot("TV flag - in car")
         let rematch = app.buttons["race-rematch"]
         try expect("A real robot race must reach results", timeout: 90, in: app) { rematch.exists }
         XCTAssertTrue(app.staticTexts["Top speed"].exists, "Results must include the actual race statistics")
@@ -973,11 +978,13 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'REMATCH on your iPad'")).firstMatch.exists)
         XCTAssertFalse(app.buttons["race-share"].exists)
         XCTAssertTrue(rematch.hasFocus)
+        settle(1)
         screenshot("TV22 - Robot race results")
         try select(rematch, in: app)
         try expect("Rematch must leave results and start another race", timeout: 25, in: app) {
             !rematch.exists && app.buttons["race-boost"].exists
         }
+        XCTAssertEqual(camera.value as? String, "Chase Cam", "Finishing must clear the saved cockpit choice")
     }
 
     func testTV11BrightWorldCameraAndVisibilityFocus() throws {
@@ -1042,6 +1049,81 @@ final class TVRemoteUITests: XCTestCase {
         return app
     }
 
+    func testTVBackClosesRadioThenDriverViewThenConfirms() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        try select(app.buttons["launch-race-day"], in: app)
+        try select(app.buttons["tv-grid-track-next"], in: app)
+        try select(app.buttons["tv-grid-start"], in: app)
+        let boost = app.buttons["race-boost"].firstMatch
+        try require(boost.waitForExistence(timeout: 45), "Start a real Race Day race", in: app)
+        let camera = app.buttons["race-camera"]
+        let radio = app.buttons["race-radio-controls"]
+        let preset = app.buttons["race-radio-jazz"]
+        let keep = app.buttons["Keep Racing"].firstMatch
+        try select(camera, in: app)
+        try select(radio, in: app)
+        try select(preset, in: app)
+        XCTAssertTrue(preset.isSelected)
+        screenshot("TV Back - radio over driver")
+        XCUIRemote.shared.press(.menu)
+        try expect("Close only the dashboard and restore radio focus", in: app) {
+            !preset.exists && radio.hasFocus && camera.value as? String == "Driver View" && !keep.exists
+        }
+        screenshot("TV Back - still driver")
+        XCUIRemote.shared.press(.menu)
+        try expect("Return to chase without prompting", in: app) {
+            camera.value as? String == "Chase Cam" && !keep.exists
+        }
+        try assertDriverInset(in: app)
+        try focus(boost, in: app)
+        XCUIRemote.shared.press(.menu)
+        try expect("Protect the race even when focus is outside the cockpit", in: app) {
+            keep.exists && focusedControl(in: app)?.label == "Keep Racing"
+        }
+        screenshot("TV Back - confirm")
+        XCUIRemote.shared.press(.menu)
+        try expect("Back on the alert resumes the same race", in: app) { !keep.exists && boost.hasFocus }
+        XCUIRemote.shared.press(.menu)
+        try expect("The default is safe on every visit", in: app) { keep.exists && focusedControl(in: app)?.label == "Keep Racing" }
+        XCUIRemote.shared.press(.select)
+        try expect("Keep Racing must not navigate", in: app) { !keep.exists && boost.hasFocus }
+        try leaveRace(in: app)
+        XCTAssertTrue(app.buttons["tv-grid-start"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.staticTexts["tv-grid-track"].label, "Sunbeam Sprint")
+    }
+
+    func testTVFinishDismissesPendingExitAndBackLeavesResults() throws {
+        let app = launch(["--trackbuilder", "-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        for _ in 0..<4 { try select(app.buttons["tvTrackAppend-straight"], in: app) }
+        try select(app.buttons["tvTrackAppend-finishGate"], in: app)
+        try select(app.buttons["tvTrackRace"], in: app)
+        try assertDriverInset(in: app)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.buttons["Keep Racing"].firstMatch.waitForExistence(timeout: 5))
+        try expect("Finish must clear a pending exit and focus Rematch", timeout: 45, in: app) {
+            app.buttons["race-rematch"].exists && app.buttons["race-rematch"].hasFocus && !app.buttons["Keep Racing"].firstMatch.exists
+        }
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.staticTexts["6 pieces"].waitForExistence(timeout: 8))
+    }
+
+    private func leaveRace(in app: XCUIApplication) throws {
+        XCUIRemote.shared.press(.menu)
+        let keep = app.buttons["Keep Racing"].firstMatch
+        try expect("Back during a race must ask before leaving", in: app) { keep.exists && focusedControl(in: app)?.label == "Keep Racing" }
+        // Native tvOS alerts expose nested buttons with the same label.
+        // Drive the actual focus from the safe default rather than selecting
+        // an arbitrary accessibility node in that pair.
+        let leave = app.buttons["Leave Race"].firstMatch
+        let dx = leave.frame.midX - keep.frame.midX
+        let dy = leave.frame.midY - keep.frame.midY
+        XCUIRemote.shared.press(abs(dx) > abs(dy) ? (dx > 0 ? .right : .left) : (dy > 0 ? .down : .up))
+        try expect("Leave Race is reachable", in: app) { focusedControl(in: app)?.label == "Leave Race" }
+        XCUIRemote.shared.press(.select)
+    }
+
     func testTVChosenDriverStaysPinnedWhenSwitchingFullScreenCamera() throws {
         let app = launch(["-HWTestSession", UUID().uuidString])
         defer { app.terminate() }
@@ -1089,8 +1171,8 @@ final class TVRemoteUITests: XCTestCase {
         }
         settle(1)
         screenshot("TV selected driver - back to chase")
-        XCUIRemote.shared.press(.menu)
-        try expect("Back must return directly to the same setup", in: app) {
+        try leaveRace(in: app)
+        try expect("Leaving must return to the same setup", in: app) {
             app.buttons["tv-grid-start"].exists && app.staticTexts["tv-grid-driver"].label == "Nova"
         }
     }

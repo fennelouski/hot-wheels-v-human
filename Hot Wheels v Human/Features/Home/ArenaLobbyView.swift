@@ -87,6 +87,7 @@ struct ArenaLobbyView: View {
         // wandered off, or you just want to watch). No-ops until an iPad has
         // sent a car, so a stray click on an empty lobby does nothing.
         #if os(tvOS)
+        .modifier(TVRaceBack(coordinator: coordinator))
         .onPlayPauseCommand {
             if coordinator.session.phase == .lobby && canStart { coordinator.hostStartRace() }
         }

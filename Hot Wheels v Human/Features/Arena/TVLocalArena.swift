@@ -137,6 +137,7 @@ struct TVLocalArena: View {
                 .padding(24)
             }
         }
+        .modifier(TVRaceBack(coordinator: rig.coordinator))
         .onPlayPauseCommand {
             if phase == .racing { input.command(.remote, seat: lastSeat) }
         }
