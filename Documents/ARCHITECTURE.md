@@ -98,8 +98,8 @@ connector, narrow mesh and intentional footprint exemption.
 
 ## Data flow example: the boost (HELD, not tapped)
 1. iPad Dashboard: **touch DOWN** on the dial → `DashboardModel.beginBoost()` heartbeats `.boost(playerID:token:)` unreliably every 66 ms until touch up. The packet is a "finger is down" signal, not an event — the token is ignored.
-2. TV `RaceCoordinator`: no dedupe (repeats are the hold signal). Each packet calls `RaceSession.requestBoost`, which refreshes `boostHoldGrace` and — the first time, if `boostMeter >= 1` — starts the burn.
-3. `DriveSystem.stepBoost` runs the whole meter each frame: charges to 1 (armed) then to 2 at half rate (overcharge), or burns it down at `1 / boostDrainTime` while boosting, returning a thrust that ramps up the longer the button is held (`boostAccel[chassis]` — the garage stat). The burn ends when the grace lapses (finger up) or the bottle empties, but never before `boostMinDuration`, so a tap is still a real boost.
+2. TV `RaceCoordinator`: no dedupe (repeats are the hold signal). Each packet calls `RaceSession.requestBoost`, which refreshes `boostHoldGrace` and — the first time, if `boostMeter > 0` — starts the burn.
+3. `DriveSystem.stepBoost` runs the whole meter each frame: charges to 1 (full power) then to 2 at half rate (overcharge), or burns it down at `1 / boostDrainTime` while boosting, returning a thrust that ramps up the longer the button is held (`boostAccel[chassis]` — the garage stat). The burn ends when the grace lapses (finger up) or the bottle empties, with a minimum burn of `boostMinDuration` if enough fuel remains. Starting charge sets the power fraction, capped at 1. The rail integrator multiplies this thrust on uphill grades, strongest entering and climbing a loop; it never multiplies charge or burn duration.
 4. iPad receives snapshots → the dial needle falls as it burns, thumping haptically.
 
 Packet loss is a non-event in both directions: a dropped heartbeat costs milliseconds of thrust, and a dropped *release* just times the burn out after `boostHoldGrace`.

@@ -130,6 +130,36 @@ struct DriveSystem: nonisolated System {
         return accel
     }
 
+    /// Extra fraction of the current burn, not an impulse or a stored perk.
+    /// Read the grade *under this car*: a nearby flyover, a portal or the
+    /// descending half of a ring must never earn the climbing bonus.
+    static func climbGain(_ follow: LaneFollowComponent, rise: Float, inLoop: Bool) -> Float {
+        guard !follow.airborne, rise > RaceTuning.boostClimbFloor else { return 0 }
+        let i = follow.nextIndex
+        if let line = follow.line {
+            guard line.spans.indices.contains(i), let piece = line.spans[i]?.type,
+                  piece == .hillUp || piece.isLoop else { return 0 }
+        } else if follow.jumps.contains(where: { $0.launch.contains(i) }) {
+            return 0
+        }
+        let grade = simd_smoothstep(RaceTuning.boostClimbFloor, RaceTuning.boostClimbPitch, rise)
+        if inLoop { return grade * RaceTuning.boostLoopGain }
+        let hill = grade * RaceTuning.boostHillGain
+        guard let ring = follow.loopRanges.first(where: { $0.lowerBound > i }),
+              follow.waypoints.indices.contains(ring.lowerBound) else { return hill }
+        // Only a short uphill run *into* this ring qualifies. Measure the
+        // remaining road in metres: hill moulds have unequal knot spacing.
+        let points = follow.waypoints
+        var distance = (1 - follow.fraction) * simd_distance(points[i-1], points[i])
+        for j in (i + 1)..<ring.lowerBound {
+            guard distance < RaceTuning.boostLoopRunUp, !follow.teleports.contains(j - 1),
+                  points[j].y >= points[j-1].y else { return hill }
+            distance += simd_distance(points[j-1], points[j])
+        }
+        let proximity = 1 - simd_smoothstep(0, RaceTuning.boostLoopRunUp, distance)
+        return hill + proximity * grade * (RaceTuning.boostLoopGain - RaceTuning.boostHillGain)
+    }
+
     // MARK: Rail mode
 
     /// Pure spline-pinned integration step — no scene access, unit-testable.
@@ -156,6 +186,14 @@ struct DriveSystem: nonisolated System {
         let top = RaceTuning.maxSpeed[chassis]! * RaceTuning.tireSpeedFactor[tires]!
             * scale * state.paceScale
 
+        // Rolling rows neither charge nor spend until their timing beam.
+        // Only multiply thrust already bought: charge, overcharge duration
+        // and partial-frame burn stay identical for every seat.
+        let started = follow.traffic == nil || follow.traffic?.timing.start != nil
+        let burn = started ? Self.stepBoost(&state, dt: dt) : 0
+        let gain = burn > 0 ? Self.climbGain(follow, rise: t.y, inLoop: inLoop) : 0
+        let thrust = burn * (1 + gain)
+
         // ── Scalar speed: target-speed model. Terrain shapes an effective
         // cruise target — uphill/ramps lower it, downhill raises it,
         // corners (via last frame's drift) ease it — drive pushes toward
@@ -165,10 +203,24 @@ struct DriveSystem: nonisolated System {
         if follow.airborne {
             // No drive in the air; the arc owns the pacing.
         } else if inLoop {
-            // The slot owns the loop: band control, no terrain shaping.
+            // The slot would brake away a well-timed boost at the usual
+            // ceiling. Open the band just on the climb, proportional to
+            // this frame's burn. Bound the shove even on a slow frame.
+            let cap = RaceTuning.loopSpeedCap * scale
             if follow.speed < RaceTuning.loopCarrySpeed * scale {
                 accel += RaceTuning.loopMotorAccel
-            } else if follow.speed > RaceTuning.loopSpeedCap * scale {
+            }
+            if gain > 0, dt > 0 {
+                // Settle back inside the band before the last paid frame
+                // hands control back to the slot. Otherwise the next frame
+                // can apply a full motor brake and erase a tap at low FPS.
+                let power = state.boosting ? burn / RaceTuning.boostAccel[chassis]! : 0
+                let ceiling = cap + RaceTuning.boostLoopHeadroom * gain * power
+                // Include the impending thrust when limiting motor output.
+                // Don't alternate between a full brake and full acceleration.
+                let room = max(-RaceTuning.loopMotorAccel, (ceiling - follow.speed) / dt)
+                accel = min(accel, room - thrust)
+            } else if follow.speed > cap {
                 accel -= RaceTuning.loopMotorAccel
             }
         } else {
@@ -191,13 +243,8 @@ struct DriveSystem: nonisolated System {
             }
         }
         accel -= chassis.dragCoefficient * follow.speed * follow.speed / chassis.mass
-        // Boost pushes even in the air and inside a loop — it's the one
-        // thing the kid controls, so it always does something.
-        // Rolling rows cannot accelerate until their timing beam. Start
-        // charging there too so no usable boost is wasted on the grid.
-        if follow.traffic == nil || follow.traffic?.timing.start != nil {
-            accel += Self.stepBoost(&state, dt: dt)
-        }
+        // Ordinary boost still works in the air and on the descent.
+        accel += thrust
         follow.speed += accel * dt
         if follow.airborne {
             // Never negative: a steep climb's drag can out-pull the drive

@@ -393,6 +393,17 @@ nonisolated enum RaceTuning {
         .balancedFormula: 5.5,
         .superlightDrift: 3.5,
     ]
+    /// Extra thrust at the sustained hill pitch; the last two road tiles
+    /// before a loop blend toward the ring's stronger climbing pull. Ignore
+    /// near-level seams at both ends (rise per metre, not a slope angle).
+    static let boostClimbFloor: Float = 0.08
+    static let boostClimbPitch = sin(hillRunSlope)
+    static let boostHillGain: Float = 0.55
+    static let boostLoopGain: Float = 1.0
+    static let boostLoopRunUp: Float = 1.6
+    /// m/s of extra headroom in the pinned loop motor's braking band,
+    /// scaled by actual thrust. No change to the rescue floor or hard cap.
+    static let boostLoopHeadroom: Float = 0.85
     /// Seconds for the meter to charge 0 → 1 (full power).
     static let boostChargeTime: Float = 8
     /// Overcharge ceiling — 2 = two full bottles' worth of burn time.
