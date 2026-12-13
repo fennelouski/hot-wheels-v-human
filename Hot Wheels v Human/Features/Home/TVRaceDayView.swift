@@ -3,7 +3,8 @@ import SwiftUI
 import SwiftData
 
 /// A read-only race draft, separate from the builder and its unsaved edits.
-/// Resolve duplicates by ID, with the current selection taking precedence.
+/// Resolve saved courses by ID once on entry. Arrows and the browser own the
+/// selection thereafter, including when a race returns to this grid.
 struct TVRaceDeck {
     var tracks: [WorldCourses.Starter]
     var cars: [CarDesign]
@@ -11,16 +12,25 @@ struct TVRaceDeck {
 
     init(selectedTrack: TrackBlueprint?, selectedCar: CarDesign?,
          savedTracks: [WorldCourses.Starter], savedCars: [CarDesign],
-         selectedDriver: DriverProfile? = nil, savedDrivers: [DriverProfile] = []) {
-        let courses = savedTracks + WorldCourses.starters + TrackBlueprint.starters
+         selectedDriver: DriverProfile? = nil, savedDrivers: [DriverProfile] = [],
+         recentTrackIDs: [UUID] = []) {
         var seen = Set<UUID>()
-        var choices: [WorldCourses.Starter] = []
-        if let selectedTrack {
-            let title = courses.first { $0.blueprint.trackId == selectedTrack.trackId }?.name
-            choices.append((title ?? "Your track", selectedTrack))
+        var courses = (savedTracks + WorldCourses.starters + TrackBlueprint.starters)
+            .filter { seen.insert($0.blueprint.trackId).inserted }
+        // Prefer the newest playable edit, then the last race, then the usual
+        // library order. Never resurrect an old snapshot after a delete or
+        // overwrite, even if AppModel still has a perfectly valid older copy.
+        let indices = Dictionary(uniqueKeysWithValues: courses.indices.map { (courses[$0].blueprint.trackId, $0) })
+        let preferred = recentTrackIDs + [selectedTrack?.trackId].compactMap { $0 }
+        func playable(_ index: Int) -> Bool {
+            BlueprintValidator.validate(courses[index].blueprint).isValid
         }
-        choices += courses
-        tracks = choices.filter { seen.insert($0.blueprint.trackId).inserted }
+        if let first = preferred.lazy.compactMap({ indices[$0] }).first(where: playable)
+            ?? courses.indices.first(where: playable), first != 0 {
+            let initial = courses.remove(at: first)
+            courses.insert(initial, at: 0)
+        }
+        tracks = courses
         seen.removeAll()
         cars = ((selectedCar.map { [$0] } ?? []) + savedCars + CarDesign.presets)
             .filter { seen.insert($0.id).inserted }
@@ -59,14 +69,16 @@ struct TVRaceDayView: View {
                     // Decode the local garage once per visit, not per focus move.
                     deck = TVRaceDeck(selectedTrack: app.selectedBlueprint, selectedCar: app.selectedDesign,
                                       savedTracks: tracks.compactMap { record in
-                                          record.blueprint.map { (record.name, $0) }
+                                          guard let plan = record.blueprint, plan.trackId == record.id else { return nil }
+                                          return (record.name, plan)
                                       }, savedCars: cars.compactMap(\.design),
                                       selectedDriver: app.selectedDriver,
                                       savedDrivers: drivers.compactMap { record in
                                           guard let id = app.selectedProfile?.id,
                                                 record.ownerProfileID == id else { return nil }
                                           return record.profile
-                                      })
+                                      },
+                                      recentTrackIDs: TrackEditorSelection.recentIDs(profile: app.selectedProfile?.id))
                 }
             }
         }

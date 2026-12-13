@@ -11,6 +11,7 @@ enum TVRaceSelection {
 
     static func clear(profile: UUID) {
         HWTestSession.defaults.removeObject(forKey: key(profile))
+        TrackEditorSelection.clear(profile: profile)
     }
 
     static func restore(profile: UUID, in context: ModelContext, app: AppModel) {

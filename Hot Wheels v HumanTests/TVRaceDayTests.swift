@@ -86,6 +86,58 @@ struct TVRaceDayTests {
         #expect(next.selectedBlueprint == TrackBlueprint.skyweaver.blueprint)
     }
 
+    @Test func editedTrackWinsOverRememberedRaceAndUsesTheLatestLibraryVersion() throws {
+        let profile = UUID()
+        defer { TVRaceSelection.clear(profile: profile) }
+        var first = WorldCourses.starters[0].blueprint
+        first.trackId = UUID()
+        var second = WorldCourses.starters[1].blueprint
+        second.trackId = UUID()
+        TrackEditorSelection.didSave(first, profile: profile)
+        TrackEditorSelection.didSave(second, profile: profile)
+        let old = first
+        first.worldEmpty = true
+        TrackEditorSelection.didSave(first, profile: profile)
+        let ids = TrackEditorSelection.recentIDs(profile: profile)
+        #expect(ids == [first.trackId, second.trackId])
+        #expect(TrackEditorSelection.recentIDs(profile: UUID()).isEmpty)
+        let garage: [WorldCourses.Starter] = [("A", second), ("Z", first)]
+        for previous in [old, second, TrackBlueprint.skyweaver.blueprint] {
+            let deck = TVRaceDeck(selectedTrack: previous, selectedCar: nil, savedTracks: garage,
+                                  savedCars: [], recentTrackIDs: ids)
+            #expect(deck.tracks.first?.blueprint == first)
+            #expect(deck.tracks.first?.name == "Z")
+            #expect(deck.tracks.filter { $0.blueprint.trackId == first.trackId }.count == 1)
+        }
+        TVRaceSelection.clear(profile: profile)
+        #expect(TrackEditorSelection.recentIDs(profile: profile).isEmpty)
+    }
+
+    @Test func missingOrBrokenEditsCannotDisplaceTheLastPlayableTrack() {
+        let profile = UUID()
+        defer { TVRaceSelection.clear(profile: profile) }
+        var old = WorldCourses.starters[0].blueprint
+        old.trackId = UUID()
+        var newer = WorldCourses.starters[1].blueprint
+        newer.trackId = UUID()
+        var invalid = newer
+        invalid.segments = []
+        TrackEditorSelection.didSave(old, profile: profile)
+        TrackEditorSelection.didSave(invalid, profile: profile)
+        #expect(TrackEditorSelection.recentIDs(profile: profile) == [old.trackId])
+        TrackEditorSelection.didSave(newer, profile: profile)
+        func initial(_ library: [WorldCourses.Starter], previous: TrackBlueprint) -> TrackBlueprint? {
+            TVRaceDeck(selectedTrack: previous, selectedCar: nil, savedTracks: library, savedCars: [],
+                       recentTrackIDs: TrackEditorSelection.recentIDs(profile: profile)).tracks.first?.blueprint
+        }
+        let previousRace = TrackBlueprint.skyweaver.blueprint
+        #expect(initial([("A", invalid), ("Z", old)], previous: newer) == old)
+        #expect(initial([("Z", old)], previous: previousRace) == old)
+        #expect(initial([("A", invalid)], previous: previousRace) == previousRace)
+        #expect(initial([("A", invalid)], previous: newer) == WorldCourses.starters.first?.blueprint)
+        #expect(initial([], previous: newer) == WorldCourses.starters.first?.blueprint)
+    }
+
     @Test func browseBothDirectionsAndChooseRivals() {
         let deck = TVRaceDeck(selectedTrack: nil, selectedCar: nil, savedTracks: [], savedCars: [])
         #expect(deck.tracks.first?.name == "Sugar Twist")
