@@ -5,7 +5,7 @@ Four modules, all unit-testable headlessly. Build order: `Models` → (`Networki
 | Folder | What | Phase |
 |---|---|---|
 | `Models/` | Domain types + `GameMessage` protocol envelope | 1 |
-| `Networking/` | `GameTransport` protocol, Multipeer + Loopback implementations | 3 (Loopback earlier) |
+| `Networking/` | `GameTransport` protocol, Bonjour/TLS + Loopback implementations | 3 (Loopback earlier) |
 | `TrackKit/` | Piece catalog, blueprint validation, layout solving, 3D spawning | 1 |
 | `RaceCore/` | Physics config, drive/rules ECS systems, tuning constants | 2 |
 

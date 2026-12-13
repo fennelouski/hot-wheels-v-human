@@ -204,7 +204,7 @@ private struct NearbyRaceScreen: View {
 
     var body: some View {
         ZStack {
-            if let host = rig.host { ArenaView(coordinator: host) }
+            if let host = rig.host { ArenaView(coordinator: host, mobileHost: true) }
             if !isHost && network.state != .connected {
                 panel { pairing }
             } else if let result = grid.result {
@@ -217,14 +217,8 @@ private struct NearbyRaceScreen: View {
             } else if grid.round == nil {
                 panel { lobby }
             } else if let car = pad.myCar, pad.phase != .results {
-                if isHost {
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Spacer()
-                            BoostButtonView(meter: car.boostMeter, begin: pad.beginBoost, end: pad.endBoost)
-                        }
-                    }.padding(12)
+                if let host = rig.host {
+                    hostControls(car, host: host)
                 } else { instruments(car) }
             } else if !isHost {
                 ProgressView("On the starting grid…").tint(.yellow)
@@ -236,6 +230,66 @@ private struct NearbyRaceScreen: View {
             if !isHost, state == .connected, !grid.shareOnly, grid.round == nil { rig.submit() }
         }
         .sheet(item: $share) { RaceShareSheet(payload: $0.payload) }
+    }
+
+    @HWReduceMotion private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    /// Keep the track visible. The regular arena radio was designed for a wide
+    /// screen and its row of six presets is wider than a phone in portrait.
+    private func hostControls(_ car: CarSnapshot, host: RaceCoordinator) -> some View {
+        let compact = widthClass == .compact || heightClass == .compact
+        let side: CGFloat = compact ? 116 : 176
+        return VStack {
+            Spacer()
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(format: "%.2f s", car.finishTime ?? car.elapsedTime ?? 0))
+                        .accessibilityIdentifier("nearby-clock")
+                        .font(.system(.title3, design: .monospaced, weight: .bold))
+                    Text(String(format: "%.1f m/s", car.speed)).font(.subheadline.monospacedDigit())
+                }
+                .padding(12).background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
+                Spacer()
+                BoostButtonView(meter: car.boostMeter, begin: pad.beginBoost, end: pad.endBoost)
+                    .scaleEffect(side / 190).frame(width: side, height: side)
+            }
+        }
+        .padding(12)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Menu {
+                    ForEach(TrackVisibility.allCases, id: \.self) { mode in
+                        Button { host.trackVisibility = mode } label: {
+                            Label(mode.title, systemImage: mode == host.trackVisibility ? "checkmark" : mode.symbolName)
+                        }
+                    }
+                } label: { Label("Track", systemImage: host.trackVisibility.symbolName) }
+                Menu {
+                    Button(host.radioOn ? "Radio off" : "Radio on") {
+                        host.radioOn.toggle()
+                        if host.radioOn { SoundBank.shared.playMusic(host.radioStation.track) }
+                        else { SoundBank.shared.stopMusic() }
+                    }
+                    ForEach(RadioStation.allCases, id: \.self) { preset in
+                        Button {
+                            host.radioStation = preset
+                            host.radioOn = true
+                            SoundBank.shared.playMusic(preset.track)
+                        } label: {
+                            Label(preset.label, systemImage: host.radioOn && preset == host.radioStation ? "checkmark" : preset.symbol)
+                        }
+                    }
+                } label: { Label("Radio", systemImage: host.radioOn ? "radio.fill" : "speaker.slash.fill") }
+                Button { host.driverView.toggle() } label: {
+                    Label(host.driverView ? "Chase camera" : "Driver camera",
+                          systemImage: host.driverView ? "video.fill" : "steeringwheel")
+                }
+                .disabled(reduceMotion)
+                .accessibilityIdentifier("race-camera")
+            }
+        }
     }
 
     private func panel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

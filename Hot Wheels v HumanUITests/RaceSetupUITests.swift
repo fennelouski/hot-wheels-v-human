@@ -110,7 +110,13 @@ final class RaceSetupUITests: XCTestCase {
         ready.tap()
         XCTAssertTrue(app.buttons["race-camera"].waitForExistence(timeout: 25))
         XCTAssertTrue(ready.waitForNonExistence(timeout: 15))
+        let clock = app.staticTexts["nearby-clock"]
+        XCTAssertTrue(clock.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(clock.frame.minY, app.frame.height * 0.6)
+        XCTAssertFalse(app.buttons["Radio on"].exists)
         snap(app, "nearby-arena")
+        app.buttons["race-camera"].tap()
+        snap(app, "nearby-chase")
         XCTAssertTrue(ready.waitForExistence(timeout: 100))
         XCTAssertTrue(ready.label.contains("Race again"))
         snap(app, "nearby-timed-result")

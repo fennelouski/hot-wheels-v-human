@@ -10,8 +10,18 @@
 import SwiftUI
 import RealityKit
 
+/// The nearby host already supplies camera, visibility and radio controls
+/// in the navigation bar. Remove, rather than merely cover, the full dash.
+private struct ArenaCockpit: ViewModifier {
+    let mobileHost: Bool
+    func body(content: Content) -> some View {
+        if !mobileHost { content }
+    }
+}
+
 struct ArenaView: View {
     let coordinator: RaceCoordinator
+    var mobileHost = false
 
     @State private var camera: EventSubscription?
     @State private var reactionFeed = ReactionFeed()
@@ -350,6 +360,7 @@ struct ArenaView: View {
             // TV's overscan); everything below stays inside the safe area.
             .ignoresSafeArea()
             ArenaHUDView(session: coordinator.session,
+                         mobileHost: mobileHost,
                          seriesLabel: coordinator.raceCount > 1
                              ? "Race \(coordinator.raceNumber) of \(coordinator.raceCount)"
                              : nil,
@@ -387,6 +398,7 @@ struct ArenaView: View {
                                 SoundBank.shared.stopMusic()
                             }
                         })
+                    .modifier(ArenaCockpit(mobileHost: mobileHost))
                 }
             }
 
@@ -427,6 +439,7 @@ struct ArenaView: View {
                 }
                 Spacer()
             }
+            .modifier(ArenaCockpit(mobileHost: mobileHost))
             .padding(24)
 
             // Reaction Cam PiPs — bottom-left for player 1, bottom-right

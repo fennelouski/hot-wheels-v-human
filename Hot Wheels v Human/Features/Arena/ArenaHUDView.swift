@@ -11,6 +11,7 @@ import SwiftData
 
 struct ArenaHUDView: View {
     let session: RaceSession
+    var mobileHost = false
     @Environment(\.modelContext) private var modelContext
     /// The time to beat, read once when the results panel appears — before
     /// this race is filed, so the run that just set the record still gets to
@@ -36,12 +37,22 @@ struct ArenaHUDView: View {
             VStack {
                 HStack {
                     ForEach(session.racers) { racer in
-                        racerBanner(racer)
+                        if mobileHost {
+                            VStack(spacing: 4) {
+                                Text(racer.design.name).lineLimit(1).minimumScaleFactor(0.75)
+                                ProgressView(value: min(max(racer.progress, 0), 1))
+                                    .tint(racer.boosting ? .orange : .yellow)
+                            }
+                            .font(.system(.caption, design: .rounded, weight: .bold))
+                            .padding(8).frame(maxWidth: 148)
+                            .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 12))
+                        } else { racerBanner(racer) }
                     }
                 }
                 .padding(.top, 8)
+                .padding(.horizontal, mobileHost ? 10 : 0)
                 Spacer()
-                if session.phase == .racing {
+                if !mobileHost, session.phase == .racing {
                     Text(String(format: "%.1f s", session.raceClock))
                         .font(.system(size: 28, weight: .bold, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.8))
@@ -49,7 +60,7 @@ struct ArenaHUDView: View {
                 }
             }
 
-            if session.phase == .results {
+            if !mobileHost, session.phase == .results {
                 // Docked, not centred: the arena camera swings the cars into
                 // the other two thirds so the breakdown stays watchable.
                 HStack {
