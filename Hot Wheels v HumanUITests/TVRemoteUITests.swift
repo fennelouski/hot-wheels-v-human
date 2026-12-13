@@ -880,6 +880,8 @@ final class TVRemoteUITests: XCTestCase {
         try select(app.buttons["tv-grid-track-next"], in: app)
         XCTAssertEqual(app.staticTexts["tv-grid-driver"].label, "Nova")
         try select(app.buttons["tv-grid-start"], in: app)
+        let boost = app.buttons["race-boost"].firstMatch
+        try require(boost.waitForExistence(timeout: 45), "The chosen race must start", in: app)
         try assertDriverInset(in: app)
         let portrait = app.descendants(matching: .any)["race-driver-inset"].firstMatch
         XCTAssertEqual(portrait.value as? String, "Nova")
@@ -887,7 +889,6 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertLessThan(origin.maxX, app.frame.width / 3)
         XCTAssertLessThan(origin.maxY, app.frame.height / 2)
         let camera = app.buttons["race-camera"]
-        let boost = app.buttons["race-boost"].firstMatch
         try expect("Wait for a moving car and charged boost", timeout: 30, in: app) {
             boost.exists && self.boostPercent(boost) >= 85
         }

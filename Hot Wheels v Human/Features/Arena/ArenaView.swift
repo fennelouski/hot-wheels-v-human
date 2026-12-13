@@ -397,9 +397,9 @@ struct ArenaView: View {
                              && coordinator.session.phase != .results ? 110 : 0)
 
             #if os(tvOS)
-            if showsCockpit, let seat = coordinator.tvDriverSeat {
-                TVDriverInset(design: seat.design, director: reactionFeed.directors[seat.id])
-                    .id(seat.id)
+            if [.countdown, .racing, .paused].contains(coordinator.session.phase), let hero {
+                TVDriverInset(design: hero.design, director: reactionFeed.directors[hero.id])
+                    .id(hero.id)
             }
             #endif
 
