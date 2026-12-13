@@ -5,10 +5,10 @@ Files
 - `CustomizerModel.swift` — working `CarDesign`; `save()` → `ModelContext.saveDesign` (upsert by design id: a car opened from the garage saves back over itself, a new build inserts). Deliberate cloning is the garage's "Make a Copy" — it used to be a side effect of tapping Save twice, which nobody could guess. Rebuilds via `CarFactory` (reuse race code — what you see is what races).
 - `ChassisPicker.swift` — horizontal card pickers; each card shows model thumbnail + stat bars (Speed/Weight/Grip, derived from RaceTuning so bars never lie). Also hosts `BodyPicker` (horizontal body-shape cards → `modelOverride`, shared card styling).
 - `TirePicker.swift` — horizontal tire card picker.
-- `PaintShopView.swift` — kid-proof 12-swatch grid + part chips (Body/Wheels, `CarPaintSlot`) + finish `ChipRow` (incl. sparkle). The finish picker is slot-aware: Body writes `paint.finish`, Wheels write `wheelFinish` (nil = matte rubber, the old default) — so wheels can be chrome/gloss/sparkle too, not locked matte. Applies live to preview materials. Tapping the car on the turntable also selects the part (G1). No segmented controls anywhere — `App/ChipRow.swift` replaced them (contrast + 60 pt targets).
+- `PaintShopView.swift` — kid-proof 12-swatch grid + part chips (Body/Wheels/Windows (on glazed vehicles), `CarPaintSlot`) + finish `ChipRow` (incl. sparkle). The finish picker is slot-aware: Body writes `paint.finish`, Wheels write `wheelFinish` (nil = matte, the old default) — so wheels can be chrome/gloss/sparkle too, not locked matte. Applies live to preview materials. Tapping the car on the turntable also selects the part (G1). No segmented controls anywhere — `App/ChipRow.swift` replaced them (contrast + 60 pt targets).
 - `LiveryShopView.swift` — livery pattern chips (rendered by `OverlayComposer` — previews never lie) + color + size slider (G2).
 - `StickerShopView.swift` — sticker sheet (SF Symbols + custom skull) + color; tap car to stamp via camera-ray raycast, drag/pinch/rotate edits the newest sticker (G3).
-- `DrawingPadView.swift` — iPad PencilKit canvas over a car silhouette; every stroke re-renders the overlay's bottom layer, PNG capped at 200 KB, strokes persisted so saved designs stay editable (G4). Imported raster
+- `DrawingPadView.swift` — iPad PencilKit canvas over a car silhouette; every stroke re-renders the drawing layer over the livery, PNG capped at 200 KB, strokes persisted so saved designs stay editable (G4). Imported raster
   drawings (including those made on TV) remain underneath new iPad strokes
   rather than being overwritten. Clearing the canvas clears both layers.
   Raster-backed drawings reopen as a merged image; PencilKit strokes stay
@@ -19,7 +19,7 @@ Files
 - `GarageView.swift` — **the car hub.** Three grids: My Cars (SwiftData), Starter Cars (`CarDesign.presets`), and the Body Shop (`CarDesign.bodyShop` — the 15 bundled car USDZs that aren't a chassis default, reachable at last via `modelOverride`; tapping one opens the customizer already wearing that body). Cards carry a 96 pt `CarSwatchView`; tapping one pushes `CarDetailView` rather than silently selecting, because a kid can't pick a car they've never seen.
 - `CarDetailView` (in `GarageView.swift`) — one car, big: a full `CarTurntableView` preview (drag to orbit, pinch to zoom), inline rename, RaceTuning-derived stat bars, then RACE THIS ONE / Edit It / Test Drive / Make a Copy / Scrap It. The iPad layout is deliberately **not** a `ScrollView` — a vertical scroll and the turntable's drag would fight over the same finger; the turntable gives up height instead, and `GarageUITests` asserts every action stays `isHittable` so "the buttons fell off the bottom" fails in CI. Editing a starter edits a personal copy so presets stay pristine (same rule as `CharacterSelectView`). `CustomizerView(design:)` is what makes editing possible at all — it used to always start from a blank design, so saved cars were write-once.
 
-Notes: the turntable and `CarFactory` both load `CarDesign.modelName` (`modelOverride ?? chassis.modelName`). The turntable used to read `chassis.modelName` directly, so any car with a body override previewed as a different car than the one that raced — if you add a third place that loads a car model, read `modelName`. Material tinting = walk entity's `ModelComponent` materials, replace with `PhysicallyBasedMaterial` (baseColor = chosen, per-part override via `CarDesign.partColors`; sparkle = metallic + generated normal-noise texture). Kenney models are flat-colored so global tint looks intentional. Undo: `CustomizerModel.undoStack` snapshots every design change (kid-first: always-visible Undo, no confirmations). Keep every tap target ≥ 60 pt — kid fingers.
+Notes: the turntable and `CarFactory` both load `CarDesign.modelName` (`modelOverride ?? chassis.modelName`). The turntable used to read `chassis.modelName` directly, so any car with a body override previewed as a different car than the one that raced — if you add a third place that loads a car model, read `modelName`. For paintable panels, glass and matching pad stencils, see [Customization Graphics](../../../Documents/CUSTOMIZATION-GRAPHICS.md). Undo: `CustomizerModel.undoStack` snapshots every design change (kid-first: always-visible Undo, no confirmations). Keep every tap target ≥ 60 pt — kid fingers.
 
 
 ## Apple TV workshop
@@ -33,7 +33,7 @@ Notes: the turntable and `CarFactory` both load `CarDesign.modelName` (`modelOve
   use the shared bounded `TurntableOrbit`. `CarTurntableView` and
   `DriverPreviewView` accept an optional remote orbit; nil preserves iPad
   drag/pinch behavior. The TV never needs a spatial tap, pinch or rotation.
-- `TVPaintTools.swift` — body and wheel paint/finish; every existing livery
+- `TVPaintTools.swift` — body and wheel paint/finish; independent window color/shade; every existing livery
   with its real composited preview, color and 0.5–2× size; stickers with
   add/select/position/size/rotation/color/remove; and a real remote drawing
   pad. Pen up/down, directional buttons, color/width, eraser and clear write
@@ -71,4 +71,4 @@ together in the parent editor. Tab changes cannot discard the imported
 base or re-import an already merged PNG; Undo restores that pair from the
 selected drawing snapshot, and Clear resets both. The iPad-only
 `CarDrawingSessionTests` uses actual PencilKit strokes and PNG pixels to
-cover two tab reentries, adding a later stroke, Undo and Clear.
+cover point-space remapping across devices, two tab reentries, adding a later stroke, Undo and Clear.

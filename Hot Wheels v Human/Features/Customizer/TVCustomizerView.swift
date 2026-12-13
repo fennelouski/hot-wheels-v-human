@@ -12,6 +12,7 @@ struct TVCustomizerView: View {
     @State private var tab: CustomizerView.Tab = .body
     @State private var orbit = TurntableOrbit()
     @State private var paintSlot = CarPaintSlot.body
+    @State private var guide = PanelGuide()
     @State private var saved = false
     @State private var saveFailed = false
     @State private var testing = false
@@ -23,7 +24,7 @@ struct TVCustomizerView: View {
                     .font(.system(size: 38, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("tv-car-name")
-                CarTurntableView(design: model.design, remoteOrbit: orbit)
+                CarTurntableView(design: model.design, remoteOrbit: orbit, onGuide: { guide = $0 })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 TVPreviewOrbitControls(orbit: $orbit)
                 HStack(spacing: 20) {
@@ -86,8 +87,12 @@ struct TVCustomizerView: View {
         case .tires: TirePicker(selection: $model.design.tires)
         case .paint: TVPaintShopView(design: $model.design, slot: $paintSlot)
         case .livery: TVLiveryShopView(livery: $model.design.livery)
-        case .stickers: TVStickerEditor(stickers: $model.design.stickers)
-        case .draw: TVDrawingPadView(drawingPNG: $model.design.drawingPNG, drawingStrokes: $model.design.drawingStrokes)
+        case .stickers: TVStickerEditor(stickers: $model.design.stickers, guide: guide)
+        case .draw:
+            TVDrawingPadView(drawingPNG: $model.design.drawingPNG,
+                             drawingStrokes: $model.design.drawingStrokes,
+                             drawingCanvasSize: $model.design.drawingCanvasSize,
+                             guide: guide)
         case .driver:
             VStack(alignment: .leading, spacing: 24) {
                 Text(appModel.raceDriver.name)

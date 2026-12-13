@@ -42,9 +42,23 @@ nonisolated enum PaintFinish: String, Codable, CaseIterable, Sendable {
 nonisolated enum CarPaintSlot {
     static let body = "body"
     static let wheels = "wheels"
+    static let windows = "windows"
 
     static func slot(forPartName name: String) -> String {
-        name.hasPrefix("wheel") ? wheels : body
+        name == windows ? windows : (name.hasPrefix("wheel") ? wheels : body)
+    }
+}
+
+/// Smoked toy glazing: tint controls lightness, not the color of the paint.
+nonisolated enum WindowTint: String, Codable, CaseIterable, Sendable {
+    case light, medium, dark
+
+    var transmission: CGFloat {
+        switch self {
+        case .light: 0.94
+        case .medium: 0.61
+        case .dark: 0.28
+        }
     }
 }
 
@@ -69,7 +83,7 @@ nonisolated struct LiverySpec: Codable, Equatable, Sendable {
     var scale: Float          // 0.5…2, pattern-relative size
 }
 
-/// One stamped sticker on the paint shell. `symbol` is an SF Symbol name,
+/// One stamped sticker on the painted panels. `symbol` is an SF Symbol name,
 /// or a custom-drawn id like "skull" (OverlayComposer special-cases those).
 nonisolated struct StickerPlacement: Codable, Equatable, Sendable {
     var symbol: String
@@ -96,17 +110,37 @@ nonisolated struct CarDesign: Codable, Equatable, Identifiable, Sendable {
     /// wheels reads as chrome — the glitter grain only renders on the body
     /// shell.)
     var wheelFinish: PaintFinish? = nil
-    /// Livery pattern rendered onto the paint shell. Optional → old designs decode.
+    /// Absent on older saves/peers. The hue is independent in partColors.
+    var windowTint: WindowTint? = nil
+
+    func paintColor(for slot: String) -> String {
+        partColors?[slot] ?? (slot == CarPaintSlot.windows ? "#00C7BE" : paint.colorHex)
+    }
+
+    mutating func setPaintColor(_ hex: String, for slot: String) {
+        if slot == CarPaintSlot.body {
+            paint.colorHex = hex
+            partColors?[slot] = nil
+        } else {
+            if partColors == nil { partColors = [:] }
+            partColors?[slot] = hex
+        }
+    }
+
+    /// Livery pattern rendered onto the painted panels. Optional → old designs decode.
     var livery: LiverySpec? = nil
-    /// Stickers stamped on the paint shell. Optional → old designs decode.
+    /// Stickers stamped on the painted panels. Optional → old designs decode.
     var stickers: [StickerPlacement]? = nil
     /// Freehand drawing, PNG ≤ 200 KB (downscaled until it fits), rendered
-    /// as the bottom overlay layer. Optional → old designs decode.
+    /// between livery and stickers. Optional → old designs decode.
     var drawingPNG: Data? = nil
     /// The PencilKit strokes behind drawingPNG (`PKDrawing` data), kept so
     /// a reopened design stays stroke-editable. Skipped when over 200 KB —
     /// the PNG still renders. Optional → old designs decode.
     var drawingStrokes: Data? = nil
+    /// Reference point size for the PencilKit drawing, not the raster.
+    /// Older designs omitted it and open at their original point coordinates.
+    var drawingCanvasSize: CGSize? = nil
     // Face paint (`faceDrawingPNG`, here and on DriverProfile) was removed:
     // the pad lived in the editor's Face tab but the drawing only ever
     // surfaced in a 48 pt PiP badge, so it read as a dead control. Dropping

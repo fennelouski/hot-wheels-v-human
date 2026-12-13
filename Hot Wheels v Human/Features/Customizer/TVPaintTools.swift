@@ -7,11 +7,19 @@ struct TVPaintShopView: View {
     @Binding var slot: String
 
     private var color: Binding<String> {
-        Binding(get: { slot == CarPaintSlot.body ? design.paint.colorHex : design.partColors?[slot] ?? design.paint.colorHex },
-                set: { value in
-                    if slot == CarPaintSlot.body { design.paint.colorHex = value }
-                    else { var colors = design.partColors ?? [:]; colors[slot] = value; design.partColors = colors }
-                })
+        Binding(get: { design.paintColor(for: slot) },
+                set: { design.setPaintColor($0, for: slot) })
+    }
+
+    private var parts: [ChipRow<String>.Chip] {
+        var chips: [ChipRow<String>.Chip] = [
+            .init(value: CarPaintSlot.body, title: "Body", symbol: "car.side.fill"),
+            .init(value: CarPaintSlot.wheels, title: "Wheels", symbol: "circle.circle.fill")
+        ]
+        if CarPanels(name: design.modelName).hasGlass {
+            chips.append(.init(value: CarPaintSlot.windows, title: "Windows", symbol: "windshield.front.and.wiper"))
+        }
+        return chips
     }
 
     private var finish: Binding<PaintFinish> {
@@ -22,13 +30,21 @@ struct TVPaintShopView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            ChipRow(chips: [.init(value: CarPaintSlot.body, title: "Body", symbol: "car.side.fill"),
-                             .init(value: CarPaintSlot.wheels, title: "Wheels", symbol: "circle.circle.fill")], selection: $slot)
+            ChipRow(chips: parts, selection: $slot)
             TVColorPalette(title: "Color", options: PaintShopView.swatches, selection: color)
-            ChipRow(chips: [.init(value: PaintFinish.metallic, title: "Metallic", symbol: "sparkles"),
+            if slot == CarPaintSlot.windows {
+                WindowTintPicker(design: $design)
+            } else {
+                ChipRow(chips: [.init(value: PaintFinish.metallic, title: "Metallic", symbol: "sparkles"),
                             .init(value: .glossy, title: "Glossy", symbol: "sun.max.fill"),
                             .init(value: .matte, title: "Matte", symbol: "square.fill"),
                             .init(value: .sparkle, title: "Sparkle", symbol: "sparkle")], selection: finish)
+            }
+        }
+        .onChange(of: design.modelName, initial: true) {
+            if slot == CarPaintSlot.windows && !CarPanels(name: design.modelName).hasGlass {
+                slot = CarPaintSlot.body
+            }
         }
     }
 }
@@ -86,6 +102,7 @@ struct TVLiveryShopView: View {
 
 struct TVStickerEditor: View {
     @Binding var stickers: [StickerPlacement]?
+    let guide: PanelGuide
     @State private var armed = OverlayComposer.stickerSheet[0]
     @State private var newColor = "#F2F2F7"
     @State private var selectedIndex = 0
@@ -116,11 +133,11 @@ struct TVStickerEditor: View {
                                 canDecrease: selectedIndex > 0, canIncrease: selectedIndex + 1 < count,
                                 decrease: { selectedIndex -= 1 }, increase: { selectedIndex += 1 })
                 TVAdjustmentRow(title: "Position Across", value: "\(Int(current.uv.x * 100))%",
-                                canDecrease: current.uv.x > 0.02, canIncrease: current.uv.x < 0.98,
+                                canDecrease: current.uv.x > 0.04, canIncrease: current.uv.x < 0.96,
                                 decrease: { edit { $0.uv = ShellGeometry.clampStickerUV($0.uv - SIMD2(0.025, 0)) } },
                                 increase: { edit { $0.uv = ShellGeometry.clampStickerUV($0.uv + SIMD2(0.025, 0)) } })
                 TVAdjustmentRow(title: "Position Up", value: "\(Int(current.uv.y * 100))%",
-                                canDecrease: current.uv.y > 0.02, canIncrease: current.uv.y < 0.98,
+                                canDecrease: current.uv.y > 0.04, canIncrease: current.uv.y < 0.96,
                                 decrease: { edit { $0.uv = ShellGeometry.clampStickerUV($0.uv - SIMD2(0, 0.025)) } },
                                 increase: { edit { $0.uv = ShellGeometry.clampStickerUV($0.uv + SIMD2(0, 0.025)) } })
                 TVAdjustmentRow(title: "Sticker Size", value: String(format: "%.1f×", current.scale),
@@ -152,7 +169,7 @@ struct TVStickerEditor: View {
 
     private func add() {
         var list = stickers ?? []
-        list.append(StickerPlacement(symbol: armed, uv: [0.5, 0.5], scale: 1, rotation: 0, colorHex: newColor))
+        list.append(StickerPlacement(symbol: armed, uv: guide.stamp(at: [0.5, 0.5]), scale: 1, rotation: 0, colorHex: newColor))
         stickers = list
         selectedIndex = list.count - 1
         SoundBank.shared.play("customize_confirm_pop")
@@ -193,6 +210,8 @@ struct TVStickerEditor: View {
 struct TVDrawingPadView: View {
     @Binding var drawingPNG: Data?
     @Binding var drawingStrokes: Data?
+    @Binding var drawingCanvasSize: CGSize?
+    let guide: PanelGuide
     @State private var cursor = CGPoint(x: 0.5, y: 0.5)
     @State private var penDown = false
     @State private var erasing = false
@@ -204,6 +223,7 @@ struct TVDrawingPadView: View {
             GeometryReader { geometry in
                 ZStack {
                     Rectangle().fill(.white.opacity(0.08))
+                    PanelStencil(guide: guide)
                     if let data = drawingPNG, let image = UIImage(data: data) {
                         Image(uiImage: image).resizable()
                     }
@@ -214,6 +234,7 @@ struct TVDrawingPadView: View {
                         .position(x: cursor.x * geometry.size.width, y: cursor.y * geometry.size.height)
                 }
             }
+            .aspectRatio(guide.aspect, contentMode: .fit)
             .frame(height: 220)
             .accessibilityLabel("Car drawing preview")
             HStack(spacing: 16) {
@@ -240,6 +261,7 @@ struct TVDrawingPadView: View {
             Button(role: .destructive) {
                 drawingPNG = nil
                 drawingStrokes = nil
+                drawingCanvasSize = nil
                 SoundBank.shared.play("piece_delete_pop")
             } label: { Label("Clear Drawing", systemImage: "trash.fill") }
             .buttonStyle(TVWorkshopButtonStyle())
@@ -266,16 +288,20 @@ struct TVDrawingPadView: View {
                 old.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
             }
             let context = rendered.cgContext
+            // Raster remains square on the wire. Use panel space for the pen
+            // so a dot stays round after projection onto the longer car body.
+            let height = side / guide.aspect
+            context.scaleBy(x: 1, y: guide.aspect)
             context.setBlendMode(erasing ? .clear : .normal)
             context.setStrokeColor(UIColor(Color(hex: inkColor)).cgColor)
             context.setFillColor(UIColor(Color(hex: inkColor)).cgColor)
             context.setLineWidth(inkWidth)
             context.setLineCap(.round)
             if start == end {
-                context.fillEllipse(in: CGRect(x: end.x * side - inkWidth / 2, y: end.y * side - inkWidth / 2, width: inkWidth, height: inkWidth))
+                context.fillEllipse(in: CGRect(x: end.x * side - inkWidth / 2, y: end.y * height - inkWidth / 2, width: inkWidth, height: inkWidth))
             } else {
-                context.move(to: CGPoint(x: start.x * side, y: start.y * side))
-                context.addLine(to: CGPoint(x: end.x * side, y: end.y * side))
+                context.move(to: CGPoint(x: start.x * side, y: start.y * height))
+                context.addLine(to: CGPoint(x: end.x * side, y: end.y * height))
                 context.strokePath()
             }
         }
@@ -284,6 +310,7 @@ struct TVDrawingPadView: View {
         // A TV raster edit supersedes the old PencilKit stroke representation.
         // Keeping it would restore an older drawing when the car is edited on iPad.
         drawingStrokes = nil
+        drawingCanvasSize = nil
         SoundBank.shared.play("paint_spray")
     }
 }

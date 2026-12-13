@@ -30,7 +30,8 @@ struct CustomizerView: View {
         // delegate callback must not replace a reopened car's saved strokes.
         var session = CarDrawingSession()
         session.restore(png: model.design.drawingPNG,
-                        editableStrokes: model.design.drawingStrokes)
+                        editableStrokes: model.design.drawingStrokes,
+                        referenceSize: model.design.drawingCanvasSize)
         _pencilSession = State(initialValue: session)
         #endif
     }
@@ -52,7 +53,7 @@ struct CustomizerView: View {
     @State private var draftStickers: [StickerPlacement]? = nil
     /// Selected body's length/height, reported by the turntable once its
     /// mesh loads; the drawing pad matches its canvas to it.
-    @State private var padBodyAspect: CGFloat = 2.4
+    @State private var padGuide = PanelGuide()
     #if canImport(PencilKit) && !os(tvOS) && !os(macOS)
     /// Both drawing layers outlive switching away from the Draw tab.
     @State private var pencilSession = CarDrawingSession()
@@ -99,8 +100,8 @@ struct CustomizerView: View {
 
             CarTurntableView(
                 design: displayDesign,
-                onPartTapped: { partName in
-                    paintSlot = CarPaintSlot.slot(forPartName: partName)
+                onPartTapped: { slot in
+                    paintSlot = slot
                     tab = .paint
                     SoundBank.shared.play("ui_tap")
                 },
@@ -112,14 +113,14 @@ struct CustomizerView: View {
                     { uv in
                         var stickers = model.design.stickers ?? []
                         stickers.append(StickerPlacement(
-                            symbol: symbol, uv: ShellGeometry.clampStickerUV(uv),
+                            symbol: symbol, uv: uv,
                             scale: 1, rotation: 0, colorHex: stickerColor))
                         model.design.stickers = stickers
                         SoundBank.shared.play("customize_confirm_pop")
                     }
                 } : nil,
                 onSurfaceDragged: stickerMode ? { uv, ended in
-                    editNewestSticker(ended: ended) { $0.uv = ShellGeometry.clampStickerUV(uv) }
+                    editNewestSticker(ended: ended) { $0.uv = uv }
                 } : nil,
                 onPinch: stickerMode ? { magnification, ended in
                     editNewestSticker(ended: ended) {
@@ -131,7 +132,7 @@ struct CustomizerView: View {
                         $0.rotation = (committedNewestSticker?.rotation ?? 0) + radians
                     }
                 } : nil,
-                onBodyAspect: { padBodyAspect = $0 }
+                onGuide: { padGuide = $0 }
             )
             .frame(minHeight: 220)
             .overlay(alignment: .topLeading) {
@@ -165,9 +166,10 @@ struct CustomizerView: View {
                     #if canImport(PencilKit) && !os(tvOS) && !os(macOS)
                     DrawingPadView(drawingPNG: $model.design.drawingPNG,
                                    drawingStrokes: $model.design.drawingStrokes,
+                                   drawingCanvasSize: $model.design.drawingCanvasSize,
                                    session: $pencilSession,
                                    stickers: $model.design.stickers,
-                                   bodyAspect: padBodyAspect)
+                                   guide: padGuide)
                     #else
                     Text("Drawing needs the iPad")
                     #endif
@@ -240,7 +242,8 @@ struct CustomizerView: View {
         #if canImport(PencilKit) && !os(tvOS) && !os(macOS)
         if old.drawingPNG != model.design.drawingPNG || old.drawingStrokes != model.design.drawingStrokes {
             pencilSession.restore(png: model.design.drawingPNG,
-                                  editableStrokes: model.design.drawingStrokes)
+                                  editableStrokes: model.design.drawingStrokes,
+                                  referenceSize: model.design.drawingCanvasSize)
         }
         #endif
     }
@@ -283,20 +286,20 @@ struct CarTurntableView: View {
     let design: CarDesign
     /// Optional remote-owned camera state. Touch previews keep their local orbit.
     var remoteOrbit: TurntableOrbit? = nil
-    /// Tap a part (body/wheel) on the turntable → part name, for paint-slot
+    /// Tap a door, wheel or window on the turntable for paint-slot
     /// selection. nil = preview is not tappable.
     var onPartTapped: ((String) -> Void)? = nil
-    /// Set when a sticker is armed: tap → shell UV of the hit. Wins over
+    /// Set when a sticker is armed: tap → panel UV of the hit. Wins over
     /// onPartTapped while set.
     var onSurfaceTapped: ((SIMD2<Float>) -> Void)? = nil
-    /// Drag across the car → shell UV stream (`ended` on release).
+    /// Drag across the car → panel UV stream (`ended` on release).
     var onSurfaceDragged: ((SIMD2<Float>, _ ended: Bool) -> Void)? = nil
     /// Pinch / two-finger rotate (relative to gesture start, `ended` on release).
     var onPinch: ((Float, _ ended: Bool) -> Void)? = nil
     var onRotate: ((Float, _ ended: Bool) -> Void)? = nil
     /// Fires when a chassis loads with its body length/height ratio — the
     /// drawing pad matches its canvas to it.
-    var onBodyAspect: ((CGFloat) -> Void)? = nil
+    var onGuide: ((PanelGuide) -> Void)? = nil
 
     @State private var spin: EventSubscription?
     @State private var refs = OrbitRefs()
@@ -352,23 +355,16 @@ struct CarTurntableView: View {
     }
     #endif
 
-    /// Screen point → (shell UV, hit part name) via camera ray + scene raycast.
+    /// Screen point → (panel UV, paint slot) via the actual posed triangles.
     private func raycastUV(at point: CGPoint, viewSize: CGSize) -> (SIMD2<Float>, String)? {
-        guard let camera = refs.camera, let car = refs.model, let scene = car.scene,
+        guard let camera = refs.camera, let car = refs.model,
               viewSize.width > 0, viewSize.height > 0 else { return nil }
         let direction = CameraRay.direction(
             point: point, viewSize: viewSize,
             fovDegrees: camera.camera.fieldOfViewInDegrees,
             cameraTransform: camera.transformMatrix(relativeTo: nil))
         let origin = camera.position(relativeTo: nil)
-        guard let hit = scene.raycast(origin: origin, direction: direction,
-                                      length: 5, query: .nearest).first,
-              let body = PaintShell.bodyEntity(of: car),
-              let mesh = body.components[ModelComponent.self]?.mesh else { return nil }
-        let local = body.convert(position: hit.position, from: nil)
-        let uv = ShellGeometry.projectUV(local, boundsMin: mesh.bounds.min,
-                                         boundsMax: mesh.bounds.max)
-        return (uv, hit.entity.name)
+        return PaintShell.pick(in: car, origin: origin, direction: direction)
     }
 
     private var realityView: some View {
@@ -379,6 +375,9 @@ struct CarTurntableView: View {
             content.add(turntable)
 
             let camera = PerspectiveCamera()
+            // Bring the details forward on the workshop's shallow preview,
+            // leaving the Garage and thumbnail cameras unchanged.
+            if onGuide != nil { camera.camera.fieldOfViewInDegrees = 42 }
             refs.frame(camera, target: .zero, from: [0, 0.14, -0.32])
             content.add(camera)
             let light = DirectionalLight()
@@ -387,7 +386,7 @@ struct CarTurntableView: View {
             content.add(light)
 
             await Self.rebuild(turntable, design: design, refs: refs,
-                               onBodyAspect: onBodyAspect)
+                               onGuide: onGuide)
             spin = content.subscribe(to: SceneEvents.Update.self) { event in
                 guard GameEffectsPolicy.shared.motionEnabled else { return refs.apply() }
                 // Once it's been grabbed the kid is driving: the car freezes
@@ -401,7 +400,7 @@ struct CarTurntableView: View {
             guard let turntable = content.entities.first(where: { $0.name == "turntable" }) else { return }
             Task { @MainActor in
                 await Self.rebuild(turntable, design: design, refs: refs,
-                                   onBodyAspect: onBodyAspect)
+                                   onGuide: onGuide)
             }
         }
     }
@@ -409,7 +408,7 @@ struct CarTurntableView: View {
     @MainActor
     private static func rebuild(_ turntable: Entity, design: CarDesign,
                                 refs: OrbitRefs,
-                                onBodyAspect: ((CGFloat) -> Void)? = nil) async {
+                                onGuide: ((PanelGuide) -> Void)? = nil) async {
         let parts = (design.partColors ?? [:]).sorted { $0.key < $1.key }
             .map { "\($0.key)=\($0.value)" }.joined(separator: ",")
         let livery = design.livery.map {
@@ -418,7 +417,7 @@ struct CarTurntableView: View {
         let stickers = (design.stickers ?? []).map {
             "\($0.symbol)@\($0.uv.x),\($0.uv.y)x\($0.scale)r\($0.rotation)#\($0.colorHex)"
         }.joined(separator: ";")
-        let signature = "\(design.modelName)|\(design.paint.colorHex)|\(design.paint.finish.rawValue)|\(design.wheelFinish?.rawValue ?? "matte")|\(parts)|\(livery)|\(stickers)|\(design.drawingPNG?.hashValue ?? 0)"
+        let signature = "\(design.modelName)|\(design.paint.colorHex)|\(design.paint.finish.rawValue)|\(design.wheelFinish?.rawValue ?? "matte")|\(design.windowTint?.rawValue ?? "medium")|\(parts)|\(livery)|\(stickers)|\(design.drawingPNG?.hashValue ?? 0)"
         guard turntable.components[PreviewSignature.self]?.value != signature else { return }
         turntable.components.set(PreviewSignature(value: signature))
 
@@ -430,17 +429,18 @@ struct CarTurntableView: View {
             return
         }
 
-        turntable.children.forEach { $0.removeFromParent() }
         guard let car = try? await AssetStore.shared.entity(named: design.modelName) else { return }
         car.name = design.modelName
         await CarFactory.applyCustomization(to: car, design: design)
-        // Raycast targets for stamping + paint-slot selection.
-        car.generateCollisionShapes(recursive: true)
+        guard turntable.components[PreviewSignature.self]?.value == signature else { return }
         let bounds = car.visualBounds(relativeTo: nil)
         car.position = -bounds.center
+        turntable.children.forEach { $0.removeFromParent() }
         turntable.addChild(car)
         refs.model = car
-        onBodyAspect?(PaintShell.bodyAspect(of: car))
+        if let guide = PaintShell.bodyEntity(of: car)?.components[PanelLayout.self]?.guide {
+            onGuide?(guide)
+        }
     }
 }
 

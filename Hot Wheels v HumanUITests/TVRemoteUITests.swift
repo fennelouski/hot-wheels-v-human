@@ -191,6 +191,24 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Position Across, 52%"].exists, "Sticker position must survive a cold launch")
     }
 
+    func testTVWindowsColorAndTintDoNotRepaintBody() throws {
+        let app = launch(["--customizer", "--demo-design", "-game.animations", "NO"])
+        try select(app.buttons["tv-car-tab-paint"], in: app)
+        try select(app.buttons["Windows"], in: app)
+        try select(button("Color, Purple", in: app), in: app)
+        try select(app.buttons["window-tint-light"], in: app)
+        XCTAssertTrue(button("Color, Purple", in: app).isSelected)
+        XCTAssertTrue(app.buttons["window-tint-light"].isSelected)
+        screenshot("TV - Violet glass, light")
+        try select(app.buttons["window-tint-dark"], in: app)
+        XCTAssertTrue(app.buttons["window-tint-dark"].isSelected)
+        screenshot("TV - Violet glass, dark")
+        // The Body tab has the same text; select the paint chip by identifier.
+        try select(app.buttons.matching(NSPredicate(format: "identifier == 'Body'")).firstMatch, in: app)
+        XCTAssertTrue(button("Color, Blue", in: app).isSelected)
+        XCTAssertTrue(button("Sparkle", in: app).isSelected)
+    }
+
     func testTV03GhostTrackWorldSaveAndColdLibraryLoad() throws {
         let app = launch(["--trackbuilder"])
         try require(button("Save a copy", in: app).waitForExistence(timeout: 8), "The track footer must expose Save a copy", in: app)

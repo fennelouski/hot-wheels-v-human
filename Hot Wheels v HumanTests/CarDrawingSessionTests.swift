@@ -58,6 +58,25 @@ struct CarDrawingSessionTests {
         #expect(session.strokes.strokes.isEmpty)
     }
 
+    @Test func editableStrokesStayInTheSamePlaceOnAnotherPadAndAfterUndo() throws {
+        var session = CarDrawingSession()
+        session.fit(to: canvas)
+        session.strokes = PKDrawing(strokes: [stroke(from: 60, to: 66)])
+        let saved = try #require(session.export(canvasSize: canvas))
+        let wide = CGSize(width: 250, height: 75)
+        var reopened = CarDrawingSession()
+        reopened.restore(png: saved.png, editableStrokes: saved.editableStrokes, referenceSize: canvas)
+        reopened.fit(to: wide)
+        let resized = try pngImage(try #require(reopened.export(canvasSize: wide)).png)
+        #expect(pixel(at: 0.63, in: resized)[2] > 180)
+        reopened.clear()
+        reopened.restore(png: saved.png, editableStrokes: saved.editableStrokes, referenceSize: canvas)
+        let restored = try pngImage(try #require(reopened.export(canvasSize: wide)).png)
+        #expect(pixel(at: 0.63, in: restored)[2] > 180)
+        #expect(reopened.strokes.strokes.count == 1)
+        #expect(reopened.rasterBase == nil)
+    }
+
     private func stroke(from x1: CGFloat, to x2: CGFloat) -> PKStroke {
         let points = [x1, x2].enumerated().map { index, x in
             PKStrokePoint(location: CGPoint(x: x, y: 50), timeOffset: Double(index) * 0.1,

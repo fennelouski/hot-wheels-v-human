@@ -3,8 +3,8 @@
 //  Hot Wheels v Human
 //
 //  CarDesign → physical car entity. Box collision (cheaper + more stable
-//  than mesh), physics material from tires, paint by tinting the Kenney
-//  flat-color materials.
+//  than mesh), physics material from tires, panel materials driven by
+//  the original Kenney palette swatches.
 //
 
 import CoreGraphics
@@ -190,62 +190,89 @@ enum CarFactory {
         visualHeight * 0.5 + RaceTuning.bedSurfaceHeight
     }
 
-    /// Full visual treatment: per-part paint + the paint-shell overlay
-    /// (livery/stickers/drawing, plus the glitter layer for sparkle paint).
-    /// Used by racing and the turntable preview.
+    /// One path for both the editor and the race. Keep glass, rubber, lights,
+    /// character meshes and trim out of the body paint texture entirely.
     static func applyCustomization(to visual: Entity, design: CarDesign) async {
-        await paint(visual, spec: design.paint, partColors: design.partColors,
-                    wheelFinish: design.wheelFinish)
-        // ponytail: overlay renders on the calling task — 1024² CGContext
-        // is a few ms; move off-main only if the profiler ever blames it.
-        // (A Task.detached hop here never resumed inside the RealityView
-        // make closure and hung the whole rebuild.)
-        let sparkle = design.paint.finish == .sparkle
-        await PaintShell.apply(
-            overlay: OverlayComposer.render(
-                livery: design.livery,
-                stickers: design.stickers,
-                drawing: design.drawingPNG,
-                bodyAspect: PaintShell.bodyAspect(of: visual),
-                sparkleFillHex: sparkle
-                    ? design.partColors?[CarPaintSlot.body] ?? design.paint.colorHex
-                    : nil),
-            sparkle: sparkle,
-            to: visual)
-    }
+        let panels = CarPanels(name: design.modelName)
+        let body = PaintShell.bodyEntity(of: visual)
+        let pieces = visual.descendantsAndSelf()
+        let wheels = pieces.filter { $0.name.hasPrefix("wheel") && $0.components.has(ModelComponent.self) }
+        for part in pieces {
+            PaintShell.prepare(part, panels: panels, isBody: part === body, wheels: wheels)
+        }
+        guard let layout = body?.components[PanelLayout.self] else { return }
+        let projection = layout.projection
+        let placements = design.stickers?.map(layout.guide.placed)
+        let generation = PaintGeneration()
+        visual.components.set(generation)
+        let base = design.paintColor(for: CarPaintSlot.body)
+        let sparkle = design.paint.finish == .sparkle ? await PaintShell.sparkleNormalTexture() : nil
 
-    /// Tints every material in the model with the paint color/finish.
-    /// `partColors` overrides the base color per `CarPaintSlot` (mesh name).
-    static func paint(_ entity: Entity, spec: PaintSpec,
-                      partColors: [String: String]? = nil,
-                      wheelFinish: PaintFinish? = nil) async {
-        for part in entity.descendantsAndSelf() {
-            guard var model = part.components[ModelComponent.self],
-                  part.name != "paint-shell" else { continue }   // overlay keeps its texture
-            let slot = CarPaintSlot.slot(forPartName: part.name)
-            let color = platformColor(hex: partColors?[slot] ?? spec.colorHex)
-            // Wheels default to matte rubber (nil), but the kid can now pick a
-            // finish for them too — chrome, gloss, sparkle. Body uses paint.finish.
-            let finish = slot == CarPaintSlot.wheels ? (wheelFinish ?? .matte) : spec.finish
-            model.materials = model.materials.map { _ in
-                var m = PhysicallyBasedMaterial()
-                m.baseColor = .init(tint: color)
-                applyFinish(finish, to: &m)
-                return m
+        func enamel(_ surface: CarPanels.Surface) async -> PhysicallyBasedMaterial {
+            var material = PhysicallyBasedMaterial()
+            material.baseColor = .init(tint: platformColor(hex: base))
+            applyFinish(design.paint.finish, to: &material)
+            guard surface != .paint else { return material }
+            if let sparkle { material.normal = .init(texture: .init(sparkle)) }
+            let deck = surface == .deck
+            if let image = OverlayComposer.render(
+                livery: design.livery, stickers: deck ? nil : placements,
+                drawing: deck ? nil : design.drawingPNG,
+                bodyAspect: deck ? projection.deckAspect : projection.aspect,
+                baseHex: base, reverseSymbols: surface == .reverseSide,
+                size: deck ? 512 : 768),
+               let texture = try? await TextureResource(image: image, options: .init(semantic: .color)) {
+                material.baseColor = .init(texture: .init(texture))
             }
-            part.components.set(model)
+            return material
+        }
+
+        let paint = await enamel(.paint)
+        let side = await enamel(.side)
+        guard visual.components[PaintGeneration.self]?.id == generation.id else { return }
+        let reverse = (design.stickers ?? []).isEmpty ? side : await enamel(.reverseSide)
+        let deck = await enamel(.deck)
+        // Never install a late render over a more recent sticker drag or undo.
+        guard visual.components[PaintGeneration.self]?.id == generation.id else { return }
+
+        var rim = PhysicallyBasedMaterial()
+        rim.baseColor = .init(tint: platformColor(hex: design.paintColor(for: CarPaintSlot.wheels)))
+        applyFinish(design.wheelFinish ?? .matte, to: &rim)
+
+        var glass = PhysicallyBasedMaterial()
+        // The toy cabins are hollow. Smoked, polished opaque panes keep the
+        // underside of the roof and the empty chassis from showing through.
+        let transmission = (design.windowTint ?? .medium).transmission
+        glass.baseColor = .init(tint: platformColor(hex: design.paintColor(for: CarPaintSlot.windows),
+                                                   brightness: transmission))
+        glass.metallic = 0.16
+        glass.roughness = 0.08
+        glass.clearcoat = 1.0
+        glass.clearcoatRoughness = 0.06
+        for piece in pieces {
+            guard let layout = piece.components[PanelLayout.self],
+                  var model = piece.components[ModelComponent.self] else { continue }
+            for (index, surface) in layout.surfaces.enumerated() {
+                switch surface {
+                case .original: continue
+                case .rim: model.materials[index] = rim
+                case .paint: model.materials[index] = paint
+                case .side: model.materials[index] = side
+                case .reverseSide: model.materials[index] = reverse
+                case .deck: model.materials[index] = deck
+                case .glass: model.materials[index] = glass
+                }
+            }
+            piece.components.set(model)
         }
     }
 
-    /// Maps a paint finish to metallic/roughness. Sparkle is just the base
-    /// coat here — its glitter grain renders on the body paint shell (the
-    /// Kenney atlas UVs are ~1D and only streak), so sparkle wheels read as
-    /// chrome, which still delights.
+    /// Keep enough diffuse response for printed art under the dark workshop lighting.
     private static func applyFinish(_ finish: PaintFinish,
                                     to m: inout PhysicallyBasedMaterial) {
         switch finish {
         case .metallic:
-            m.metallic = 0.9
+            m.metallic = 0.62
             m.roughness = 0.3
         case .glossy:
             m.metallic = 0.1
@@ -254,20 +281,21 @@ enum CarFactory {
             m.metallic = 0.0
             m.roughness = 0.9
         case .sparkle:
-            m.metallic = 1.0
+            m.metallic = 0.34
             m.roughness = 0.3
         }
     }
 
-
-    private static func platformColor(hex: String) -> PlatformColor {
+    private static func platformColor(hex: String, brightness: CGFloat = 1) -> PlatformColor {
         var value: UInt64 = 0
         Scanner(string: hex.replacingOccurrences(of: "#", with: "")).scanHexInt64(&value)
-        return PlatformColor(red: CGFloat((value >> 16) & 0xFF) / 255,
-                             green: CGFloat((value >> 8) & 0xFF) / 255,
-                             blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+        return PlatformColor(red: CGFloat((value >> 16) & 0xFF) * brightness / 255,
+                             green: CGFloat((value >> 8) & 0xFF) * brightness / 255,
+                             blue: CGFloat(value & 0xFF) * brightness / 255, alpha: 1)
     }
 }
+
+private struct PaintGeneration: Component { let id = UUID() }
 
 extension Entity {
     func descendantsAndSelf() -> [Entity] {

@@ -3,33 +3,32 @@
 Kids will spend more time customizing than racing. This doc specs how deep car/driver
 customization works on top of the existing stack. Read after ARCHITECTURE.md.
 
-## Why the obvious approach fails
-Kenney models use palette-atlas UVs (tiny islands, one shared texture). Painting stripes
-or decals into those UVs produces garbage. Do NOT try to texture the base meshes.
+## Molded panels (current implementation)
+The Kenney cars use palette-atlas UVs, not a continuous canvas. `CarPanels`
+reads the **source swatch of each triangle** before remapping. Keep the
+original UVs and texture on trim, lights, tires and other unpainted surfaces.
+The two 8×4 palettes use different glass, enamel and tire swatches. If you add
+a kit, check its atlas and wheel orientation against `ShellGeometryTests`.
 
-## The paint shell (core technique — everything builds on it)
-At car load, `CarFactory` additionally builds a **shell**: a copy of the chassis mesh,
-inflated ~1–2 mm along vertex normals, with **planar side-projection UVs computed in code**
-(u = normalized z, v = normalized y, mirrored on both sides; front/rear get stretched edge
-texels — acceptable on toy proportions). The shell renders one RGBA **overlay texture**
-(1024², generated with CGContext) with alpha blending over the tinted base model.
+`PaintShell.prepare` partitions each cloned, rigid mesh once, in place.
+It keeps positions and artist-authored normals unchanged. No inflated shell,
+transparent film or extra collision mesh. On these USDZs a parent rotates
+the body: local **Z is up**, Y is length, and the two kits face opposite
+directions. `PanelProjection` uses enamel bounds; u runs nose to tail,
+v runs bottom to top on the doors and across the width on the hood/roof.
+Livery covers both projections. Drawings and decals stay on the sides;
+the far side reverses sticker glyphs so numbers read correctly.
+`CarFactory.applyCustomization` is shared by the preview and race, and
+discards stale asynchronous texture updates during fast edits.
 
-One overlay texture = livery + stickers + drawing composited in layers. Regenerate on any
-edit (cheap, off-main), cache as `TextureResource`.
-
-## Feature layers (build in this order)
-
-### A. Per-part colors (quick win, no shell needed)
-Reality check (G1): the Kenney chassis models are ONE shared material but distinct
-*meshes* per part — wheels (`wheel_*`) and body (`body`/`vehicle_racer`/…); there are no
-spoiler/bumper/window meshes. So slots are **body + wheels**, mapped by mesh name
-(`CarPaintSlot`). Tap a part on the turntable (gesture → entity name) → swatches paint
-that slot. Finish stays car-wide on `PaintSpec` (+ new: sparkle; rainbow hue-shift was
-skipped per the escape hatch below — ship sparkle only). Sparkle's noise normal renders
-on the paint shell (its computed UVs are real 2D; the atlas UVs are ~1D and only streak),
-over a low-alpha body-color film so the glitter shows on bare paint too — note the shell
-material's textureCoordinateTransform is shared with the overlay texture, so grain
-frequency is baked into the noise texture size, never tiled via the transform.
+### A. Per-part colors
+Body and wheels have separate finishes; wheel paint changes the hub, not
+the tire. On glazed cars, Windows gives glass its own swatch and Light,
+Medium or Dark shade. Polished, smoked panes stay opaque because the
+toy cabins are hollow. On iPad, a camera ray hits the actual mesh triangles,
+so glass and painted doors can be selected independently. The same choices
+are available via remote buttons on tvOS. Sparkle uses a generated normal
+texture on projected enamel.
 
 ### B. Livery presets
 6–10 patterns drawn procedurally in CGContext (racing stripes, flames, polka dots,
@@ -41,25 +40,19 @@ good with ANY body color underneath — test on dark + light.
 Sticker sheet: numbers 0–9, stars, eyes, mouths, lightning, flame, heart, skull-but-cute,
 paw, rainbow — rendered from SF Symbols or custom CGContext paths into the overlay
 (no asset downloads; never emoji — see CLAUDE.md).
-Interaction: tap sticker → tap car → raycast hit position → project to shell UV → stamp.
-Drag to move, pinch to scale, two-finger rotate (all act on the newest sticker; one undo
-entry per gesture). Reality note (G3): stamps clamp to v ≤ 0.55 — higher and the side
-projection smears them across the roof. Sticker rects divide u by body length/height so
-they stay round. ≥60 pt targets.
+Interaction: tap sticker → tap car → project hit into side UVs. The nearest
+paintable triangle in the guide catches taps on cutouts. Projected wheel
+arches keep sticker centers off the tires; the same adjusted position is
+shown on the pad and both doors without changing saved artwork. Drag to move, pinch
+to scale, two-finger rotate (newest sticker; one undo entry per gesture).
+Widths compensate for the panel aspect ratio so stamps stay round. ≥60 pt targets.
 
-### D. Freehand drawing (the flagship)
-PencilKit canvas, car side-silhouette as stencil background, kid draws with finger/Pencil.
-`PKDrawing` → image → bottom layer of the overlay. The pad matches the selected body's
-length/height ratio (reported by the turntable once the mesh loads) and the committed
-PNG is the whole pad stretched to fill UV [0,1]² — the shell maps that square onto the
-full body bounds, so a stroke lands on the car exactly where it sits over the silhouette.
-(Earlier builds rasterized a fixed 1024-pt rect into an unstretched middle band, which
-scaled with screen size and squashed everything into the middle of the car.) Reality
-notes (G4): mirroring to both sides is inherent to the shared side-projection UVs (a
-per-side toggle would need split UV islands — not built). The pad also has a stamp
-shelf: arming a sticker-sheet symbol turns pad taps into `StickerPlacement`s (pad
-point → shell UV, same clamp as stamping the 3D car), so stamps reuse the whole G3
-pipeline — overlay rendering, wire format, undo — and the pad previews them in place.
+### D. Freehand drawing
+The iPad PencilKit pad and tvOS remote drawing pad display a stencil of the
+loaded body's side triangles. The drawing PNG fills the whole UV square;
+the car maps it back at the guide's aspect. Drawings mirror across sides.
+Pad stamps and turntable taps use the same `PanelGuide` and sticker format.
+The optional `drawingCanvasSize` keeps editable strokes aligned across rotations and devices.
 Strokes persist as `drawingStrokes` (PKDrawing data, ≤200 KB)
 so reopened designs stay stroke-editable; the PNG still renders when strokes were too
 big to keep. Driver drawing: the specced FaceDecals texture pipeline became procedural
@@ -76,6 +69,7 @@ see `Documents/CHARACTER-SPEC.md`.
 struct StickerPlacement: Codable { var symbol: String; var uv: SIMD2<Float>; var scale: Float; var rotation: Float; var colorHex: String }
 // CarDesign additions (all optional -> old designs keep decoding):
 var partColors: [String: String]? // material-slot name -> hex
+var windowTint: WindowTint?     // hue in partColors["windows"]; nil → medium
 var livery: LiverySpec?           // pattern id + colorHex + scale
 var stickers: [StickerPlacement]? 
 var drawingPNG: Data?             // cap 200 KB (PNG, 1024 wide); nil = none
@@ -90,14 +84,3 @@ Wire sync: already covered — designs travel as Codable blobs over `.reliable`.
   `confirm_sparkle` are already in Resources/Audio).
 - No failure states: can't place a sticker "wrong", can't run out of anything.
 - Live 3D preview updates < 100 ms after any edit (composite off-main, swap texture).
-
-## Phasing
-| Step | Scope | Size |
-|---|---|---|
-| G1 | Per-part colors + sparkle finish | ~1 day |
-| G2 | Paint shell + livery presets | 1–2 days |
-| G3 | Stickers | ~1 day |
-| G4 | PencilKit drawing (car + driver face/shirt) | 1–2 days |
-
-Each step ships independently — G1 alone is already a big visible upgrade. Unit-test the
-UV projection math and the overlay compositor (pure functions); the feel is human-tested.

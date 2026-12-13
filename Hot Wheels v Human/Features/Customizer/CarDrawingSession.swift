@@ -10,6 +10,19 @@ struct CarDrawingSession {
     var strokes = PKDrawing()
     private(set) var rasterBase: Data?
     private var restored = false
+    private var canvasSize: CGSize?
+
+    /// PKDrawing uses points, not UVs. Carry its coordinate space across
+    /// rotation, different iPads and Body changes without editing the save.
+    mutating func fit(to size: CGSize) {
+        guard size.width > 0, size.height > 0, size != canvasSize else { return }
+        if let original = canvasSize, original.width > 0, original.height > 0,
+           !strokes.strokes.isEmpty {
+            strokes.transform(using: CGAffineTransform(scaleX: size.width / original.width,
+                                                        y: size.height / original.height))
+        }
+        canvasSize = size
+    }
 
     struct Export {
         let png: Data?
@@ -23,11 +36,16 @@ struct CarDrawingSession {
 
     /// Also used after Undo: its saved PNG is authoritative. A raster-backed
     /// snapshot is restored as one base, so undone session strokes stay gone.
-    mutating func restore(png: Data?, editableStrokes: Data?) {
+    mutating func restore(png: Data?, editableStrokes: Data?, referenceSize: CGSize? = nil) {
         restored = true
         if let editableStrokes, let drawing = try? PKDrawing(data: editableStrokes) {
             strokes = drawing
             rasterBase = nil
+            if let referenceSize {
+                let displayed = canvasSize
+                canvasSize = referenceSize
+                if let displayed { fit(to: displayed) }
+            }
         } else {
             strokes = PKDrawing()
             rasterBase = png

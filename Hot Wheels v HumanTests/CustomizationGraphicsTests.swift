@@ -2,63 +2,177 @@
 //  CustomizationGraphicsTests.swift
 //  Hot Wheels v HumanTests
 //
-//  Pure-logic tests for the paint shell (UV projection, crack-free
-//  inflation) and the overlay compositor — CUSTOMIZATION-GRAPHICS.md says
+//  Pure-logic tests for the paint shell (projection, material
+//  partition) and the overlay compositor — CUSTOMIZATION-GRAPHICS.md says
 //  to unit-test exactly these; the *look* is human-tested.
 //
 
 import CoreGraphics
 import Foundation
+import RealityKit
+import SwiftData
 import simd
 import Testing
 import UIKit
 @testable import Hot_Wheels_v_Human
 
 struct ShellGeometryTests {
+    let toy = PanelProjection(minPoint: [-0.5, -1, 0], maxPoint: [0.5, 1, 0.6],
+                              noseAtPositiveY: true)
 
-    let boundsMin = SIMD3<Float>(-0.5, 0, -1)
-    let boundsMax = SIMD3<Float>(0.5, 0.6, 1)
-
-    @Test func uvCornersMapToUnitSquare() {
-        let nose = ShellGeometry.projectUV([0, 0, -1], boundsMin: boundsMin, boundsMax: boundsMax)
-        #expect(nose == [0, 0])
-        let tailTop = ShellGeometry.projectUV([0, 0.6, 1], boundsMin: boundsMin, boundsMax: boundsMax)
-        #expect(tailTop == [1, 1])
-        let mid = ShellGeometry.projectUV([0.5, 0.3, 0], boundsMin: boundsMin, boundsMax: boundsMax)
-        #expect(abs(mid.x - 0.5) < 1e-5 && abs(mid.y - 0.5) < 1e-5)
+    @Test func projectionUsesUSDZMeshSpaceAndItsOwnNoseDirection() {
+        #expect(toy.uv([0, 1, 0]) == [0, 0])
+        #expect(toy.uv([0, -1, 0.6]) == [1, 1])
+        #expect(toy.uv([0.5, 0, 0.3]) == [0.5, 0.5])
+        let car = PanelProjection(minPoint: toy.minPoint, maxPoint: toy.maxPoint,
+                                  noseAtPositiveY: false)
+        #expect(car.uv([0, -1, 0]) == [0, 0])
+        #expect(abs(car.aspect - 2 / 0.6) < 1e-5)
+        #expect(car.deckAspect == 2)
     }
 
-    @Test func mirroredSidesShareUV() {
-        // x is ignored → left and right side of the car sample the same texel.
-        let left = ShellGeometry.projectUV([-0.5, 0.3, 0.2], boundsMin: boundsMin, boundsMax: boundsMax)
-        let right = ShellGeometry.projectUV([0.5, 0.3, 0.2], boundsMin: boundsMin, boundsMax: boundsMax)
-        #expect(left == right)
+    @Test func artworkMirrorsAcrossDoorsButDeckUsesWidthInsteadOfHeight() {
+        let left = SIMD3<Float>(-0.5, 0.3, 0.4), right = SIMD3<Float>(0.5, 0.3, 0.4)
+        #expect(toy.uv(left) == toy.uv(right))
+        #expect(toy.uv(left, deck: true).y == 0)
+        #expect(toy.uv(right, deck: true).y == 1)
     }
 
     @Test func degenerateBoundsDoNotDivideByZero() {
-        let uv = ShellGeometry.projectUV(.zero, boundsMin: .zero, boundsMax: .zero)
-        #expect(uv == [0.5, 0.5])
+        let flat = PanelProjection(minPoint: .zero, maxPoint: .zero, noseAtPositiveY: false)
+        #expect(flat.uv(.zero) == [0.5, 0.5])
+        #expect(flat.uv(.zero, deck: true) == [0.5, 0.5])
     }
 
-    @Test func colocatedVerticesInflateTogether() {
-        // A hard edge: same position, two very different face normals.
-        // Smoothed inflation must move both copies identically (no cracks).
-        let p = SIMD3<Float>(1, 1, 0)
-        let positions = [p, p, SIMD3<Float>(0, 0, 0)]
-        let normals: [SIMD3<Float>] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
-        let inflated = ShellGeometry.inflate(positions: positions, normals: normals, offset: 0.1)
-        #expect(inflated[0] == inflated[1])
-        // And the shared offset points along the averaged (smoothed) normal.
-        let offset = inflated[0] - p
-        #expect(abs(offset.x - offset.y) < 1e-5 && abs(offset.z) < 1e-5)
-        #expect(abs(simd_length(offset) - 0.1) < 1e-5)
+    @Test func stampResolvesToTheActualPanelNotAnArbitraryHeightCap() {
+        let guide = PanelGuide(aspect: 2, triangles: [[0, 0], [1, 0], [0, 1]])
+        #expect(guide.stamp(at: [0.1, 0.8]) == [0.1, 0.8])
+        let snapped = guide.stamp(at: [0.8, 0.8])
+        #expect(abs(snapped.x + snapped.y - 1) < 0.001)
+        #expect(snapped.x > snapped.y)
+        #expect(PanelGuide().stamp(at: [1.2, -0.3]) == [0.96, 0.04])
     }
 
-    @Test func inflationPushesOutward() {
-        let positions: [SIMD3<Float>] = [[0, 1, 0]]
-        let normals: [SIMD3<Float>] = [[0, 1, 0]]
-        let inflated = ShellGeometry.inflate(positions: positions, normals: normals, offset: 0.05)
-        #expect(abs(inflated[0].y - 1.05) < 1e-5)
+    @Test func fittedStickersClearTiresWithoutMovingSavedArtwork() {
+        var guide = PanelGuide(aspect: 2, triangles: [[0,0], [1,0], [0,1], [0,1], [1,0], [1,1]])
+        guide.wheels = [.init(center: [0.20, 0.12], radius: 0.32)]
+        let sticker = StickerPlacement(symbol: "7.circle.fill", uv: [0.23, 0.30],
+                                       scale: 1, rotation: 0, colorHex: "#FFFFFF")
+        let fitted = guide.placed(sticker)
+        let offset = (fitted.uv - guide.wheels[0].center) * SIMD2<Float>(2, 1)
+        #expect(simd_length(offset) > 0.43)
+        #expect(sticker.uv == [0.23, 0.30])
+    }
+
+    @MainActor @Test func everyBundledBodySeparatesTrimAndPreservesPhysicalBounds() async throws {
+        let names = ChassisClass.allCases.map(\.modelName) + CarDesign.bodyShop.map(\.model)
+        for name in names {
+            var design = ModelTests.car
+            design.modelOverride = name
+            let visual = try await AssetStore.shared.entity(named: name)
+            let before = visual.visualBounds(relativeTo: visual)
+            await CarFactory.applyCustomization(to: visual, design: design)
+            let body = try #require(PaintShell.bodyEntity(of: visual), "Missing body: \(name)")
+            let layout = try #require(body.components[PanelLayout.self], "No layout: \(name)")
+            #expect(layout.surfaces.contains(.side), "\(name)")
+            #expect(layout.surfaces.contains(.reverseSide), "\(name)")
+            #expect(layout.surfaces.contains(.deck), "\(name)")
+            #expect(layout.surfaces.contains(.original), "\(name)")
+            #expect(layout.surfaces.contains(.glass) == CarPanels(name: name).hasGlass, "\(name)")
+            #expect(!layout.guide.triangles.isEmpty, "\(name)")
+            #expect(layout.guide.aspect > 1, "\(name)")
+            let wheels = visual.descendantsAndSelf().filter { $0.name.hasPrefix("wheel") && $0.components.has(ModelComponent.self) }
+            #expect(wheels.count >= 4, "\(name)")
+            for wheel in wheels {
+                let roles = try #require(wheel.components[PanelLayout.self]?.surfaces, "\(name)")
+                #expect(Set(roles) == [.rim, .original], "\(name)")
+            }
+            let after = visual.visualBounds(relativeTo: visual)
+            #expect(simd_distance(before.max, after.max) < 0.00001, "\(name)")
+            #expect(simd_distance(before.min, after.min) < 0.00001, "\(name)")
+        }
+    }
+
+    @MainActor @Test func pickSelectsGlassOnTheSamePosedMeshAsTheDoors() async throws {
+        var design = ModelTests.car
+        design.modelOverride = "sedan"
+        let visual = try await AssetStore.shared.entity(named: design.modelName)
+        await CarFactory.applyCustomization(to: visual, design: design)
+        visual.orientation = simd_quatf(angle: 0.85, axis: [0, 1, 0])
+        visual.position = [-0.3, 0.2, 0.05]
+        let body = try #require(PaintShell.bodyEntity(of: visual))
+        let layout = try #require(body.components[PanelLayout.self])
+        let model = try #require(body.components[ModelComponent.self])
+        let mesh = try #require(model.mesh.contents.models.first)
+        for (surface, expected) in [(CarPanels.Surface.glass, CarPaintSlot.windows),
+                                    (.side, CarPaintSlot.body)] {
+            let part = try #require(mesh.parts.first { layout.surfaces[$0.materialIndex] == surface })
+            let indices = try #require(part.triangleIndices?.elements)
+            let points = part.positions.elements
+            let corners = indices.prefix(3).map { body.convert(position: points[Int($0)], to: nil) }
+            let center = (corners[0] + corners[1] + corners[2]) / 3
+            let normal = simd_normalize(simd_cross(corners[1] - corners[0], corners[2] - corners[0]))
+            let hit = PaintShell.pick(in: visual, origin: center + normal * 0.0001, direction: -normal)
+            #expect(hit?.1 == expected)
+        }
+    }
+
+    @MainActor @Test func legacyAndTintedCarsPersistWithoutChangingOtherChannels() throws {
+        let json = """
+        { "id":"6BE2A5D4-6A00-4C4A-8B49-586E6E355A93", "name":"Classic",
+          "chassis":"balancedFormula", "tires":"standard",
+          "paint":{"colorHex":"#FF6600","finish":"glossy"}, "partColors":{"wheels":"#FFD500"},
+          "stickers":[{"symbol":"7.circle.fill","uv":[0.5,0.45],"scale":1,"rotation":0,"colorHex":"#FFFFFF"}],
+          "drawingPNG":"YWJj", "drawingStrokes":"YWJj" }
+        """
+        let old = try JSONDecoder().decode(CarDesign.self, from: Data(json.utf8))
+        #expect(old.windowTint == nil)
+        let editor = CustomizerModel(design: old)
+        let db = try ModelContainer(for: CarDesignRecord.self,
+                                    configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        #expect(editor.save(into: db.mainContext))
+        editor.design.setPaintColor("#2266FF", for: CarPaintSlot.windows)
+        editor.design.windowTint = .dark
+        #expect(editor.save(into: db.mainContext))
+        let loaded = try #require(db.mainContext.carRecord(old.id)?.design)
+        #expect(loaded == editor.design)
+        #expect(loaded.paint == old.paint)
+        #expect(loaded.paintColor(for: CarPaintSlot.wheels) == "#FFD500")
+        #expect(loaded.stickers == old.stickers)
+        #expect(loaded.drawingPNG == old.drawingPNG)
+        #expect(loaded.drawingStrokes == old.drawingStrokes)
+        #expect(loaded.windowTint == .dark)
+        #expect(loaded.paintColor(for: CarPaintSlot.windows) == "#2266FF")
+        let packet = GameMessage.carDesign(loaded, ownerID: nil)
+        #expect(try GameMessage.decoded(from: packet.encoded()) == packet)
+        editor.designChanged(from: old)
+        editor.undo()
+        #expect(editor.design == old)
+    }
+
+    @MainActor @Test func raceUsesSameGlassAndArtworkAndDoesNotPaintPrototype() async throws {
+        var design = CarDesign.presets[3]
+        design.modelOverride = "sedan"
+        design.setPaintColor("#FF3B30", for: CarPaintSlot.windows)
+        design.windowTint = .dark
+        let race = try await CarFactory.makeCar(design: design, playerID: UUID(),
+                                               lane: [.zero, [0, 0, 1]], lives: 1)
+        let body = try #require(PaintShell.bodyEntity(of: race))
+        let layout = try #require(body.components[PanelLayout.self])
+        let model = try #require(body.components[ModelComponent.self])
+        for surface in [CarPanels.Surface.side, .reverseSide, .deck, .glass] {
+            let index = try #require(layout.surfaces.firstIndex(of: surface))
+            let material = try #require(model.materials[index] as? PhysicallyBasedMaterial)
+            #expect((material.baseColor.texture == nil) == (surface == .glass))
+            if surface == .glass {
+                var r: CGFloat = 0, g: CGFloat = 0
+                #expect(material.baseColor.tint.getRed(&r, green: &g, blue: nil, alpha: nil))
+                #expect(abs(r - WindowTint.dark.transmission) < 0.01)
+                #expect(r > g * 3)
+            }
+        }
+        let fresh = try await AssetStore.shared.entity(named: design.modelName)
+        #expect(PaintShell.bodyEntity(of: fresh)?.components[PanelLayout.self] == nil)
     }
 }
 
@@ -101,6 +215,18 @@ struct OverlayComposerTests {
         // cell = 0.11: (0.055, 0.055) is inside a filled cell, (0.165, 0.055) empty.
         #expect(alpha(at: 0.055, 0.055, in: image) > 128)
         #expect(alpha(at: 0.165, 0.055, in: image) < 16)
+    }
+
+    @Test func deckStripesStraddleCenterAndPatternCellsStaySquareOnALongBody() throws {
+        let stripe = LiverySpec(pattern: .racingStripes, colorHex: "#FFFFFF", scale: 1)
+        let roof = try #require(OverlayComposer.render(livery: stripe, bodyAspect: 3, size: 256))
+        #expect(alpha(at: 0.5, 0.45, in: roof) > 150)
+        #expect(alpha(at: 0.5, 0.50, in: roof) == 0)
+        #expect(alpha(at: 0.5, 0.55, in: roof) > 150)
+        let checks = LiverySpec(pattern: .checkerboard, colorHex: "#FFFFFF", scale: 1)
+        let side = try #require(OverlayComposer.render(livery: checks, bodyAspect: 3, size: 256))
+        #expect(alpha(at: 0.018, 0.055, in: side) > 150)
+        #expect(alpha(at: 0.055, 0.055, in: side) == 0)
     }
 
     @Test func stickersDrawIntoOverlay() throws {
@@ -147,7 +273,20 @@ struct OverlayComposerTests {
         #expect(topLeft.x < 0 && topLeft.y > 0 && topLeft.z < 0)
     }
 
-    @Test func drawingRendersAsBottomLayer() throws {
+    @Test func drawingPreservesTopAndBottomOnTheCar() throws {
+        let size = 64
+        let ctx = try #require(CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
+                                          bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 40, width: 30, height: 24))
+        let png = try #require(UIImage(cgImage: ctx.makeImage()!).pngData())
+        let image = try #require(OverlayComposer.render(livery: nil, drawing: png, size: 128))
+        #expect(alpha(at: 0.2, 0.8, in: image) > 200)
+        #expect(alpha(at: 0.2, 0.2, in: image) == 0)
+    }
+
+    @Test func drawingRendersIntoArtwork() throws {
         // A solid red PNG as the "drawing": it must show up in the overlay.
         let size = 32
         let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,

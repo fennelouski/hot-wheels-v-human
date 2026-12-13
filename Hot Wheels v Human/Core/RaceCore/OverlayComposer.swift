@@ -2,8 +2,8 @@
 //  OverlayComposer.swift
 //  Hot Wheels v Human
 //
-//  Renders the paint-shell overlay texture (CUSTOMIZATION-GRAPHICS.md):
-//  livery + stickers + drawing composited in layers with CGContext.
+//  Renders the enamel panel texture (CUSTOMIZATION-GRAPHICS.md):
+//  livery + drawing + stickers composited in layers with CGContext.
 //  Pure CoreGraphics, no SwiftUI — unit-testable off-main.
 //
 //  Coordinates: UV space, u = along the car (0 = nose), v = height
@@ -22,21 +22,16 @@ nonisolated enum OverlayComposer {
 
     static let textureSize = 1024
 
-    /// Composite the full overlay (livery, then stickers on top). Nil when
-    /// there is nothing to draw — callers then remove the shell entirely.
+    /// Composite livery, drawing and stickers over optional enamel. Nil when
+    /// there is nothing to draw — callers then use solid paint.
     /// `bodyAspect` = car length / height; stickers shrink on the u axis by
     /// it so they stay round on the car instead of smearing lengthwise.
-    /// `sparkleFillHex`: sparkle paint fills the whole overlay with this
-    /// color at low alpha first — an alpha-blended shell contributes no
-    /// specular where it's fully transparent, so without the film the
-    /// glitter would only appear on livery/sticker pixels.
     static func render(livery: LiverySpec?, stickers: [StickerPlacement]? = nil,
                        drawing: Data? = nil, bodyAspect: CGFloat = 1,
-                       sparkleFillHex: String? = nil,
+                       baseHex: String? = nil, reverseSymbols: Bool = false,
                        size: Int = textureSize) -> CGImage? {
         let stickers = stickers ?? []
-        guard livery != nil || !stickers.isEmpty || drawing != nil
-                || sparkleFillHex != nil else { return nil }
+        guard livery != nil || !stickers.isEmpty || drawing != nil else { return nil }
         guard let ctx = CGContext(
             data: nil, width: size, height: size, bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
@@ -45,25 +40,22 @@ nonisolated enum OverlayComposer {
         // matching v = 0 at the car's bottom).
         ctx.scaleBy(x: CGFloat(size), y: CGFloat(size))
 
-        if let sparkleFillHex {
-            ctx.setFillColor(cgColor(hex: sparkleFillHex, alpha: 0.32))
+        if let baseHex {
+            ctx.setFillColor(cgColor(hex: baseHex))
             ctx.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
         }
-        // Bottom layer: the kid's drawing (canvas y-down → flip into UV space).
+        if let livery {
+            draw(livery: livery, in: ctx, aspect: bodyAspect)
+        }
+        // A PNG already has its first row at the top. CGContext.draw in an
+        // unflipped context preserves this, including writing and symbols.
         if let drawing, let provider = CGDataProvider(data: drawing as CFData),
            let image = CGImage(pngDataProviderSource: provider, decode: nil,
                                shouldInterpolate: true, intent: .defaultIntent) {
-            ctx.saveGState()
-            ctx.translateBy(x: 0, y: 1)
-            ctx.scaleBy(x: 1, y: -1)
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            ctx.restoreGState()
-        }
-        if let livery {
-            draw(livery: livery, in: ctx)
         }
         for sticker in stickers {
-            draw(sticker: sticker, bodyAspect: bodyAspect, in: ctx)
+            draw(sticker: sticker, bodyAspect: bodyAspect, reverse: reverseSymbols, in: ctx)
         }
         return ctx.makeImage()
     }
@@ -80,17 +72,19 @@ nonisolated enum OverlayComposer {
     /// Base sticker footprint as a fraction of the car side (× placement.scale).
     static let stickerBaseSize: CGFloat = 0.22
 
-    static func draw(sticker: StickerPlacement, bodyAspect: CGFloat = 1,
+    static func draw(sticker: StickerPlacement, bodyAspect: CGFloat = 1, reverse: Bool = false,
                      in ctx: CGContext) {
         let side = stickerBaseSize * CGFloat(max(0.3, min(sticker.scale, 4)))
         ctx.saveGState()
         ctx.translateBy(x: CGFloat(sticker.uv.x), y: CGFloat(sticker.uv.y))
         // Undo the u-axis stretch first so rotation happens in square space.
-        ctx.scaleBy(x: 1 / max(bodyAspect, 0.1), y: 1)
+        ctx.scaleBy(x: (reverse ? -1 : 1) / max(bodyAspect, 0.1), y: 1)
         ctx.rotate(by: CGFloat(sticker.rotation))
         let rect = CGRect(x: -side / 2, y: -side / 2, width: side, height: side)
         if sticker.symbol == "skull" {
+            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
             drawSkull(in: rect, color: cgColor(hex: sticker.colorHex), ctx: ctx)
+            ctx.endTransparencyLayer()
         } else if let cgImage = symbolImage(sticker.symbol, hex: sticker.colorHex) {
             ctx.draw(cgImage, in: rect)
         }
@@ -102,15 +96,8 @@ nonisolated enum OverlayComposer {
         let config = UIImage.SymbolConfiguration(pointSize: 200)
         guard let image = UIImage(systemName: name, withConfiguration: config)?
             .withTintColor(UIColor(cgColor: cgColor(hex: hex))) else { return nil }
-        // Re-render so the tint bakes into the bitmap, flipped so it lands
-        // upright in our bottom-left-origin UV space.
         let renderer = UIGraphicsImageRenderer(size: image.size)
-        let flipped = renderer.image { rendererCtx in
-            rendererCtx.cgContext.translateBy(x: 0, y: image.size.height)
-            rendererCtx.cgContext.scaleBy(x: 1, y: -1)
-            image.draw(in: CGRect(origin: .zero, size: image.size))
-        }
-        return flipped.cgImage
+        return renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: image.size)) }.cgImage
     }
     #elseif canImport(AppKit)
     private static func symbolImage(_ name: String, hex: String) -> CGImage? {
@@ -158,7 +145,8 @@ nonisolated enum OverlayComposer {
         ctx.setBlendMode(.normal)
     }
 
-    static func draw(livery: LiverySpec, in ctx: CGContext) {
+    static func draw(livery: LiverySpec, in ctx: CGContext, aspect: CGFloat = 1) {
+        let aspect = aspect.isFinite ? max(0.1, min(aspect, 16)) : 1
         let color = cgColor(hex: livery.colorHex, alpha: 0.92)
         let s = CGFloat(max(0.25, min(livery.scale, 3)))
         ctx.setFillColor(color)
@@ -166,10 +154,10 @@ nonisolated enum OverlayComposer {
 
         switch livery.pattern {
         case .racingStripes:
-            // Two lengthwise stripes across the upper body.
+            // Symmetric about the centerline on the roof, hood and doors.
             let w = 0.055 * s
-            ctx.fill(CGRect(x: 0, y: 0.58, width: 1, height: w))
-            ctx.fill(CGRect(x: 0, y: 0.58 + w * 1.8, width: 1, height: w))
+            ctx.fill(CGRect(x: 0, y: 0.5 - w * 1.4, width: 1, height: w))
+            ctx.fill(CGRect(x: 0, y: 0.5 + w * 0.4, width: 1, height: w))
 
         case .flames:
             // Flame teeth licking back from the nose (u = 0).
@@ -194,13 +182,14 @@ nonisolated enum OverlayComposer {
 
         case .polkaDots:
             let r = 0.05 * s
+            let columns = max(1, Int((8 * aspect).rounded()))
             for row in 0..<6 {
-                for col in 0..<8 {
+                for col in 0..<columns {
                     let offset = row.isMultiple(of: 2) ? 0.0 : 0.0625
-                    let center = CGPoint(x: CGFloat(col) * 0.125 + offset + 0.03,
+                    let center = CGPoint(x: (CGFloat(col) * 0.125 + offset + 0.03) / aspect,
                                          y: CGFloat(row) * 0.16 + 0.08)
-                    ctx.fillEllipse(in: CGRect(x: center.x - r, y: center.y - r,
-                                               width: r * 2, height: r * 2))
+                    ctx.fillEllipse(in: CGRect(x: center.x - r / aspect, y: center.y - r,
+                                               width: r * 2 / aspect, height: r * 2))
                 }
             }
 
@@ -221,13 +210,14 @@ nonisolated enum OverlayComposer {
 
         case .checkerboard:
             let cell = 0.11 * s
+            let width = cell / aspect
             var y: CGFloat = 0
             var row = 0
             while y < 1 {
-                var x: CGFloat = row.isMultiple(of: 2) ? 0 : cell
+                var x: CGFloat = row.isMultiple(of: 2) ? 0 : width
                 while x < 1 {
-                    ctx.fill(CGRect(x: x, y: y, width: cell, height: cell))
-                    x += cell * 2
+                    ctx.fill(CGRect(x: x, y: y, width: width, height: cell))
+                    x += width * 2
                 }
                 y += cell
                 row += 1
@@ -240,11 +230,14 @@ nonisolated enum OverlayComposer {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 return CGFloat(seed >> 33) / CGFloat(UInt32.max)
             }
-            for _ in 0..<14 {
-                star(center: CGPoint(x: rand(), y: rand() * 0.9 + 0.05),
+            ctx.saveGState()
+            ctx.scaleBy(x: 1 / aspect, y: 1)
+            for _ in 0..<Int(14 * aspect) {
+                star(center: CGPoint(x: rand() * 2 * aspect, y: rand() * 1.8 + 0.05),
                      radius: (0.03 + rand() * 0.05) * s, in: ctx)
             }
 
+            ctx.restoreGState()
         case .zigzag:
             let path = CGMutablePath()
             let amplitude = 0.09 * s

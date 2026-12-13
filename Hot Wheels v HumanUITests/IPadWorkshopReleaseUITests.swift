@@ -43,6 +43,12 @@ final class IPadWorkshopReleaseUITests: XCTestCase {
         XCTAssertTrue(red.waitForExistence(timeout: 5))
         red.tap()
         XCTAssertTrue(red.isSelected)
+        app.buttons["Windows"].tap()
+        app.buttons["Purple"].tap()
+        app.buttons["window-tint-dark"].tap()
+        XCTAssertTrue(app.buttons["window-tint-dark"].isSelected)
+        XCTAssertTrue(app.buttons["Purple"].isSelected)
+        capture("IPAD01b - Violet windows with dark tint, independent of red paint")
         try save(app)
 
         try tab("Draw", in: app)
@@ -112,6 +118,9 @@ final class IPadWorkshopReleaseUITests: XCTestCase {
         XCTAssertEqual(name.value as? String, carName)
         try tab("Paint", in: app)
         XCTAssertTrue(red.isSelected, "The saved paint must survive reopening this exact car")
+        app.buttons["Windows"].tap()
+        XCTAssertTrue(app.buttons["Purple"].isSelected)
+        XCTAssertTrue(app.buttons["window-tint-dark"].isSelected)
         try tab("Livery", in: app)
         XCTAssertTrue(size.waitForExistence(timeout: 5), "The saved livery must reopen")
         XCTAssertEqual(try sliderValue(size), savedSize, accuracy: 0.01,
@@ -398,25 +407,28 @@ final class IPadWorkshopReleaseUITests: XCTestCase {
     }
 
     private func drawingClearButton(in app: XCUIApplication, canvas: CGRect) throws -> XCUIElement {
-        var tools: [(element: XCUIElement, frame: CGRect)] = []
+        // Query the real grid in one accessibility snapshot. Asking for
+        // every button's frame separately can make the test idle for 80 s.
         let top = app.buttons["Draw"].frame.maxY
         let bottom = try drawingStampShelf(in: app).frame.minY
-        for button in app.buttons.allElementsBoundByIndex {
-            let frame = button.frame
-            if frame.width >= 44 && frame.width < 58 && frame.height >= 44 && frame.height < 58
-                && frame.minX >= canvas.maxX && frame.minY >= top
-                && frame.maxY <= bottom {
-                tools.append((button, frame))
+        var tools: [any XCUIElementSnapshot] = []
+        func visit(_ node: any XCUIElementSnapshot) {
+            let frame = node.frame
+            if node.elementType == .button,
+               frame.width >= 44, frame.width < 58, frame.height >= 44, frame.height < 58,
+               frame.minX >= canvas.maxX, frame.minY >= top, frame.maxY <= bottom {
+                tools.append(node)
             }
+            for child in node.children { visit(child) }
         }
+        visit(try app.snapshot())
         XCTAssertEqual(tools.count, 8, "The real drawing grid must have six inks, eraser and clear")
-        // The last row is Eraser/Clear. Native geometry avoids relying on the
-        // OS's localized name for the decorative trash symbol.
-        guard let clear = tools.max(by: {
+        let clear = try XCTUnwrap(tools.max(by: {
             if abs($0.frame.midY - $1.frame.midY) > 4 { return $0.frame.midY < $1.frame.midY }
             return $0.frame.midX < $1.frame.midX
-        }) else { throw failure("No native drawing Clear tool to verify saved ink") }
-        return clear.element
+        }))
+        XCTAssertEqual(clear.identifier, "car-drawing-clear")
+        return app.buttons["car-drawing-clear"]
     }
 
     private func turntableElement(in app: XCUIApplication) throws -> XCUIElement {

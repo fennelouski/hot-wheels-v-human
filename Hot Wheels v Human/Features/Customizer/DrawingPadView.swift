@@ -3,10 +3,9 @@
 //  Hot Wheels v Human
 //
 //  Freehand drawing (G4, the flagship): PencilKit canvas over a toy-car
-//  side silhouette. The drawing becomes the bottom layer of the paint-shell
+//  panel stencil. The drawing sits between livery and stickers on the
 //  overlay, mirrored on both sides (the side projection mirrors by
-//  construction). Strokes stay editable for the session; the design stores
-//  only the capped PNG.
+//  construction). Editable strokes persist together with the capped PNG.
 //
 
 import SwiftUI
@@ -20,14 +19,15 @@ import PencilKit
 struct DrawingPadView: View {
     @Binding var drawingPNG: Data?
     @Binding var drawingStrokes: Data?
+    @Binding var drawingCanvasSize: CGSize?
     /// Parent-owned raster and pencil layers survive Draw tab recreation.
     @Binding var session: CarDrawingSession
     /// Stamps placed from the pad — the design's sticker list (same layer
     /// the Stickers tab stamps onto the 3D car).
     @Binding var stickers: [StickerPlacement]?
-    /// Length/height of the selected car's body mesh (PaintShell.bodyAspect).
+    /// Projection of the selected car’s actual sheet metal.
     /// The pad matches it so what you draw keeps its shape on the car.
-    var bodyAspect: CGFloat = 2.4
+    var guide: PanelGuide
 
     @State private var inkColor = "#F2F2F7"
     @State private var inkWidth: CGFloat = 14
@@ -81,6 +81,7 @@ struct DrawingPadView: View {
                     session.clear()
                     drawingPNG = nil
                     drawingStrokes = nil
+                    drawingCanvasSize = nil
                     SoundBank.shared.play("piece_delete_pop")
                 } label: {
                     Image(systemName: "trash.fill")
@@ -89,6 +90,8 @@ struct DrawingPadView: View {
                         .background(.white.opacity(0.08), in: Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear drawing")
+                .accessibilityIdentifier("car-drawing-clear")
             }
             .frame(width: 120)
             .padding(.trailing, 8)
@@ -134,10 +137,7 @@ struct DrawingPadView: View {
     private var canvas: some View {
         GeometryReader { geo in
             ZStack {
-                CarSilhouette()
-                    .fill(.white.opacity(0.10))
-                CarSilhouette()
-                    .stroke(.white.opacity(0.35), style: StrokeStyle(lineWidth: 3, dash: [8, 6]))
+                PanelStencil(guide: guide)
                 if let rasterBase = session.rasterBase, let image = UIImage(data: rasterBase) {
                     Image(uiImage: image).resizable().allowsHitTesting(false)
                 }
@@ -153,7 +153,7 @@ struct DrawingPadView: View {
                 // IS the shell's UV square, so uv maps straight to the pad
                 // (v flips — pad y is down). Sized/stretched like
                 // OverlayComposer.draw(sticker:) renders them.
-                ForEach(Array((stickers ?? []).enumerated()), id: \.offset) { _, sticker in
+                ForEach(Array((stickers ?? []).map(guide.placed).enumerated()), id: \.offset) { _, sticker in
                     stampImage(sticker.symbol)
                         .foregroundStyle(Color(hex: sticker.colorHex))
                         .frame(width: stampSide(sticker, in: geo.size),
@@ -164,13 +164,14 @@ struct DrawingPadView: View {
                         .allowsHitTesting(false)
                 }
             }
+            .onChange(of: geo.size, initial: true) { _, size in session.fit(to: size) }
             .contentShape(Rectangle())
             .onTapGesture { location in
                 stamp(at: location, canvasSize: geo.size)
             }
         }
         .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 16))
-        .aspectRatio(max(1, min(bodyAspect, 5)), contentMode: .fit)
+        .aspectRatio(guide.aspect, contentMode: .fit)
         .onAppear {
             session.prepareIfNeeded(png: drawingPNG, editableStrokes: drawingStrokes)
         }
@@ -185,7 +186,7 @@ struct DrawingPadView: View {
                               Float(1 - point.y / canvasSize.height))
         var placed = stickers ?? []
         placed.append(StickerPlacement(symbol: symbol,
-                                       uv: ShellGeometry.clampStickerUV(uv),
+                                       uv: guide.stamp(at: uv),
                                        scale: 1, rotation: 0, colorHex: inkColor))
         stickers = placed
         SoundBank.shared.play("customize_confirm_pop")
@@ -222,31 +223,9 @@ struct DrawingPadView: View {
         guard let exported = session.export(canvasSize: canvasSize) else { return }
         drawingPNG = exported.png
         drawingStrokes = exported.editableStrokes
+        drawingCanvasSize = exported.editableStrokes == nil ? nil : canvasSize
     }
 
-}
-
-/// Toy-car side profile used as the stencil background.
-struct CarSilhouette: Shape {
-    func path(in rect: CGRect) -> Path {
-        let w = rect.width, h = rect.height
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX + w * 0.02, y: rect.minY + h * 0.78))
-        p.addLine(to: CGPoint(x: rect.minX + w * 0.05, y: rect.minY + h * 0.5))
-        p.addLine(to: CGPoint(x: rect.minX + w * 0.25, y: rect.minY + h * 0.45))
-        p.addLine(to: CGPoint(x: rect.minX + w * 0.35, y: rect.minY + h * 0.18))
-        p.addLine(to: CGPoint(x: rect.minX + w * 0.68, y: rect.minY + h * 0.18))
-        p.addLine(to: CGPoint(x: rect.minX + w * 0.78, y: rect.minY + h * 0.45))
-        p.addLine(to: CGPoint(x: rect.minX + w * 0.96, y: rect.minY + h * 0.52))
-        p.addLine(to: CGPoint(x: rect.minX + w * 0.98, y: rect.minY + h * 0.78))
-        p.closeSubpath()
-        // Wheels
-        p.addEllipse(in: CGRect(x: rect.minX + w * 0.16, y: rect.minY + h * 0.62,
-                                width: w * 0.16, height: w * 0.16))
-        p.addEllipse(in: CGRect(x: rect.minX + w * 0.66, y: rect.minY + h * 0.62,
-                                width: w * 0.16, height: w * 0.16))
-        return p
-    }
 }
 
 /// Thin PKCanvasView wrapper: transparent, finger/pointer drawing allowed.

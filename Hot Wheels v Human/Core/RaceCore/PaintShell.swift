@@ -1,13 +1,5 @@
-//
-//  PaintShell.swift
-//  Hot Wheels v Human
-//
-//  The paint shell (CUSTOMIZATION-GRAPHICS.md): a copy of the body mesh,
-//  inflated along smoothed vertex normals, with planar side-projection UVs
-//  computed in code. One RGBA overlay texture (livery + stickers + drawing)
-//  alpha-blends over the tinted base model. The Kenney palette-atlas UVs
-//  are useless for decals — this shell replaces them.
-//
+// Material partitions on the actual toy shell. No offset copy, no z-fighting,
+// and no change to the car's outer dimensions when a sticker is added.
 
 import CoreGraphics
 import Foundation
@@ -22,43 +14,10 @@ import AppKit
 /// Pure geometry helpers — unit-tested.
 nonisolated enum ShellGeometry {
 
-    /// Planar side-projection: u = normalized z (car length), v = normalized y
-    /// (height). x is ignored → both sides mirror the same texture.
-    static func projectUV(_ p: SIMD3<Float>, boundsMin: SIMD3<Float>,
-                          boundsMax: SIMD3<Float>) -> SIMD2<Float> {
-        let size = boundsMax - boundsMin
-        let u = size.z > 0 ? (p.z - boundsMin.z) / size.z : 0.5
-        let v = size.y > 0 ? (p.y - boundsMin.y) / size.y : 0.5
-        return [u, v]
-    }
-
-    /// Kenney meshes are flat-shaded: co-located vertices carry different
-    /// normals, so naive inflation cracks at every hard edge. Weld by
-    /// position and average so the shell stays watertight.
-    static func smoothedNormals(positions: [SIMD3<Float>],
-                                normals: [SIMD3<Float>]) -> [SIMD3<Float>] {
-        var sums: [SIMD3<Float>: SIMD3<Float>] = [:]
-        for (p, n) in zip(positions, normals) {
-            sums[p, default: .zero] += n
-        }
-        return positions.map { p in
-            let sum = sums[p] ?? .zero
-            let length = simd_length(sum)
-            return length > 0 ? sum / length : SIMD3<Float>(0, 1, 0)
-        }
-    }
-
-    static func inflate(positions: [SIMD3<Float>], normals: [SIMD3<Float>],
-                        offset: Float) -> [SIMD3<Float>] {
-        zip(positions, smoothedNormals(positions: positions, normals: normals))
-            .map { $0 + $1 * offset }
-    }
-
-    /// Stickers live on the side panels: above ~v 0.55 the side projection
-    /// smears them across the roof, so stamps clamp into this band (taps on
-    /// the roof still stick — they just land at the top of the side).
+    /// Keep a stamp's center just inside the pad. A high stamp no longer
+    /// smears across the roof because that has its own material and UVs.
     static func clampStickerUV(_ uv: SIMD2<Float>) -> SIMD2<Float> {
-        [min(max(uv.x, 0.04), 0.96), min(max(uv.y, 0.08), 0.55)]
+        simd_clamp(uv, SIMD2(repeating: 0.04), SIMD2(repeating: 0.96))
     }
 }
 
@@ -83,112 +42,116 @@ nonisolated enum CameraRay {
     }
 }
 
+/// Kept on the visual, not on cached AssetStore prototypes. Geometry is
+/// partitioned once; subsequent paint edits swap materials in place.
+struct PanelLayout: Component {
+    let surfaces: [CarPanels.Surface]
+    let projection: PanelProjection
+    let guide: PanelGuide
+}
+
 @MainActor
 enum PaintShell {
-
-    /// Inflation as a fraction of the body's largest extent (~1–2 mm at toy
-    /// scale, but robust to model-space units).
-    static let inflationRatio: Float = 0.012
-
-    /// Build the shell mesh for a body ModelEntity: same topology, inflated,
-    /// with side-projection UVs. Returns nil for meshes without normals.
-    static func makeShellMesh(from mesh: MeshResource) -> MeshResource? {
-        var contents = mesh.contents
-        let bounds = mesh.bounds
-        let offset = simd_reduce_max(bounds.max - bounds.min) * inflationRatio
-
-        var models: [MeshResource.Model] = []
-        for var model in contents.models {
-            var parts: [MeshResource.Part] = []
-            for var part in model.parts {
-                let positions = part.positions.elements
-                guard let normals = part.normals?.elements,
-                      normals.count == positions.count else { return nil }
-                let inflated = ShellGeometry.inflate(
-                    positions: positions, normals: normals, offset: offset)
-                part.positions = MeshBuffers.Positions(inflated)
-                part.textureCoordinates = MeshBuffers.TextureCoordinates(
-                    positions.map {
-                        ShellGeometry.projectUV($0, boundsMin: bounds.min,
-                                                boundsMax: bounds.max)
-                    })
-                parts.append(part)
-            }
-            model.parts = MeshPartCollection(parts)
-            models.append(model)
-        }
-        contents.models = MeshModelCollection(models)
-        return try? MeshResource.generate(from: contents)
-    }
-
-    /// The body is the biggest painted mesh that isn't a wheel.
     static func bodyEntity(of visual: Entity) -> Entity? {
-        visual.descendantsAndSelf()
-            .filter { $0.components.has(ModelComponent.self)
-                && $0.name != "paint-shell"
-                && CarPaintSlot.slot(forPartName: $0.name) == CarPaintSlot.body }
-            .max { a, b in
-                let ea = a.visualBounds(relativeTo: a).extents
-                let eb = b.visualBounds(relativeTo: b).extents
-                return ea.x * ea.y * ea.z < eb.x * eb.y * eb.z
+        visual.descendantsAndSelf().first {
+            $0.components.has(ModelComponent.self) &&
+                ($0.name == "body" || $0.name.hasPrefix("vehicle_") || $0.name.hasPrefix("kart_"))
+        }
+    }
+
+    static func prepare(_ entity: Entity, panels: CarPanels, isBody: Bool, wheels: [Entity]) {
+        guard !entity.components.has(PanelLayout.self),
+              var model = entity.components[ModelComponent.self],
+              let original = model.materials.first else { return }
+        let mesh = model.mesh
+        // The shipping rigid parts have one mesh and one palette. Leave any
+        // future skinned / multipart part intact rather than flattening it.
+        guard mesh.contents.models.count == 1,
+              let source = mesh.contents.models.first, source.parts.count == 1,
+              let part = source.parts.first,
+              let indices = part.triangleIndices?.elements,
+              !indices.isEmpty, indices.count.isMultiple(of: 3),
+              let st = part.textureCoordinates?.elements,
+              let normals = part.normals?.elements else { return }
+        let positions = part.positions.elements
+        guard st.count == positions.count, normals.count == positions.count else { return }
+
+        var vertices: [SIMD3<Float>] = []
+        var shading: [SIMD3<Float>] = []
+        var uv: [SIMD2<Float>] = []
+        var roles: [CarPanels.Surface] = []
+        var faces: [UInt32] = []
+        vertices.reserveCapacity(indices.count)
+        shading.reserveCapacity(indices.count)
+        uv.reserveCapacity(indices.count)
+        faces.reserveCapacity(indices.count / 3)
+        // The toy kit shares black between the tread and the inner bevel
+        // of the hub. Restore the bevel to the rim without coloring tires.
+        let wheel = panels.toy && entity.name.hasPrefix("wheel")
+        let rimRadius = max(mesh.bounds.extents.y, mesh.bounds.extents.z) * 0.25
+        func withinHub(_ index: Int) -> Bool {
+            let p = positions[index] - mesh.bounds.center
+            return p.y * p.y + p.z * p.z <= rimRadius * rimRadius
+        }
+        var low = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
+        var high = -low
+        for i in stride(from: 0, to: indices.count, by: 3) {
+            let a = Int(indices[i]), b = Int(indices[i+1]), c = Int(indices[i+2])
+            let normal = simd_cross(positions[b] - positions[a], positions[c] - positions[a])
+            var role = panels.surface(uv: st[a], part: entity.name, normal: normal, isBody: isBody)
+            if wheel && withinHub(a) && withinHub(b) && withinHub(c) { role = .rim }
+            if !roles.contains(role) { roles.append(role) }
+            faces.append(UInt32(roles.firstIndex(of: role)!))
+            // Split vertices at material seams; retain the artist's normals.
+            for j in [a, b, c] {
+                vertices.append(positions[j])
+                shading.append(normals[j])
+                uv.append(st[j])
+                if role == .side || role == .reverseSide || role == .deck {
+                    low = simd_min(low, positions[j])
+                    high = simd_max(high, positions[j])
+                }
             }
-    }
-
-    /// Body length / height — how much the side-projection stretches u
-    /// relative to v (sticker aspect correction).
-    static func bodyAspect(of visual: Entity) -> CGFloat {
-        guard let body = bodyEntity(of: visual),
-              let mesh = body.components[ModelComponent.self]?.mesh else { return 2 }
-        let size = mesh.bounds.max - mesh.bounds.min
-        return size.y > 0.001 ? CGFloat(size.z / size.y) : 2
-    }
-
-    /// Attach (or refresh) the overlay shell on a painted car visual.
-    /// `sparkle` adds a fine noise normal map — the shell's computed UVs
-    /// are real 2D, so the glitter has grain in both directions (the Kenney
-    /// atlas UVs are ~1D and can only streak). Nothing to show → removes
-    /// any existing shell. When the shell already exists only the material
-    /// is swapped (fast path for live edits).
-    static func apply(overlay: CGImage?, sparkle: Bool = false, to visual: Entity) async {
-        guard let body = bodyEntity(of: visual) else { return }
-        let existing = body.children.first { $0.name == "paint-shell" }
-        guard overlay != nil || sparkle else {
-            existing?.removeFromParent()
-            return
         }
-
-        var material = PhysicallyBasedMaterial()
-        if let overlay {
-            guard let texture = try? await TextureResource(
-                image: overlay, options: .init(semantic: .color)) else { return }
-            material.baseColor = .init(texture: .init(texture))
-        } else {
-            material.baseColor = .init(tint: .clear)
+        guard roles != [.original] else { return }
+        // Exclude unpainted undercarriages, especially the monster truck's
+        // deep suspension. A stamp at the middle should land on a door.
+        if low.z >= high.z || low.y >= high.y {
+            low = mesh.bounds.min
+            high = mesh.bounds.max
         }
-        material.roughness = sparkle ? 0.32 : 0.5
-        // NOT metallic on sparkle: metallic 1.0 discards the overlay's albedo
-        // (stickers/livery/drawing) and renders it as pure specular, which
-        // reflects nothing in the dark scene — the whole overlay vanished on
-        // sparkle cars. The glitter is the noise normal map below, not metal.
-        material.metallic = 0.0
-        material.blending = .transparent(opacity: 1.0)
-        material.opacityThreshold = 0.0
-        if sparkle, let noise = await sparkleNormalTexture() {
-            // No textureCoordinateTransform: it is shared with the overlay
-            // texture (tiling it turns the livery into wrapping paper), so
-            // the grain frequency is baked into the noise texture's size.
-            material.normal = .init(texture: .init(noise))
+        let projection = PanelProjection(minPoint: low, maxPoint: high, noseAtPositiveY: panels.toy)
+        var guide = PanelGuide(aspect: projection.aspect)
+        if isBody, projection.span.z > 0 {
+            for wheel in wheels {
+                let bounds = wheel.visualBounds(relativeTo: entity)
+                let center = projection.uv(bounds.center)
+                let radius = max(bounds.extents.y, bounds.extents.z) / (2 * projection.span.z)
+                if !guide.wheels.contains(where: { simd_distance($0.center, center) < 0.01 }) {
+                    guide.wheels.append(.init(center: center, radius: radius))
+                }
+            }
         }
-
-        if let shell = existing as? ModelEntity {
-            shell.model?.materials = [material]
-            return
+        for i in vertices.indices {
+            let role = roles[Int(faces[i / 3])]
+            switch role {
+            case .side, .reverseSide, .deck:
+                uv[i] = projection.uv(vertices[i], deck: role == .deck)
+                if role == .side { guide.triangles.append(uv[i]) }
+            default: break
+            }
         }
-        guard let bodyModel = body.components[ModelComponent.self],
-              let shellMesh = makeShellMesh(from: bodyModel.mesh) else { return }
-        let shell = ModelEntity(mesh: shellMesh, materials: [material])
-        shell.name = "paint-shell"
-        body.addChild(shell)
+        var mapped = MeshDescriptor(name: entity.name)
+        mapped.positions = .init(vertices)
+        mapped.normals = .init(shading)
+        mapped.textureCoordinates = .init(uv)
+        mapped.primitives = .triangles(Array(0..<UInt32(vertices.count)))
+        mapped.materials = .perFace(faces)
+        guard let painted = try? MeshResource.generate(from: [mapped]) else { return }
+        model.materials = roles.map { _ in original }
+        model.mesh = painted
+        entity.components.set(model)
+        entity.components.set(PanelLayout(surfaces: roles, projection: projection, guide: guide))
     }
 
     /// Random-normal noise sampled at UV 1:1, built once — the "glitter" of
@@ -219,5 +182,52 @@ enum PaintShell {
                 image: image, options: .init(semantic: .normal)) else { return nil }
         cachedSparkleNormal = texture
         return texture
+    }
+}
+
+extension PaintShell {
+    /// The automatic convex collision hull bridges wheel wells, mirrors and
+    /// windscreens. Test the actual posed triangles instead. Both ray endpoints
+    /// use the same transform so t is comparable even with scaled mesh parents.
+    static func pick(in visual: Entity, origin: SIMD3<Float>, direction: SIMD3<Float>)
+        -> (SIMD2<Float>, String)? {
+        guard let body = bodyEntity(of: visual),
+              let layout = body.components[PanelLayout.self] else { return nil }
+        var nearest: Float = 5
+        var slot: String?
+        for entity in visual.descendantsAndSelf() {
+            guard let shape = entity.components[PanelLayout.self],
+                  let mesh = entity.components[ModelComponent.self]?.mesh else { continue }
+            let start = entity.convert(position: origin, from: nil)
+            let ray = entity.convert(position: origin + direction, from: nil) - start
+            for model in mesh.contents.models {
+                for part in model.parts {
+                    guard let indices = part.triangleIndices?.elements else { continue }
+                    let vertices = part.positions.elements
+                    for i in stride(from: 0, to: indices.count, by: 3) {
+                        let a = vertices[Int(indices[i])]
+                        let ab = vertices[Int(indices[i + 1])] - a
+                        let ac = vertices[Int(indices[i + 2])] - a
+                        let p = simd_cross(ray, ac)
+                        let det = simd_dot(ab, p)
+                        guard abs(det) > 1e-8 else { continue }
+                        let delta = start - a
+                        let u = simd_dot(delta, p) / det
+                        guard u >= 0, u <= 1 else { continue }
+                        let q = simd_cross(delta, ab)
+                        let v = simd_dot(ray, q) / det
+                        guard v >= 0, u + v <= 1 else { continue }
+                        let t = simd_dot(ac, q) / det
+                        guard t > 0, t < nearest else { continue }
+                        nearest = t
+                        slot = shape.surfaces[part.materialIndex] == .glass
+                            ? CarPaintSlot.windows : CarPaintSlot.slot(forPartName: entity.name)
+                    }
+                }
+            }
+        }
+        guard let slot else { return nil }
+        let local = body.convert(position: origin + direction * nearest, from: nil)
+        return (layout.guide.stamp(at: layout.projection.uv(local)), slot)
     }
 }
