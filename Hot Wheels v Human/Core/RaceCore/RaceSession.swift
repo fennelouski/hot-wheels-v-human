@@ -265,7 +265,7 @@ final class RaceSession {
     private func go(root: Entity) {
         phase = .racing
         raceClock = 0
-        // Cars stay STATIC until the tick loop sees a normal-length frame:
+        // Free-physics cars wait until the tick loop sees a normal-length frame:
         // the frames around GO stall for seconds in the Simulator (asset /
         // shader / audio warmup), one stalled frame integrates seconds of
         // physics in a single step, and a moving car teleports metres off
@@ -297,11 +297,16 @@ final class RaceSession {
         }
     }
 
-    private func tick(dt: TimeInterval) {
+    private func tick(dt frame: TimeInterval) {
         guard phase == .racing else { return }
 
+        // Rail cars advance even on a slow frame. Dropping all those ticks
+        // froze the HUD, camera target and finish-event queue while their
+        // actual followers drove on. Free physics still needs rollback.
+        let pinned = !racers.isEmpty && racers.allSatisfy { $0.entity?.physicsBody?.mode == .kinematic }
+        let dt = RaceTuning.raceDelta(frame, pinned: pinned)
         if awaitingGreenFlag {
-            if dt < 0.1 { dropGreenFlag() }
+            if pinned || dt < RaceTuning.maximumRailStep { dropGreenFlag() }
             return
         }
 

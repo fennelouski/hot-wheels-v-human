@@ -106,7 +106,7 @@ struct RaceRulesSystem: System {
         // Clamped: an asset-load hitch can deliver a multi-second frame, and
         // raw dt would count it all as "stuck" time — destroying a healthy
         // car at the start gate (seen in CLI drills as a piece-0 crash).
-        let dt = min(Float(context.deltaTime), 0.1)
+        let dt = Float(min(context.deltaTime, RaceTuning.maximumRailStep))
 
         #if os(visionOS)
         _ = context.entities(matching: EntityQuery(where: .has(SpatialRaceDisplayComponent.self)), updatingSystemWhen: .rendering)

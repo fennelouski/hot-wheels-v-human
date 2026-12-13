@@ -32,7 +32,7 @@ struct DriveSystem: System {
         // Clamped: an asset-load hitch delivers a multi-second frame; raw dt
         // would teleport a rail car metres ahead (or burn chaos mode's whole
         // recovery grace window) in one step.
-        let dt = min(Float(context.deltaTime), 0.1)
+        let dt = Float(min(context.deltaTime, RaceTuning.maximumRailStep))
         #if os(visionOS)
         // The table renders miniature copies. Schedule from those visible models,
         // then advance the real simulation cars in their original metre space.

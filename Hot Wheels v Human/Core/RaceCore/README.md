@@ -34,3 +34,5 @@ so a closed preview cannot attach stale cars or restart the race later.
 existing rematch transition. `RaceLifecycleTests.swift` covers queued inputs
 after stop, cancellation before a build, and closing the three-second
 countdown. Current test results belong in the October release audit.
+
+Rail-pinned cars, their race clock, and their rules all cap frame time at `RaceTuning.maximumRailStep`. A slow frame must still drain the finish queue and update the camera/HUD. Free-physics runs continue to hold for a stable green flag and roll back on hitches.

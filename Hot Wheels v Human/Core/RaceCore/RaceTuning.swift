@@ -62,11 +62,11 @@ nonisolated enum RaceTuning {
     /// at 0.12, inside the rail face) and spawning there catapulted the
     /// truck off the map — sim drills. 0.05 keeps the edge at 0.10.
     static let laneOffsetWide: Float = 0.05
-    /// Narrow pieces (the loop) are single-file — the 0.2 m bed with side
+    /// Historical narrow loops are single-file — the 0.2 m bed with side
     /// rails can't fit two lanes of monster truck.
     static let laneOffsetNarrow: Float = 0.0
 
-    /// Full loop needs v = √(5·g·r) at the 0.4 m radius ≈ 4.4 m/s — the
+    /// Original tuning: the legacy loop needs v = √(5·g·r) at the 0.4 m radius ≈ 4.4 m/s — the
     /// chassis maxSpeed spread sits right around this on purpose.
     static let loopMinEntrySpeed: Float = 4.4
     /// Placeholder until jumps go live in Phase 2.
@@ -395,6 +395,13 @@ nonisolated enum RaceTuning {
     /// integrates seconds of physics and teleports moving cars off the
     /// lane. Above the Simulator's chuggy-but-normal ~0.1 s frames.
     static let hitchRollbackThreshold: Double = 0.2
+
+    /// The race clock, rail driver and race rules must advance together.
+    /// Free physics still receives the raw delta to detect hitch rollback.
+    static let maximumRailStep: TimeInterval = 0.1
+    static func raceDelta(_ frame: TimeInterval, pinned: Bool) -> TimeInterval {
+        pinned ? min(frame, maximumRailStep) : frame
+    }
     /// Crossing radius around the last waypoint that counts as finishing.
     /// 0.4 missed a 5 m/s car between frames at low frame rates.
     static let finishCatchRadius: Float = 0.7
