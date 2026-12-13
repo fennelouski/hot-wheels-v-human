@@ -21,6 +21,7 @@ struct TVTrackBuilderView: View {
         }
     }
 
+    @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var appModel
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \TrackBlueprintRecord.name) private var savedRecords: [TrackBlueprintRecord]
@@ -29,7 +30,8 @@ struct TVTrackBuilderView: View {
     @State private var section = Section.pieces
     @State private var decorGroup = "Streets"
     @State private var trackName = ""
-    @State private var savedBlueprint: TrackBlueprint?
+    @State private var draft = TVTrackDraft()
+    @State private var confirmingExit = false
     @State private var message: String?
     @State private var error: String?
     @State private var previewing = false
@@ -38,6 +40,7 @@ struct TVTrackBuilderView: View {
     @State private var clearing = false
     @State private var deletingRecord: TrackBlueprintRecord?
     @FocusState private var cursorFocused: Bool
+    @FocusState private var focusedSection: Section?
 
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
     private let pieces: [(PieceType, String)] = [
@@ -80,6 +83,13 @@ struct TVTrackBuilderView: View {
         .padding(24)
         .background(Color(red: 0.09, green: 0.10, blue: 0.16).ignoresSafeArea())
         .foregroundStyle(.white)
+        .defaultFocus($focusedSection, .pieces)
+        .onAppear { draft.beginIfNeeded(model) }
+        .onExitCommand(perform: goBack)
+        .alert("Leave without saving?", isPresented: $confirmingExit) {
+            Button("Keep building", role: .cancel) { }
+            Button("Leave", role: .destructive) { dismiss() }
+        }
         .onChange(of: model.styleIndex) { _, index in
             if let index { controls.selectedPiece = index }
         }
@@ -103,13 +113,19 @@ struct TVTrackBuilderView: View {
         } message: { Text(deletingRecord?.name ?? "") }
         .racePreview(isPresented: $previewing,
                      designs: [appModel.stampedRaceDesign()], blueprint: model.blueprint)
-        .accessibilityIdentifier("tvTrackBuilder")
     }
 
     private var header: some View {
-        HStack(spacing: 24) {
-            Label("Track Builder", systemImage: "wrench.and.screwdriver.fill")
-                .font(.system(size: 36, weight: .heavy, design: .rounded))
+        HStack(spacing: 16) {
+            Button(action: leaveEditor) {
+                Image(systemName: "xmark").frame(width: 64, height: 64)
+            }
+            .buttonStyle(TVWorkshopButtonStyle())
+            .accessibilityLabel("Close editor")
+            .accessibilityIdentifier("tvTrackClose")
+            Text("Track Builder")
+                .accessibilityIdentifier("tvTrackBuilder")
+                .font(.system(size: 32, weight: .heavy, design: .rounded))
             Text("\(model.types.count) \(model.types.count == 1 ? "piece" : "pieces")")
                 .font(.system(size: 24, weight: .bold, design: .rounded))
                 .foregroundStyle(.yellow)
@@ -118,13 +134,16 @@ struct TVTrackBuilderView: View {
                 Button { selectSection(item) } label: {
                     Label(item.rawValue, systemImage: item.symbol)
                         .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 14).frame(minHeight: 64)
+                        .padding(.horizontal, 6).frame(minHeight: 64)
                 }
                 .buttonStyle(TVWorkshopButtonStyle(selected: section == item))
+                .focused($focusedSection, equals: item)
                 .accessibilityAddTraits(section == item ? .isSelected : [])
                 .accessibilityIdentifier("tvTrackSection-\(item.rawValue)")
             }
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.84)
         .focusSection()
     }
 
@@ -146,7 +165,7 @@ struct TVTrackBuilderView: View {
                 .accessibilityIdentifier("tvTrackMap")
             }
             .overlay(alignment: .bottomLeading) {
-                if let message {
+                if let message = message ?? (draft.isSaved(model, name: trackName) ? "Saved \(trackName)" : nil) {
                     Text(message)
                         .font(.system(size: 23, weight: .bold, design: .rounded))
                         .padding(16)
@@ -183,7 +202,7 @@ struct TVTrackBuilderView: View {
             LazyVGrid(columns: columns, spacing: 16) {
                 ForEach(pieces, id: \.0) { type, name in
                     action(name, symbol: type.symbolName ?? "arrow.up", id: "tvTrackAppend-\(type.rawValue)") {
-                        model.append(type)
+                        draft.append(type, to: model)
                         controls.selectedPiece = model.types.count - 1
                         message = nil
                     }
@@ -246,7 +265,7 @@ struct TVTrackBuilderView: View {
                         }
                     }
                     action("Remove selected", symbol: "trash", id: "tvTrackRemoveDecoration") {
-                        model.removePickedScenery()
+                        if let index = model.movingIndex { draft.removeDecoration(model, index: index) }
                         message = "Decoration removed"
                     }
                 }
@@ -297,7 +316,7 @@ struct TVTrackBuilderView: View {
                     .accessibilityIdentifier("tvTrackPlacedDecoration-\(choice.index)")
                 }
                 action("Undo decoration", symbol: "arrow.uturn.backward", id: "tvTrackUndoDecoration") {
-                    model.removeLastScenery()
+                    draft.removeDecoration(model, index: model.scenery.count - 1)
                 }
                 .disabled(model.scenery.isEmpty)
             }
@@ -321,8 +340,8 @@ struct TVTrackBuilderView: View {
 
     private func pickWorld(_ name: String?) {
         model.selectWorld(name)
-        savedBlueprint = nil
         if let course = model.activeCourseName {
+            draft.begin(model, name: course)
             controls.selectedPiece = nil
             controls.resetCamera()
             movingCursor = false
@@ -339,7 +358,7 @@ struct TVTrackBuilderView: View {
                     model.startBlankWorld()
                     controls.selectedPiece = nil
                     controls.resetCamera()
-                    savedBlueprint = nil
+                    draft.begin(model)
                     trackName = ""
                     message = nil
                 }
@@ -400,10 +419,10 @@ struct TVTrackBuilderView: View {
     private var libraryInspector: some View {
         VStack(alignment: .leading, spacing: 24) {
             title("Your library")
-            TextField("Name your next saved copy", text: $trackName)
+            TextField("Track name", text: $trackName)
                 .font(.system(size: 24, weight: .semibold, design: .rounded))
                 .accessibilityIdentifier("tvTrackName")
-            action("Save a copy", symbol: "bookmark.fill", id: "tvTrackLibrarySave", action: saveTrack)
+            action("Save", symbol: "bookmark.fill", id: "tvTrackLibrarySave", action: saveTrack)
                 .disabled(!model.isRaceable || model.placingPortalIndex != nil)
             if savedRecords.isEmpty {
                 Text("Save a finished track here. You can keep building after a race.")
@@ -411,7 +430,7 @@ struct TVTrackBuilderView: View {
             }
             ForEach(savedRecords) { record in
                 if let blueprint = record.blueprint {
-                    Button { loadTrack(blueprint, name: record.name) } label: {
+                    Button { loadTrack(blueprint, name: record.name, fromLibrary: true) } label: {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(record.name).font(.system(size: 25, weight: .bold, design: .rounded))
                                 .fixedSize(horizontal: false, vertical: true)
@@ -510,7 +529,6 @@ struct TVTrackBuilderView: View {
                 @unknown default: break
                 }
             }
-            .onExitCommand { movingCursor = false }
             .accessibilityIdentifier("tvTrackRemoteCursor")
         }
         .defaultFocus($cursorFocused, true)
@@ -520,7 +538,7 @@ struct TVTrackBuilderView: View {
         HStack(spacing: 20) {
             action("Undo", symbol: "arrow.uturn.backward", id: "tvTrackUndo") {
                 if section == .style { model.undoPaint(); return }
-                model.removeLast()
+                draft.removeRoad(model)
                 controls.selectedPiece = model.types.count - 1
                 movingCursor = false
             }
@@ -528,6 +546,8 @@ struct TVTrackBuilderView: View {
             action("Clear", symbol: "trash", id: "tvTrackClear") { clearing = true }
             action("Shuffle", symbol: "dice.fill", id: "tvTrackShuffle") {
                 model.shuffle()
+                draft.begin(model)
+                trackName = ""
                 if section == .style { model.styleIndex = 0 }
                 controls.selectedPiece = nil
                 controls.resetCamera()
@@ -535,10 +555,10 @@ struct TVTrackBuilderView: View {
                 message = "New track ready"
             }
             Spacer(minLength: 12)
-            if savedBlueprint == model.blueprint {
+            if draft.isSaved(model, name: trackName) {
                 Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.yellow)
             }
-            action("Save a copy", symbol: "bookmark.fill", id: "tvTrackSave", action: saveTrack)
+            action("Save", symbol: "bookmark.fill", id: "tvTrackSave", action: saveTrack)
                 .disabled(!model.isRaceable || model.placingPortalIndex != nil)
             Button { previewing = true } label: {
                 Label("Race it!", systemImage: "flag.checkered")
@@ -570,6 +590,36 @@ struct TVTrackBuilderView: View {
         .accessibilityIdentifier(id)
     }
 
+    private func leaveEditor() {
+        if draft.hasChanges(model, name: trackName) {
+            confirmingExit = true
+        } else {
+            dismiss()
+        }
+    }
+
+    private func goBack() {
+        // Nested tasks always get first refusal. In particular, closing a
+        // test drive must never consume the finish gate that started it.
+        guard !previewing, !confirmingExit, !clearing, deletingRecord == nil, error == nil else { return }
+        if movingCursor {
+            movingCursor = false
+        } else if model.placingPortalIndex != nil {
+            model.cancelPortalPlacement()
+            message = nil
+        } else if model.placingModel != nil || model.movingIndex != nil {
+            model.placingModel = nil
+            model.movingIndex = nil
+            message = nil
+        } else if mapExpanded {
+            mapExpanded = false
+        } else if draft.undoAddition(model) {
+            message = nil
+        } else {
+            leaveEditor()
+        }
+    }
+
     private func selectSection(_ next: Section) {
         if section == .style { controls.selectedPiece = model.styleIndex }
         section = next
@@ -583,7 +633,7 @@ struct TVTrackBuilderView: View {
     }
 
     private func appendPortal() {
-        model.appendPortal()
+        draft.append(.portalIn, to: model)
         controls.selectedPiece = model.types.count - 1
         setCursorToPendingPortal()
         message = "Place the exit at the yellow target"
@@ -632,7 +682,7 @@ struct TVTrackBuilderView: View {
                 message = "Decoration box full. Remove one to make room."
                 return
             }
-            model.placeScenery(atX: point.x, z: point.y)
+            draft.placeDecoration(model, at: point)
             model.placingModel = nil
             model.movingIndex = model.scenery.count - 1
             message = "Decoration placed"
@@ -640,12 +690,12 @@ struct TVTrackBuilderView: View {
         movingCursor = false
     }
 
-    private func loadTrack(_ blueprint: TrackBlueprint, name: String) {
+    private func loadTrack(_ blueprint: TrackBlueprint, name: String, fromLibrary: Bool = false) {
         model.load(preset: blueprint)
         controls.selectedPiece = nil
         controls.resetCamera()
         movingCursor = false
-        savedBlueprint = nil
+        draft.begin(model, name: name, source: fromLibrary ? blueprint : nil)
         trackName = name
         message = "Loaded \(name)"
     }
@@ -653,12 +703,12 @@ struct TVTrackBuilderView: View {
     private func saveTrack() {
         let entered = trackName.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = entered.isEmpty ? "Track \(savedRecords.count + 1)" : entered
-        guard model.save(named: name, into: modelContext, appModel: appModel) else {
+        guard draft.save(model, named: name, into: modelContext, appModel: appModel) else {
             error = "Your track is still here. Try saving again."
             return
         }
-        savedBlueprint = model.blueprint
-        message = "Saved \(name)"
+        trackName = name
+        message = nil
     }
 
     private func clearTrack() {
@@ -667,7 +717,8 @@ struct TVTrackBuilderView: View {
         controls.selectedPiece = nil
         controls.resetCamera()
         movingCursor = false
-        savedBlueprint = nil
+        draft.begin(model)
+        trackName = ""
         message = nil
     }
 
@@ -675,9 +726,12 @@ struct TVTrackBuilderView: View {
         guard let record = deletingRecord else { return }
         // An unsuccessful deletion must restore the library entry. The
         // current on-screen draft is independent of this saved record.
+        let id = record.id
         modelContext.delete(record)
-        do { try modelContext.save() }
-        catch {
+        do {
+            try modelContext.save()
+            draft.forgetDeletedTrack(id)
+        } catch {
             modelContext.rollback()
             self.error = "The saved track couldn't be removed. Try again."
         }

@@ -336,10 +336,81 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(button("Sparkle", in: app).isSelected)
     }
 
+    func testTVTrackBackUndoesOnlyAdditionsAndThenReturnsHome() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        try enterWorkshop(app)
+        try select(app.buttons["tv-home-track"], in: app)
+        try select(app.buttons["tvTrackAppend-straight"], in: app)
+        try select(app.buttons["tvTrackAppend-curve90R"], in: app)
+        XCTAssertTrue(app.staticTexts["3 pieces"].exists)
+        screenshot("TV Editor - two additions")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.staticTexts["2 pieces"].waitForExistence(timeout: 5))
+        screenshot("TV Editor - Back removed the bend")
+        try select(app.buttons["tvTrackClose"], in: app)
+        XCTAssertTrue(app.buttons["Keep building"].waitForExistence(timeout: 5))
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.buttons["Keep building"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["2 pieces"].exists)
+        try select(app.buttons["tvTrackAppendPortal"], in: app)
+        try select(app.buttons["tvTrackMoveCursor"], in: app)
+        try focus(app.buttons["tvTrackRemoteCursor"], in: app)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.buttons["tvTrackCancelPortal"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["4 pieces"].exists)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.buttons["tvTrackAppendPortal"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["4 pieces"].exists)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.staticTexts["2 pieces"].waitForExistence(timeout: 5))
+        try select(app.buttons["tvTrackSection-Camera"], in: app)
+        try select(app.buttons["tvTrackOrbitLeft"], in: app)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.staticTexts["1 piece"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tvTrackOrbitLeft"].exists)
+        try returnHome(app)
+    }
+
+    func testTVTrackSaveUpdatesOnlyTheEditedLibraryRecord() throws {
+        let app = launch(["--trackbuilder", "-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        try select(app.buttons["tvTrackSection-Worlds"], in: app)
+        try select(app.buttons["tvTrackWorld-candy"], in: app)
+        XCTAssertTrue(app.staticTexts["54 pieces"].exists)
+        XCTAssertFalse(app.buttons["race-share"].exists)
+        XCTAssertEqual(app.buttons["tvTrackSave"].label, "Save")
+        try select(app.buttons["tvTrackSave"], in: app)
+        XCTAssertTrue(app.staticTexts["Saved Sugar Twist"].waitForExistence(timeout: 5))
+        try select(app.buttons["tvTrackSection-Library"], in: app)
+        XCTAssertEqual(app.buttons["tvTrackLibrarySave"].label, "Save")
+        let original = identifiers(prefix: "tvTrackLoad-", in: app)
+        XCTAssertEqual(original.count, 1)
+        let saved = try XCTUnwrap(original.first)
+        try select(app.buttons["tvTrackLibrarySave"], in: app)
+        XCTAssertEqual(identifiers(prefix: "tvTrackLoad-", in: app), original)
+        try select(app.buttons[saved], in: app)
+        try select(app.buttons["tvTrackSection-Worlds"], in: app)
+        try select(app.buttons["tvTrackEmptyWorld"], in: app)
+        XCTAssertTrue(app.buttons["tvTrackEmptyWorld"].label.contains("On"))
+        try select(app.buttons["tvTrackSave"], in: app)
+        XCTAssertTrue(app.staticTexts["Saved Sugar Twist"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        try select(app.buttons["tvTrackSection-Library"], in: app)
+        XCTAssertEqual(identifiers(prefix: "tvTrackLoad-", in: app), original)
+        try select(app.buttons[saved], in: app)
+        XCTAssertTrue(app.staticTexts["54 pieces"].exists)
+        XCTAssertFalse(app.buttons["race-share"].exists)
+        try select(app.buttons["tvTrackSection-Worlds"], in: app)
+        XCTAssertTrue(app.buttons["tvTrackEmptyWorld"].label.contains("On"))
+        screenshot("TV Editor - one saved Sugar Twist after relaunch")
+    }
+
     func testTV03GhostTrackWorldSaveAndColdLibraryLoad() throws {
         let app = launch(["--trackbuilder"])
-        try require(button("Save a copy", in: app).waitForExistence(timeout: 8), "The track footer must expose Save a copy", in: app)
-        XCTAssertFalse(button("Save a copy", in: app).isEnabled, "An unfinished track must not be saved as raceable")
+        try require(app.buttons["tvTrackSave"].waitForExistence(timeout: 8), "The track footer must expose Save", in: app)
+        XCTAssertFalse(app.buttons["tvTrackSave"].isEnabled, "An unfinished track must not be saved as raceable")
         try select(app.buttons["tvTrackGhostMode"], in: app)
         XCTAssertTrue(app.buttons["tvTrackGhostMode"].label.contains("On"))
         try select(app.buttons["tvTrackAppend-straight"], in: app)
@@ -362,7 +433,7 @@ final class TVRemoteUITests: XCTestCase {
         try select(app.buttons["tvTrackPanRight"], in: app)
         screenshot("TV11 - Look around the track with the remote")
 
-        try select(button("Save a copy", in: app), in: app)
+        try select(app.buttons["tvTrackSave"], in: app)
         try expect("Saving must report the saved track name", in: app) {
             status(prefix: "Saved ", in: app).exists
         }
@@ -430,7 +501,7 @@ final class TVRemoteUITests: XCTestCase {
         try select(button("Style", in: app), in: app)
         try select(app.buttons["style-Road-ocean"], in: app)
         try select(app.buttons["style-apply"], in: app)
-        try select(button("Save a copy", in: app), in: app)
+        try select(app.buttons["tvTrackSave"], in: app)
         try expect("Saved starter copy", in: app) {
             status(prefix: "Saved " + title, in: app).exists
         }
@@ -524,8 +595,8 @@ final class TVRemoteUITests: XCTestCase {
         let app = launch(["--trackbuilder"])
         try select(app.buttons["tvTrackAppend-straight"], in: app)
         try select(app.buttons["tvTrackAppendPortal"], in: app)
-        try require(button("Save a copy", in: app).waitForExistence(timeout: 8), "The portal editor must retain Save a copy", in: app)
-        XCTAssertFalse(button("Save a copy", in: app).isEnabled, "A pending portal exit must block saving")
+        try require(app.buttons["tvTrackSave"].waitForExistence(timeout: 8), "The portal editor must retain Save", in: app)
+        XCTAssertFalse(app.buttons["tvTrackSave"].isEnabled, "A pending portal exit must block saving")
         try select(app.buttons["tvTrackMoveCursor"], in: app)
         let cursor = app.buttons["tvTrackRemoteCursor"]
         try focus(cursor, in: app)
@@ -574,7 +645,7 @@ final class TVRemoteUITests: XCTestCase {
         try expect("Menu must close the preview and retain the track draft", in: app) {
             button("Race it!", in: app).exists && app.staticTexts["6 pieces"].exists
         }
-        XCTAssertTrue(button("Save a copy", in: app).isEnabled)
+        XCTAssertTrue(app.buttons["tvTrackSave"].isEnabled)
         XCTAssertFalse(status(prefix: "Saved ", in: app).exists, "Previewing a track must not silently save it")
     }
 
