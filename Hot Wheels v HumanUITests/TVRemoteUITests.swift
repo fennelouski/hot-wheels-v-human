@@ -937,6 +937,7 @@ final class TVRemoteUITests: XCTestCase {
         let peek = app.buttons["race-camera-peek"]
         try select(peek, in: app)
         XCTAssertEqual(peek.value as? String, "On")
+        XCTAssertTrue(app.staticTexts["race-camera-peek-guide"].exists)
         XCUIRemote.shared.press(.left)
         XCUIRemote.shared.press(.up)
         XCTAssertTrue(peek.hasFocus, "Peeking must keep its explicit remote control focused")
@@ -944,6 +945,12 @@ final class TVRemoteUITests: XCTestCase {
         XCUIRemote.shared.press(.select)
         try expect("Select must finish peeking and restore directional navigation", in: app) {
             peek.value as? String == "Off"
+        }
+        try select(peek, in: app)
+        XCUIRemote.shared.press(.right)
+        XCUIRemote.shared.press(.menu)
+        try expect("Back must reset Look Around without offering to leave", in: app) {
+            peek.value as? String == "Off" && !app.alerts["Leave this race?"].exists
         }
         try assertDriverInset(in: app)
         try select(app.buttons["race-radio-controls"], in: app)

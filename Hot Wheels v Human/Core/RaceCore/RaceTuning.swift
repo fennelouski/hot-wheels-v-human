@@ -588,7 +588,6 @@ nonisolated enum RaceTuning {
     /// second at 60 fps), so a swipe is a peek, not a takeover.
     static let camNudgeYawStep: Float = 0.25
     static let camNudgeHeightStep: Float = 0.6
-    static let camNudgeDecay: Float = 0.98
 
     /// Lobby attract camera: with no car on the track (waiting for iPads to
     /// join), the chase cam slowly orbits the empty themed arena so there's a

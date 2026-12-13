@@ -66,12 +66,12 @@ struct ArenaView: View {
     /// Apple TV remote camera peek, written by swipes and eased back to the
     /// auto-cam each frame in the scene update (tvOS only; iPad has no remote).
     @State private var camNudge = CameraNudge()
-    @State private var cameraPeekEnabled = false
     #if os(tvOS)
     @State private var markers = TVWideRaceMarkers()
     @FocusState private var cameraPeekFocused: Bool
     @FocusState private var radioFocused: Bool
     @Environment(\.raceRadioExpanded) private var radioExpanded
+    @Environment(\.raceLookingAround) private var lookingAround
     #endif
 
     var body: some View {
@@ -322,8 +322,6 @@ struct ArenaView: View {
                         offset.x * cos(yaw) - offset.z * sin(yaw),
                         offset.y + nudge.height,
                         offset.x * sin(yaw) + offset.z * cos(yaw))
-                    nudge.yaw *= RaceTuning.camNudgeDecay
-                    nudge.height *= RaceTuning.camNudgeDecay
                     var goal = focus + offset
 
                     // Elevated track parks itself between the camera and the
@@ -345,6 +343,10 @@ struct ArenaView: View {
                     blockedFor = clear(goal) ? 0 : blockedFor + event.deltaTime
                     let follow = RaceTuning.loopEase(dt: event.deltaTime, rate: RaceTuning.loopFollowRate)
                     var ease = sideline ? follow : simd_mix(Float(0.04), follow, max(loopBias,lift))
+                    if nudge.isAdjusted {
+                        // Match directional presses promptly while keeping the camera eased.
+                        ease = max(ease, RaceTuning.loopEase(dt: event.deltaTime, rate: 11))
+                    }
                     if blockedFor > RaceTuning.camBlockedGrace {
                         let offset = goal - mid
                         let flat = SIMD3<Float>(offset.x, 0, offset.z)
@@ -506,7 +508,7 @@ struct ArenaView: View {
                     #if os(tvOS)
                     tvCameraControl
                     tvRadioControl
-                    cameraPeekControl.disabled(coordinator.driverView)
+                    if !coordinator.driverView && !reduceMotion { cameraPeekControl }
                     #else
                     Button {
                         coordinator.driverView.toggle()
@@ -574,6 +576,17 @@ struct ArenaView: View {
             guard !Task.isCancelled else { return }
             coordinator.captureResult(using: coordinator.frameCapture)
         }
+        #if os(tvOS)
+        .onChange(of: lookingAround.wrappedValue) { _, enabled in
+            if !enabled { camNudge.reset() }
+        }
+        .onChange(of: reduceMotion) { _, calm in
+            if calm {
+                lookingAround.wrappedValue = false
+                camNudge.reset()
+            }
+        }
+        #endif
         .onDisappear {
             if !coordinator.isPresentingResultShare { coordinator.frameCapture.cancel() }
         }
@@ -628,49 +641,49 @@ struct ArenaView: View {
     }
 
     private var cameraPeekControl: some View {
-        let title: String = cameraPeekEnabled ? "Done looking around" : "Look around"
-        let value: String = cameraPeekEnabled ? "On" : "Off"
-        let nudge = camNudge
-        let move: ((MoveCommandDirection) -> Void)? = cameraPeekEnabled ? { direction in
-            switch direction {
-            case .left: nudge.yaw += RaceTuning.camNudgeYawStep
-            case .right: nudge.yaw -= RaceTuning.camNudgeYawStep
-            case .up: nudge.height += RaceTuning.camNudgeHeightStep
-            case .down: nudge.height -= RaceTuning.camNudgeHeightStep
-            default: break
+        let active = lookingAround.wrappedValue
+        return VStack(alignment: .trailing, spacing: 0) {
+            Button {
+                if active { camNudge.reset() }
+                lookingAround.wrappedValue.toggle()
+                if !active { cameraPeekFocused = true }
+            } label: {
+                Label(active ? "Done looking around" : "Look Around",
+                      systemImage: active ? "checkmark" : "move.3d")
+                    .font(.system(size: 23, weight: .bold, design: .rounded))
+                    .frame(width: 254, height: 60)
             }
-        } : nil
-        return Button {
-            cameraPeekEnabled.toggle()
-            if cameraPeekEnabled {
-                cameraPeekFocused = true
-            }
-            else { camNudge.yaw = 0; camNudge.height = 0 }
-        } label: {
-            Label(title, systemImage: "move.3d")
-                .labelStyle(.iconOnly)
-                .font(.system(size: 26, weight: .bold))
-                .frame(width: 60, height: 60)
-        }
-        .accessibilityValue(Text(verbatim: value))
-        .buttonStyle(TVWorkshopButtonStyle(selected: cameraPeekEnabled))
-        .background { RoundedRectangle(cornerRadius: 16).fill(Color.black.opacity(0.65)) }
-        .accessibilityIdentifier("race-camera-peek")
-        .focused($cameraPeekFocused)
-        .onMoveCommand(perform: move)
-        .onChange(of: cameraPeekFocused) { _, focused in
-            // tvOS may also propose a native focus move for the same arrow.
-            // Select exits this explicit camera mode and restores navigation.
-            if cameraPeekEnabled && !focused { cameraPeekFocused = true }
-        }
-        .onChange(of: reduceMotion) { _, calm in
-            if calm {
-                cameraPeekEnabled = false
-                camNudge.yaw = 0
-                camNudge.height = 0
+            .accessibilityValue(active ? "On" : "Off")
+            .buttonStyle(TVWorkshopButtonStyle(selected: active))
+            .background { RoundedRectangle(cornerRadius: 16).fill(Color.black.opacity(0.72)) }
+            .accessibilityIdentifier("race-camera-peek")
+            .focused($cameraPeekFocused)
+            .onMoveCommand(perform: active ? { direction in
+                switch direction {
+                case .left: camNudge.move(horizontal: 1)
+                case .right: camNudge.move(horizontal: -1)
+                case .up: camNudge.move(vertical: 1)
+                case .down: camNudge.move(vertical: -1)
+                default: break
+                }
+            } : nil)
+            .onChange(of: cameraPeekFocused) { _, focused in
+                if lookingAround.wrappedValue && !focused { cameraPeekFocused = true }
             }
         }
-        .disabled(reduceMotion)
+        .overlay(alignment: .bottomTrailing) {
+            if active {
+                Text("Use the arrows to look around. Press Back to reset.")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 15).padding(.vertical, 9)
+                    .fixedSize()
+                    .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 11))
+                    .accessibilityIdentifier("race-camera-peek-guide")
+                    .offset(y: 60)
+                    .allowsHitTesting(false)
+            }
+        }
     }
     #endif
 }
@@ -730,13 +743,18 @@ extension TrackVisibility {
     }
 }
 
-/// Shared between the SwiftUI remote handler (writes on swipe) and the
-/// RealityKit scene update (reads + decays each frame). Both run on the
-/// main actor. Not @Observable — nothing renders from it, the render loop
-/// polls it.
+/// A bounded camera angle that holds until the player exits Look Around.
 @MainActor final class CameraNudge {
-    var yaw: Float = 0
-    var height: Float = 0
+    private(set) var yaw: Float = 0
+    private(set) var height: Float = 0
+    var isAdjusted: Bool { yaw != 0 || height != 0 }
+
+    func move(horizontal: Float = 0, vertical: Float = 0) {
+        yaw = min(max(yaw + horizontal * RaceTuning.camNudgeYawStep, -.pi / 2), .pi / 2)
+        height = min(max(height + vertical * RaceTuning.camNudgeHeightStep, -0.35), 3.0)
+    }
+
+    func reset() { yaw = 0; height = 0 }
 }
 
 extension CarDesign {
