@@ -636,21 +636,75 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertFalse(app.buttons["tvTrackPlacedDecoration-0"].exists, "Removing the selected decoration must update the placed list")
     }
 
-    func testTV05UnsavedTrackPreviewReturnsToTheSameDraft() throws {
-        let app = launch(["--trackbuilder"])
+    func testTV05RaceSavesTheTrackAndRetainsBackHistory() throws {
+        let app = launch(["--trackbuilder", "-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
         for _ in 0..<4 { try select(app.buttons["tvTrackAppend-straight"], in: app) }
         try select(app.buttons["tvTrackAppend-finishGate"], in: app)
         try select(button("Race it!", in: app), in: app)
-        try expect("Race it must present the draft race without saving", timeout: 30, in: app) {
+        try expect("Race it must present the current track", timeout: 30, in: app) {
             app.descendants(matching: .any)["race-driver-inset"].firstMatch.exists
         }
-        screenshot("TV15 - Race the unsaved track")
+        screenshot("TV15 - Race the new track")
         XCUIRemote.shared.press(.menu)
         try expect("Menu must close the preview and retain the track draft", in: app) {
             button("Race it!", in: app).exists && app.staticTexts["6 pieces"].exists
         }
         XCTAssertTrue(app.buttons["tvTrackSave"].isEnabled)
-        XCTAssertFalse(status(prefix: "Saved ", in: app).exists, "Previewing a track must not silently save it")
+        let stamp = status(prefix: "Saved ", in: app)
+        XCTAssertTrue(stamp.waitForExistence(timeout: 5))
+        let savedName = String(stamp.label.dropFirst("Saved ".count))
+        XCTAssertFalse(savedName.isEmpty)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.staticTexts["5 pieces"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["tvTrackSave"].isEnabled)
+        app.terminate()
+        app.launch()
+        try select(app.buttons["tvTrackSection-Library"], in: app)
+        let saved = identifiers(prefix: "tvTrackLoad-", in: app)
+        XCTAssertEqual(saved.count, 1)
+        try select(app.buttons[try XCTUnwrap(saved.first)], in: app)
+        XCTAssertTrue(app.staticTexts["6 pieces"].exists)
+        XCTAssertTrue(app.staticTexts["Loaded \(savedName)"].exists)
+        XCTAssertTrue(app.buttons["tvTrackRace"].isEnabled)
+    }
+
+    func testTVTrackClearRecoversUnfinishedTwelveAfterRelaunch() throws {
+        let app = launch(["--trackbuilder", "-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        try focus(app.buttons["tvTrackAppend-straight"], in: app)
+        for _ in 0..<11 { XCUIRemote.shared.press(.select) }
+        XCTAssertTrue(app.staticTexts["12 pieces"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["tvTrackRace"].isEnabled)
+        try select(app.buttons["tvTrackClear"], in: app)
+        XCTAssertTrue(app.buttons["Keep building"].waitForExistence(timeout: 5))
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(app.buttons["Keep building"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["12 pieces"].exists)
+        try select(app.buttons["tvTrackSection-Library"], in: app)
+        XCTAssertTrue(identifiers(prefix: "tvTrackLoad-", in: app).isEmpty)
+        try select(app.buttons["tvTrackClear"], in: app)
+        let confirm = app.buttons.matching(NSPredicate(format: "label == 'Clear' AND identifier != 'tvTrackClear'")).firstMatch
+        try select(confirm, in: app)
+        XCTAssertTrue(app.staticTexts["1 piece"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        try select(app.buttons["tvTrackSection-Library"], in: app)
+        let saved = identifiers(prefix: "tvTrackLoad-", in: app)
+        XCTAssertEqual(saved.count, 1)
+        let id = try XCTUnwrap(saved.first)
+        XCTAssertTrue(app.buttons[id].label.contains("Continue building"))
+        try select(app.buttons[id], in: app)
+        XCTAssertTrue(app.staticTexts["12 pieces"].exists)
+        XCTAssertFalse(app.buttons["tvTrackRace"].isEnabled)
+        screenshot("TV Editor - recovered draft before adding a finish")
+        try select(app.buttons["tvTrackSection-Pieces"], in: app)
+        try select(app.buttons["tvTrackAppend-finishGate"], in: app)
+        try select(app.buttons["tvTrackSave"], in: app)
+        try select(app.buttons["tvTrackSection-Library"], in: app)
+        XCTAssertEqual(identifiers(prefix: "tvTrackLoad-", in: app), saved)
+        XCTAssertTrue(app.buttons[id].label.contains("Load track"))
+        XCTAssertTrue(app.buttons["tvTrackRace"].isEnabled)
     }
 
     func testTV06RacerWardrobeSaveAndColdReopen() throws {

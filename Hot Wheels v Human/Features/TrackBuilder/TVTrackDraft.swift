@@ -85,34 +85,45 @@ struct TVTrackDraft {
         return true
     }
 
-    /// New builds and presets fork once. Only a loaded or explicitly saved
-    /// record is writable; matching a title alone never establishes ownership.
+    var savedName: String { originalName }
+
     mutating func save(_ model: TrackBuilderModel, named name: String, into context: ModelContext,
-                       appModel: AppModel) -> Bool {
-        guard model.isRaceable, model.placingPortalIndex == nil else { return false }
-        if let source = savedSource {
-            let id = source.trackId
-            let query = FetchDescriptor<TrackBlueprintRecord>(predicate: #Predicate { $0.id == id })
-            let blueprint = model.blueprint
-            guard blueprint.trackId == id,
-                  let record = try? context.fetch(query).first,
-                  record.name == originalName, record.blueprint == source,
-                  let data = try? JSONEncoder().encode(blueprint) else { return false }
-            let previous = record.blueprintData
-            record.name = name
-            record.blueprintData = data
-            do { try context.save() }
-            catch {
-                record.name = originalName
-                record.blueprintData = previous
-                return false
-            }
-            appModel.selectedBlueprint = blueprint
+                       appModel: AppModel, forPreview: Bool = false) -> Bool {
+        guard model.isRaceable, model.placingPortalIndex == nil,
+              let saved = try? TrackEditorLibrary.store(model.blueprint, requested: name,
+                replacing: savedSource, originalName: originalName, in: context) else { return false }
+        model.adoptSavedIdentity(saved.track)
+        appModel.selectedBlueprint = saved.track
+        TrackEditorSelection.didSave(saved.track, profile: appModel.selectedProfile?.id)
+
+        // Racing is a checkpoint, not the end of an editing session. Back
+        // after returning to the editor can still undo the last placement.
+        if !forPreview {
+            additions.removeAll()
             SoundBank.shared.play("track_save_stamp")
-        } else {
-            guard model.save(named: name, into: context, appModel: appModel) else { return false }
         }
-        begin(model, name: name, source: model.blueprint)
+        baseline = saved.track
+        originalName = saved.name
+        savedSource = saved.track
+        return true
+    }
+
+    /// Called only by the destructive confirmation. Never drop the current
+    /// build when its recovery save fails. A draft cannot become the active race.
+    mutating func clear(_ model: TrackBuilderModel, named name: String,
+                        into context: ModelContext, appModel: AppModel) -> Bool {
+        if model.types.count >= TrackEditorLibrary.minimumRecoveryPieces {
+            if model.isRaceable {
+                guard save(model, named: name, into: context, appModel: appModel) else { return false }
+            } else {
+                do {
+                    _ = try TrackEditorLibrary.store(model.blueprint, requested: name,
+                        replacing: savedSource, originalName: originalName, in: context)
+                } catch { return false }
+            }
+        }
+        model.clear()
+        begin(model)
         return true
     }
 }

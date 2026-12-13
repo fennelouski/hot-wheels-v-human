@@ -87,3 +87,9 @@ For QA, `WorkshopTryItUITests.testWorldTour` visits every named choice. `testWor
 For the five sculpted worlds, `testTerrainTour` captures the matching iPad picker views. `testTerrainRaceSave` drives Treasure Hook on iPad and Binary Orbit on Apple TV, changes the road colour, saves a copy and cold-opens that copy. These are five of the 17 named choices, not additional presets.
 
 For the short and long extremes of the expanded tour, run WorkshopTryItUITests.testWorldRaceSave / TVRemoteUITests.testCandyRaceSave (Sugar Twist), and testCanyonRaceSave on both platforms (Mesa Plunge). The tests return to the builder after the finish, repaint the road, save a copy and cold-open that copy. TV reveals later rows of its lazy world grid by navigating down from the first named course. The editor releases its hidden RealityView during race preview so a second renderer is not competing for drawables.
+
+### TV editor persistence
+
+**Race it!** writes the same playable blueprint that it previews. Returning with Back retains the current session's additions for undo; an explicit **Save** establishes a new baseline. Unnamed builds get a unique world-and-feature name. A built-in course is immutable; its first save creates an editable record and subsequent saves update that record. Successful playable saves update the active profile's Race Day selection.
+
+Confirmed **Clear** first saves builds with 12 or more pieces, including gates. An unfinished design appears as **Continue building** in the editor library, not as a race. Its first playable save promotes the same record. If an existing playable track was shortened into an unfinished build, recovery keeps the playable version too. A failed save leaves the canvas intact. Clearing starts a new identity.

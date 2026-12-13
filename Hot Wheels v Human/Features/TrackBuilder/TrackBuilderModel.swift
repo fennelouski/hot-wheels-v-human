@@ -15,6 +15,16 @@ import SwiftData
 final class TrackBuilderModel {
 
     private var trackID = UUID()
+
+    #if os(tvOS)
+    /// A saved starter adopts a private identity without reloading the
+    /// canvas, dropping a selection, or clearing placement and paint undo.
+    func adoptSavedIdentity(_ saved: TrackBlueprint) {
+        trackID = saved.trackId
+        worldTheme = saved.worldTheme
+    }
+    #endif
+
     private var trackFinish: String?
 
     private struct PaintState: Equatable {

@@ -108,5 +108,77 @@ struct TVTrackDraftTests {
         #expect(model.blueprint.trackId != id)
         #expect(try context.fetchCount(FetchDescriptor<TrackBlueprintRecord>()) == 1)
     }
+
+    @Test func onlyPlayableSavesBecomeRaceDayPicksAndNamesAreStable() throws {
+        let db = try ModelContainer(for: TrackBlueprintRecord.self,
+                                    configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = db.mainContext, app = AppModel()
+        let owner = KidProfile(id: UUID(), name: "A", colorHex: "#123456")
+        app.selectedProfile = owner
+        defer { TrackEditorSelection.clear(profile: owner.id) }
+        let editor = TrackBuilderModel()
+        var draft = TVTrackDraft()
+        draft.begin(editor)
+        for _ in 0..<11 { draft.append(.straight, to: editor) }
+        editor.selectWorld("winter")
+        draft.append(.finishGate, to: editor)
+        let race = editor.blueprint
+        #expect(draft.save(editor, named: " ", into: context, appModel: app, forPreview: true) == true)
+        #expect(draft.savedName == "Winter Dash")
+        #expect(race == editor.blueprint && race == app.selectedBlueprint)
+        #expect(draft.save(editor, named: draft.savedName, into: context, appModel: app, forPreview: true) == true)
+        #expect(try context.fetchCount(FetchDescriptor<TrackBlueprintRecord>()) == 1)
+        #expect(draft.undoAddition(editor) == true)
+        #expect(editor.types.count == 12 && !editor.isRaceable)
+        let partial = editor.blueprint
+        #expect(draft.clear(editor, named: draft.savedName, into: context, appModel: app) == true)
+        #expect(editor.types == [.startGate] && editor.blueprint.trackId != race.trackId)
+        #expect(app.selectedBlueprint == race)
+        #expect(TrackEditorSelection.recentIDs(profile: owner.id) == [race.trackId])
+        let library = try ModelContext(db).fetch(FetchDescriptor<TrackBlueprintRecord>())
+        #expect(library.count == 2)
+        #expect(library.compactMap(\.blueprint) == [race])
+        let unfinished = try #require(library.first { $0.id != race.trackId }?.editableTrack)
+        #expect(unfinished.segments == partial.segments && unfinished.worldTheme == "winter")
+        editor.load(preset: unfinished)
+        draft.begin(editor, name: "Winter Dash", source: unfinished)
+        draft.append(.curve90R, to: editor)
+        draft.append(.finishGate, to: editor)
+        #expect(draft.save(editor, named: "  Ice bend  ", into: context, appModel: app) == true)
+        #expect(draft.savedName == "Ice bend")
+        #expect(TrackEditorSelection.recentIDs(profile: owner.id) == [unfinished.trackId, race.trackId])
+        #expect(try context.fetchCount(FetchDescriptor<TrackBlueprintRecord>()) == 2)
+        let next = try TrackEditorLibrary.title(for: race, requested: "", excluding: nil, in: context)
+        #expect(next == "Winter Dash 2")
+    }
+
+    @Test func recoveryThresholdAndStaleSaveNeverEraseTheCanvas() throws {
+        let db = try ModelContainer(for: TrackBlueprintRecord.self,
+                                    configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = db.mainContext, app = AppModel()
+        let model = TrackBuilderModel()
+        var draft = TVTrackDraft()
+        draft.begin(model)
+        for _ in 0..<10 { draft.append(.straight, to: model) }
+        #expect(model.types.count == 11)
+        #expect(draft.clear(model, named: "", into: context, appModel: app) == true)
+        #expect(try context.fetchCount(FetchDescriptor<TrackBlueprintRecord>()) == 0)
+        for _ in 0..<10 { draft.append(.straight, to: model) }
+        draft.append(.finishGate, to: model)
+        let ready = model.blueprint
+        #expect(draft.clear(model, named: "The dash", into: context, appModel: app) == true)
+        let stored = try #require(context.fetch(FetchDescriptor<TrackBlueprintRecord>()).first)
+        #expect(stored.blueprint == ready)
+        #expect(model.types.count == 1 && model.blueprint.trackId != stored.id)
+        model.load(preset: ready)
+        draft.begin(model, name: stored.name, source: ready)
+        stored.name = "Another session"
+        try context.save()
+        model.toggleGhost(at: 1)
+        let changed = model.blueprint
+        #expect(draft.clear(model, named: "The dash", into: context, appModel: app) == false)
+        #expect(model.blueprint == changed)
+        #expect(stored.blueprint == ready && stored.name == "Another session")
+    }
 }
 #endif

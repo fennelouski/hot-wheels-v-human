@@ -100,7 +100,9 @@ struct TVTrackBuilderView: View {
             Button("Keep building", role: .cancel) { }
             Button("Clear", role: .destructive, action: clearTrack)
         } message: {
-            Text("Saved tracks stay in your library.")
+            Text(model.types.count >= TrackEditorLibrary.minimumRecoveryPieces
+                ? "This build will be saved in your library first."
+                : "Saved tracks stay in your library.")
         }
         .alert("Couldn't save", isPresented: Binding(
             get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -425,18 +427,22 @@ struct TVTrackBuilderView: View {
             action("Save", symbol: "bookmark.fill", id: "tvTrackLibrarySave", action: saveTrack)
                 .disabled(!model.isRaceable || model.placingPortalIndex != nil)
             if savedRecords.isEmpty {
-                Text("Save a finished track here. You can keep building after a race.")
+                Text("Race a track or choose Save to keep it here.")
                     .font(.system(size: 22, weight: .semibold, design: .rounded))
             }
             ForEach(savedRecords) { record in
-                if let blueprint = record.blueprint {
+                if let blueprint = record.editableTrack {
                     Button { loadTrack(blueprint, name: record.name, fromLibrary: true) } label: {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(record.name).font(.system(size: 25, weight: .bold, design: .rounded))
                                 .fixedSize(horizontal: false, vertical: true)
                             TrackCanvasView(layout: TrackLayoutSolver.solve(blueprint), isThumbnail: true)
                                 .frame(height: 100)
-                            Label("Load track", systemImage: "arrow.down.doc")
+                            if record.blueprint == nil {
+                                Label("Continue building", systemImage: "wrench.and.screwdriver")
+                            } else {
+                                Label("Load track", systemImage: "arrow.down.doc")
+                            }
                         }
                         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -560,7 +566,9 @@ struct TVTrackBuilderView: View {
             }
             action("Save", symbol: "bookmark.fill", id: "tvTrackSave", action: saveTrack)
                 .disabled(!model.isRaceable || model.placingPortalIndex != nil)
-            Button { previewing = true } label: {
+            Button {
+                if saveCurrentTrack(forPreview: true) { previewing = true }
+            } label: {
                 Label("Race it!", systemImage: "flag.checkered")
                     .padding(.horizontal, 20).frame(minHeight: 64)
             }
@@ -701,23 +709,29 @@ struct TVTrackBuilderView: View {
     }
 
     private func saveTrack() {
-        let entered = trackName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = entered.isEmpty ? "Track \(savedRecords.count + 1)" : entered
-        guard draft.save(model, named: name, into: modelContext, appModel: appModel) else {
+        _ = saveCurrentTrack(forPreview: false)
+    }
+
+    private func saveCurrentTrack(forPreview: Bool) -> Bool {
+        guard draft.save(model, named: trackName, into: modelContext,
+                         appModel: appModel, forPreview: forPreview) else {
             error = "Your track is still here. Try saving again."
-            return
+            return false
         }
-        trackName = name
+        trackName = draft.savedName
         message = nil
+        return true
     }
 
     private func clearTrack() {
-        model.clear()
+        guard draft.clear(model, named: trackName, into: modelContext, appModel: appModel) else {
+            error = "Your track wasn’t cleared. Try saving again."
+            return
+        }
         if section == .style { model.styleIndex = 0 }
         controls.selectedPiece = nil
         controls.resetCamera()
         movingCursor = false
-        draft.begin(model)
         trackName = ""
         message = nil
     }
