@@ -471,9 +471,17 @@ struct ArenaView: View {
             #endif
 
             #if os(tvOS)
-            if [.countdown, .racing, .paused].contains(coordinator.session.phase), let hero {
-                TVDriverInset(design: hero.design, director: reactionFeed.directors[hero.id])
-                    .id(hero.id)
+            let drivers = pinnedDrivers
+            if !drivers.isEmpty {
+                VStack(spacing: 40) {
+                    ForEach(Array(drivers.enumerated()), id: \.element.id) { seat, driver in
+                        TVDriverInset(design: driver.design, director: reactionFeed.directors[driver.id],
+                                      seat: drivers.count == 2 ? seat : nil)
+                    }
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .allowsHitTesting(false)
             }
             #endif
 
@@ -626,13 +634,18 @@ struct ArenaView: View {
 
     private func isPinned(_ id: UUID) -> Bool {
         #if os(tvOS)
-        return hero?.id == id
+        return pinnedDrivers.contains { $0.id == id }
         #else
         return false
         #endif
     }
 
     #if os(tvOS)
+    private var pinnedDrivers: [RaceSession.Racer] {
+        let session = coordinator.session
+        return TVDriverInset.pinned(session.racers, mode: session.config.mode, phase: session.phase)
+    }
+
     private var tvCameraControl: some View {
         let current = reduceMotion ? "Calm Cam" : coordinator.driverView ? "Driver View" : "Chase Cam"
         let action = reduceMotion ? "Calm Cam" : coordinator.driverView ? "Chase Cam" : "Driver View"

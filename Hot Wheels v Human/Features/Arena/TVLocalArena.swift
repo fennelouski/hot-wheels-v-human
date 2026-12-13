@@ -82,15 +82,22 @@ final class TVRaceInput {
     }
 }
 
+// The panel supplies its own shared focus ring. tvOS's plain button style
+// would instead scale and bleach the first readout over the second.
+private struct SharedBoostKeyStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
+    }
+}
+
 struct TVLocalArena: View {
     let rig: SoloRig
     @Environment(\.scenePhase) private var scenePhase
-    @HWReduceMotion private var reduceMotion
     @State private var input = TVRaceInput()
     @FocusState private var focus: Control?
-    @State private var lastSeat = 0
 
-    private enum Control: Hashable { case boost(Int), camera(Int), rematch }
+    private enum Control: Hashable { case boost, rematch }
+    private var sharedRemote: Bool { rig.dashboards.count == 2 }
     private var phase: RacePhase { rig.coordinator.session.phase }
 
     var body: some View {
@@ -109,58 +116,33 @@ struct TVLocalArena: View {
                 .accessibilityIdentifier("race-rematch")
                 .focused($focus, equals: .rematch)
                 .padding(24)
-            } else {
-                VStack(alignment: .trailing, spacing: 14) {
-                    ForEach(rig.dashboards.indices, id: \.self) { seat in
-                        let model = rig.dashboards[seat]
-                        if let car = model.myCar {
-                            VStack(spacing: 10) {
-                                if rig.dashboards.count > 1 {
-                                    Text(model.player.name)
-                                        .font(.system(size: 23, weight: .heavy, design: .rounded))
-                                }
-                                // The lead driver is already visible. A second
-                                // local driver can still call up their own feed.
-                                if !reduceMotion, model.player.id != rig.coordinator.session.racers.first(where: { !$0.isAI })?.id {
-                                    ReactionCamButton { model.setReactionCam(on: $0) }
-                                        .focused($focus, equals: .camera(seat))
-                                }
-                                boostButton(seat, meter: car.boostMeter)
-                            }
-                            .padding(10)
-                            .background(.black.opacity(0.70), in: RoundedRectangle(cornerRadius: 28))
-                            .foregroundStyle(.white)
-                            .focusSection()
-                        }
-                    }
-                }
-                .padding(24)
+            } else if sharedRemote {
+                sharedBoost
+            } else if let car = rig.dashboards.first?.myCar {
+                boostButton(0, meter: car.boostMeter)
+                    .padding(10)
+                    .background(.black.opacity(0.70), in: RoundedRectangle(cornerRadius: 28))
+                    .foregroundStyle(.white)
+                    .focusSection()
+                    .padding(24)
             }
+        }
+        .onPlayPauseCommand {
+            if phase == .racing { input.command(.remote, seat: sharedRemote ? 1 : 0) }
         }
         .modifier(TVRaceBack(coordinator: rig.coordinator))
-        .onPlayPauseCommand {
-            if phase == .racing { input.command(.remote, seat: lastSeat) }
-        }
-        .onChange(of: focus) { _, value in
-            switch value {
-            case let .camera(seat), let .boost(seat): lastSeat = seat
-            default: break
-            }
-        }
         .onChange(of: phase) { _, phase in
             if phase != .racing {
                 for seat in rig.dashboards.indices { input.release(seat) }
             }
             if phase == .results { focus = .rematch }
+            if phase == .countdown { focus = .boost }
         }
         .onChange(of: rig.dashboards.first?.myCar != nil) { _, present in
-            if present && phase != .results { focus = .boost(lastSeat) }
+            if present && phase != .results { focus = .boost }
         }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in input.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in input.refresh() }
-        .onChange(of: reduceMotion) { _, _ in
-            if scenePhase == .active { connect() }
-        }
         .onChange(of: scenePhase) { _, next in
             if next == .active { connect() } else { input.disconnect() }
         }
@@ -170,6 +152,79 @@ struct TVLocalArena: View {
 
     private func connect() {
         input.connect(rig.dashboards)
+    }
+
+    // There is intentionally only one focus stop for the remote. Select is
+    // always player one's button here, never a global interception of another
+    // control. Play/Pause goes straight to player two regardless of focus.
+    private var sharedBoost: some View {
+        VStack(spacing: 12) {
+            ForEach(rig.dashboards.indices, id: \.self) { seat in
+                let model = rig.dashboards[seat]
+                if let car = model.myCar {
+                    Group {
+                        if seat == 0 {
+                            Button { input.command(.remote, seat: 0) } label: {
+                                seatReadout(seat, meter: car.boostMeter)
+                            }
+                            .buttonStyle(SharedBoostKeyStyle())
+                            .focused($focus, equals: .boost)
+                            .accessibilityIdentifier("race-boost")
+                        } else {
+                            seatReadout(seat, meter: car.boostMeter)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityIdentifier("race-boost-2")
+                                .accessibilityAction { input.command(.remote, seat: 1) }
+                        }
+                    }
+                    .accessibilityLabel(input.boost.seats[seat] == nil
+                        ? "Player \(seat + 1) boost" : "Player \(seat + 1) stop boost")
+                    .accessibilityValue("\(BoostButtonView.percent(car.boostMeter)) percent")
+                    .accessibilityHint(seat == 0 ? "Press Select to toggle." : "Press Play Pause to toggle.")
+                    .onChange(of: model.canBoost) { _, ready in
+                        if !ready { input.release(seat) }
+                    }
+                    .onDisappear { input.release(seat) }
+                }
+            }
+        }
+        .padding(12)
+        .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 28))
+        .overlay {
+            if focus == .boost {
+                RoundedRectangle(cornerRadius: 28).strokeBorder(.white, lineWidth: 4)
+            }
+        }
+        .focusSection()
+        .padding(24)
+    }
+
+    private func seatReadout(_ seat: Int, meter: Float) -> some View {
+        let firing = input.boost.seats[seat] != nil
+        return HStack(spacing: 14) {
+            TVRacerBadge(seat: seat)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    Image(systemName: seat == 0 ? "circle.inset.filled" : "playpause.fill")
+                    Text(seat == 0 ? "Center" : "Play/Pause")
+                    if input.pads[seat] != nil { Text("· RT") }
+                }
+                .font(.system(size: 21, weight: .bold, design: .rounded))
+                HStack(spacing: 8) {
+                    Image(systemName: firing ? "flame.fill" : "bolt.fill")
+                    Text(firing ? "Stop boost" : meter > 0 ? "Boost" : "Charging")
+                    Spacer(minLength: 4)
+                    Text("\(BoostButtonView.percent(meter))%").monospacedDigit()
+                }
+                .font(.system(size: 23, weight: .black, design: .rounded))
+            }
+        }
+        .lineLimit(1)
+        .frame(width: 300, height: 88)
+        .padding(.horizontal, 14)
+        .foregroundStyle(firing ? Color.black : .white)
+        .background(firing ? (seat == 0 ? Color.yellow : .cyan) : .white.opacity(0.10),
+                    in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func boostButton(_ seat: Int, meter: Float) -> some View {
@@ -200,7 +255,7 @@ struct TVLocalArena: View {
         .accessibilityValue("\(percentage) percent")
         .accessibilityHint(pad ? "Press Play Pause or hold the right trigger to boost." : "Press Select or Play Pause to toggle boost.")
         .accessibilityIdentifier("race-boost")
-        .focused($focus, equals: .boost(seat))
+        .focused($focus, equals: .boost)
         .onChange(of: meter) { _, meter in
             if meter <= 0 { input.release(seat) }
         }

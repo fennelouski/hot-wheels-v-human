@@ -928,7 +928,7 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(button("Color, Blue", in: app).isSelected, "Switching benches must retain Player 2's paint")
         try select(app.buttons["tv-two-player-next"], in: app)
         try expect("Race Together must create controls for both local players", timeout: 30, in: app) {
-            app.buttons.matching(identifier: "race-boost").count == 2
+            app.buttons["race-boost"].exists && app.descendants(matching: .any)["race-boost-2"].firstMatch.exists
         }
         screenshot("TV18 - Race two local players on Apple TV")
         try leaveRace(in: app)
@@ -939,8 +939,98 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(button("Color, Blue", in: app).isSelected)
         try select(app.buttons["tv-two-player-next"], in: app)
         try expect("Starting Race Together again must create a fresh live rig", timeout: 30, in: app) {
-            app.buttons.matching(identifier: "race-boost").count == 2
+            app.buttons["race-boost"].exists && app.descendants(matching: .any)["race-boost-2"].firstMatch.exists
         }
+    }
+
+    func testSharedRemoteBoostsOnlyItsOwnDriverAndPinsBothUntilTheFlag() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        try enterWorkshop(app)
+        // Use a real World Tour track with time to try both keys.
+        for id in ["tv-home-track", "tvTrackSection-Worlds", "tvTrackWorld-day", "tvTrackSave"] {
+            try select(app.buttons[id], in: app)
+        }
+        try returnHome(app)
+        for id in ["tv-home-twoPlayer", "tv-two-player-next", "tv-two-player-next"] {
+            try select(app.buttons[id], in: app)
+        }
+        let remote = XCUIRemote.shared
+        let first = app.buttons["race-boost"].firstMatch
+        let second = app.descendants(matching: .any)["race-boost-2"].firstMatch
+        let top = app.descendants(matching: .any)["race-driver-inset"].firstMatch
+        let bottom = app.descendants(matching: .any)["race-driver-inset-2"].firstMatch
+        try expect("The shared remote must be ready without moving focus", timeout: 35, in: app) {
+            first.exists && first.hasFocus && second.exists && top.exists && bottom.exists
+        }
+        let one = try XCTUnwrap(top.value as? String)
+        let two = try XCTUnwrap(bottom.value as? String)
+        XCTAssertNotEqual(one, two)
+        XCTAssertFalse(app.buttons["race-reaction-cam"].exists)
+        XCTAssertEqual(top.frame.midX, bottom.frame.midX, accuracy: 1)
+        XCTAssertLessThan(top.frame.maxX, app.frame.width / 3)
+        XCTAssertLessThan(top.frame.maxY, bottom.frame.minY)
+        XCTAssertLessThan(bottom.frame.maxY, app.frame.height * 0.65)
+        settle(1) // Let both character meshes finish loading in the countdown.
+        screenshot("Two players - start")
+        try expect("Charge both cars", timeout: 20, in: app) {
+            boostPercent(first) >= 60 && boostPercent(second) >= 60
+        }
+        let charge1 = boostPercent(first)
+        let other2 = boostPercent(second)
+        remote.press(.select)
+        try expect("Center fires only the top driver", timeout: 3, in: app) {
+            top.value as? String == "\(one), Boosting" && bottom.value as? String == two
+        }
+        screenshot("Two players - Center")
+        XCTAssertLessThan(boostPercent(first), charge1)
+        XCTAssertGreaterThanOrEqual(boostPercent(second), other2)
+        if first.label.contains("stop") { remote.press(.select) }
+        try expect("Both drivers out of boost", in: app) { top.value as? String == one }
+        let charge2 = boostPercent(second)
+        let other1 = boostPercent(first)
+        remote.press(.playPause)
+        try expect("Play Pause fires only the bottom driver", timeout: 3, in: app) {
+            bottom.value as? String == "\(two), Boosting" && top.value as? String == one
+        }
+        screenshot("Two players - Play Pause")
+        XCTAssertLessThan(boostPercent(second), charge2)
+        XCTAssertGreaterThanOrEqual(boostPercent(first), other1)
+        if second.label.contains("stop") { remote.press(.playPause) }
+        try expect("Second driver out of boost", in: app) { bottom.value as? String == two }
+        remote.press(.menu)
+        XCTAssertTrue(app.buttons["Keep Racing"].firstMatch.waitForExistence(timeout: 3))
+        screenshot("Two players - Back")
+        remote.press(.select)
+        try expect("Keep Racing handles Select without launching a boost", in: app) {
+            !app.buttons["Keep Racing"].firstMatch.exists && top.value as? String == one &&
+                bottom.value as? String == two && first.hasFocus && !first.label.contains("stop")
+        }
+        try expect("Recharge both seats for simultaneous use", timeout: 12, in: app) {
+            boostPercent(first) >= 120 && boostPercent(second) >= 120
+        }
+        remote.press(.playPause)
+        remote.press(.select)
+        try expect("Both players can boost together", timeout: 2, in: app) {
+            top.value as? String == "\(one), Boosting" && bottom.value as? String == "\(two), Boosting"
+        }
+        screenshot("Two players - simultaneous")
+        remote.press(.select)
+        try expect("Center stops only the first boost", timeout: 2, in: app) {
+            top.value as? String == one && bottom.value as? String == "\(two), Boosting"
+        }
+        remote.press(.playPause)
+        let rematch = app.buttons["race-rematch"]
+        try expect("At results the two portraits and boost controls go away", timeout: 110, in: app) {
+            rematch.exists && !first.exists && !second.exists && !top.exists && !bottom.exists
+        }
+        try select(rematch, in: app)
+        try expect("Rematch restores the same two drivers with boost ready", timeout: 30, in: app) {
+            first.exists && first.hasFocus && second.exists && top.exists && bottom.exists &&
+                top.value as? String == one && bottom.value as? String == two
+        }
+        settle(1)
+        screenshot("Two players - rematch")
     }
 
     func testTV08BoostChargesAndTogglesWithSelectAndPlayPause() throws {

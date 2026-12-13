@@ -7,20 +7,30 @@ import SwiftUI
 struct TVDriverInset: View {
     let design: CarDesign
     let director: ReactionDirector?
+    var seat: Int? = nil
     @HWReduceMotion private var reduceMotion
     @State private var resting = ReactionDirector()
+
+    // Both local and nearby pairs use the fixed grid seats. A two-car
+    // benchmark or an AI rival is not a second person. Never follow rank.
+    static func pinned(_ racers: [RaceSession.Racer], mode: GameMode, phase: RacePhase) -> [RaceSession.Racer] {
+        guard [.countdown, .racing, .paused].contains(phase) else { return [] }
+        if mode == .twoPlayer, racers.count == 2, racers.allSatisfy({ !$0.isAI }) { return racers }
+        return (racers.first { !$0.isAI } ?? racers.first).map { [$0] } ?? []
+    }
 
     var body: some View {
         let driver = design.driver ?? DriverProfile.presets[0]
         let boosting = director?.boostEffectActive == true
         ReactionCamView(director: reduceMotion ? resting : (director ?? resting),
                         design: design, pinnedDriver: true, boostEffectOverride: boosting)
+            .overlay(alignment: .topLeading) {
+                if let seat { TVRacerBadge(seat: seat) }
+            }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Driver camera")
+            .accessibilityLabel(seat.map { Text("Player \($0 + 1) driver camera") } ?? Text("Driver camera"))
             .accessibilityValue(boosting ? Text("\(driver.name), Boosting") : Text(driver.name))
-            .accessibilityIdentifier("race-driver-inset")
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .accessibilityIdentifier(seat == 1 ? "race-driver-inset-2" : "race-driver-inset")
             .allowsHitTesting(false)
     }
 }

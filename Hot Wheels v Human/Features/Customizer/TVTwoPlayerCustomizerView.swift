@@ -9,8 +9,9 @@ struct TVTwoPlayerCustomizerView: View {
     @State private var second = CustomizerModel()
     @State private var player = 1
     @State private var seeded = false
-    @State private var firstDriver: DriverProfile?
-    @State private var secondDriver: DriverProfile?
+    // Picking the second driver's portrait must not replace the first
+    // player's selection when they return home or start the next build.
+    @State private var secondBench = AppModel()
     @State private var racing = false
 
     var body: some View {
@@ -21,21 +22,16 @@ struct TVTwoPlayerCustomizerView: View {
                 Spacer()
                 if player == 2 {
                     Button {
-                        secondDriver = appModel.raceDriver
-                        appModel.selectedDriver = firstDriver
                         player = 1
                     } label: { Label("Player 1", systemImage: "arrow.left") }
                     .buttonStyle(TVWorkshopButtonStyle())
                 }
                 Button {
                     if player == 1 {
-                        firstDriver = appModel.raceDriver
                         appModel.selectedDesign = first.design
-                        appModel.selectedDriver = secondDriver
                         player = 2
                     } else {
-                        secondDriver = appModel.raceDriver
-                        appModel.playerTwoDesign = second.design
+                        appModel.playerTwoDesign = secondBench.stampedRaceDesign(car: second.design)
                         racing = true
                     }
                 } label: {
@@ -48,7 +44,11 @@ struct TVTwoPlayerCustomizerView: View {
             .padding(.horizontal, 36)
             .focusSection()
             TVCustomizerView(model: player == 1 ? first : second, isPlayerTwo: player == 2)
+                .environment(player == 1 ? appModel : secondBench)
                 .id(player)
+                .onChange(of: secondBench.playerTwoDesign) { _, saved in
+                    if let saved { appModel.playerTwoDesign = secondBench.stampedRaceDesign(car: saved) }
+                }
         }
         .padding(.top, 20)
         .background(Color(red: 0.09, green: 0.10, blue: 0.16))
@@ -58,12 +58,17 @@ struct TVTwoPlayerCustomizerView: View {
             seeded = true
             if let design = appModel.selectedDesign { first.design = design }
             if let design = appModel.playerTwoDesign { second.design = design }
-            firstDriver = appModel.raceDriver
-            secondDriver = appModel.raceDriver
+            secondBench.selectedProfile = appModel.selectedProfile
+            secondBench.selectedBlueprint = appModel.selectedBlueprint
+            secondBench.selectedDesign = second.design
+            // Pick a distinct starter for the second bench only when it
+            // has no driver yet. Either player may still pick any racer.
+            secondBench.selectedDriver = appModel.playerTwoDesign?.driver
+                ?? DriverProfile.presets.first { $0.name != appModel.raceDriver.name }
         }
         .racePreview(isPresented: $racing,
-                     designs: [appModel.stampedRaceDesign(car: first.design, driver: firstDriver),
-                               appModel.stampedRaceDesign(car: second.design, driver: secondDriver)],
+                     designs: [appModel.stampedRaceDesign(car: first.design),
+                               secondBench.stampedRaceDesign(car: second.design)],
                      blueprint: appModel.raceBlueprint,
                      config: MatchConfig(mode: .twoPlayer))
     }

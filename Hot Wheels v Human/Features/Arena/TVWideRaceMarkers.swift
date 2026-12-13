@@ -88,7 +88,7 @@ final class TVWideRaceMarkers {
 
 /// Seat numbers, not race positions. Use the very same artwork for both
 /// the projected pin and the key on each nameplate.
-private struct TVRacerBadge: View {
+struct TVRacerBadge: View {
     let seat: Int
 
     var color: Color {
