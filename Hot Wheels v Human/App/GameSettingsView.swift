@@ -23,7 +23,11 @@ struct GameSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(32)
+            #if os(tvOS)
+            .frame(maxWidth: 1000, alignment: .leading)
+            #else
             .frame(maxWidth: 880, alignment: .leading)
+            #endif
             .frame(maxWidth: .infinity)
         }
         .background(Color(red: 0.09, green: 0.10, blue: 0.16).ignoresSafeArea())
@@ -62,7 +66,8 @@ struct GameSettingsView: View {
         return Button { preferences.tvChaseFraming = mode } label: {
             HStack(spacing: 12) {
                 Label(title, systemImage: icon)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Spacer(minLength: 6)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .accessibilityHidden(true)
