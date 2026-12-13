@@ -5,7 +5,7 @@ import Testing
 
 @MainActor
 struct BotGridTests {
-    @Test func oneThroughFourRacersKeepDistinctBodiesAndCharactersOnRematch() {
+    @Test func oneThroughFourRacersKeepDistinctBodiesAndCharactersOnRematch() throws {
         let player = PlayerInfo(id: UUID(), name: "Human", deviceRole: .iPad)
         for difficulty in [AIDifficulty.easy, .medium, .hard] {
             let leader = AIRoster.bot(for: difficulty)
