@@ -62,6 +62,14 @@ struct TVRaceBrowser: View {
         .background(Color(red: 0.065, green: 0.08, blue: 0.14).ignoresSafeArea())
     }
 
+    private func personal(_ index: Int) -> Bool {
+        switch kind {
+        case .track: !TrackBlueprint.starters.contains { $0.blueprint.trackId == deck.tracks[index].blueprint.trackId }
+        case .car: !CarDesign.presets.contains { $0.id == deck.cars[index].id }
+        case .driver: !DriverProfile.presets.contains { $0.id == deck.drivers[index].id }
+        }
+    }
+
     private func choice(_ index: Int) -> some View {
         let selected = selection == index
         return Button {
@@ -79,16 +87,23 @@ struct TVRaceBrowser: View {
                                 .font(.system(size: 30)).foregroundStyle(.yellow, .black).padding(10)
                         }
                     }
-                Text(name(index))
-                    .font(.system(size: 26, weight: .heavy, design: .rounded))
-                    .lineLimit(2).minimumScaleFactor(0.73)
-                    .multilineTextAlignment(.center).frame(height: 58)
+                HStack(spacing: 8) {
+                    if personal(index) {
+                        Image(systemName: "person.crop.circle.fill")
+                    }
+                    Text(name(index))
+                        .lineLimit(2).minimumScaleFactor(0.73)
+                        .multilineTextAlignment(.center)
+                }
+                .font(.system(size: 26, weight: .heavy, design: .rounded))
+                .frame(height: 58)
             }
             .padding(.vertical, 14)
         }
         .buttonStyle(TVWorkshopButtonStyle(selected: selected, cornerRadius: 22))
         .focused($focus, equals: index)
         .accessibilityLabel(name(index))
+        .accessibilityValue(personal(index) ? "From your workshop" : "Starter")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("tv-browser-\(kind.rawValue)-\(index)")
     }
@@ -103,6 +118,7 @@ struct TVRaceBrowser: View {
                     Label(theme.displayName, systemImage: theme.symbol)
                     Spacer()
                     Text("\(plan.segments.count) pcs")
+                        .padding(.trailing, selection == index ? 42 : 0)
                 }
                 .font(.system(size: 18, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
@@ -113,7 +129,17 @@ struct TVRaceBrowser: View {
         case .car:
             CarSwatchView(design: deck.cars[index], size: 126)
         case .driver:
-            DriverGridAvatar(driver: deck.drivers[index]).frame(width: 128, height: 128)
+            let driver = deck.drivers[index]
+            DriverGridAvatar(driver: driver)
+                .frame(width: 106, height: 106)
+                .padding(5)
+                .background(Color(hex: driver.suitColorHex), in: Circle())
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "tshirt.fill")
+                        .font(.system(size: 28))
+                        .foregroundStyle(Color(hex: driver.suitColorHex))
+                        .padding(8).background(.black.opacity(0.85), in: Circle())
+                }
         }
     }
 }
