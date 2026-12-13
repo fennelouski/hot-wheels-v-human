@@ -467,10 +467,9 @@ final class RaceCoordinator {
             config.mode = .twoPlayer
             config.aiDifficulty = nil
         } else if config.mode == .onePlayer, let difficulty = config.aiDifficulty {
-            let first = AIRoster.bot(for: difficulty)
-            let bots = [first] + AIRoster.bots.filter { $0.id != first.id }
             let count = min(maxPlayers - entries.count, max(0, config.opponentCount ?? 1))
-            for (slot, bot) in bots.prefix(count).enumerated() {
+            let bots = AIRoster.lineup(for: difficulty, count: count, avoiding: entries.map(\.1))
+            for (slot, bot) in bots.enumerated() {
                 entries.append((AIRoster.playerIDs[slot], bot))
             }
         }

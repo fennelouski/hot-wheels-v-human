@@ -68,7 +68,7 @@ nonisolated enum AIBoostPolicy {
     }
 }
 
-/// Pre-built robotic cars for 1P mode — Kenney karts, factory liveries.
+/// Pre-built rivals for 1P mode. Use open cars with one explicit driver each.
 /// Same physics tables as everyone else — no stat bonuses; what the bot
 /// gets instead is the rubber band above (`pace`).
 nonisolated enum AIRoster {
@@ -83,15 +83,40 @@ nonisolated enum AIRoster {
         CarDesign(id: UUID(uuidString: "B0700000-0000-0000-0000-000000000001")!,
                   name: "Oobi-Bot", chassis: .balancedFormula, tires: .standard,
                   paint: PaintSpec(colorHex: "#22CC88", finish: .metallic),
-                  modelOverride: "kart-oobi"),
+                  modelOverride: "race",
+                  partColors: [CarPaintSlot.wheels: "#14354F"],
+                  livery: LiverySpec(pattern: .racingStripes, colorHex: "#FFE984", scale: 1),
+                  driver: DriverProfile(id: UUID(uuidString: "D0700000-0000-0000-0000-000000000001")!,
+                                        name: "Oobi-Bot",
+                                        helmetColorHex: "#FDD551", suitColorHex: "#22CC88",
+                                        skinToneHex: "#AB6849", hair: .character,
+                                        pantsColorHex: "#173655", glasses: .round,
+                                        bodyType: .woman, characterVariant: "b")),
         CarDesign(id: UUID(uuidString: "B0700000-0000-0000-0000-000000000002")!,
                   name: "Zapp", chassis: .superlightDrift, tires: .slickRacing,
                   paint: PaintSpec(colorHex: "#CC22CC", finish: .metallic),
-                  modelOverride: "kart-oozi"),
+                  modelOverride: "vehicle-speedster",
+                  partColors: [CarPaintSlot.wheels: "#281C46"],
+                  livery: LiverySpec(pattern: .lightningBolt, colorHex: "#83F5FF", scale: 1),
+                  driver: DriverProfile(id: UUID(uuidString: "D0700000-0000-0000-0000-000000000002")!,
+                                        name: "Zapp",
+                                        helmetColorHex: "#00D4F8", suitColorHex: "#CC22CC",
+                                        skinToneHex: "#FFD094", hair: .character,
+                                        hairColorHex: "#FFB523", eyeColorHex: "#2F1B51",
+                                        pantsColorHex: "#3A164D",
+                                        glasses: .sunglasses, bodyType: .man, characterVariant: "d")),
         CarDesign(id: UUID(uuidString: "B0700000-0000-0000-0000-000000000003")!,
                   name: "Crusher", chassis: .heavyMuscle, tires: .grippyOffroad,
                   paint: PaintSpec(colorHex: "#CC4422", finish: .metallic),
-                  modelOverride: "kart-oodi"),
+                  modelOverride: "vehicle-suv",
+                  partColors: [CarPaintSlot.wheels: "#221D2B"],
+                  livery: LiverySpec(pattern: .zigzag, colorHex: "#FFC43F", scale: 1),
+                  driver: DriverProfile(id: UUID(uuidString: "D0700000-0000-0000-0000-000000000003")!,
+                                        name: "Crusher",
+                                        helmetColorHex: "#F85C23", suitColorHex: "#CC4422",
+                                        skinToneHex: "#DB9063", hair: .character,
+                                        pantsColorHex: "#222337", hat: .headphones, hatColorHex: "#FFB321",
+                                        bodyType: .man, characterVariant: "b")),
     ]
 
     static func bot(for difficulty: AIDifficulty) -> CarDesign {
@@ -99,6 +124,41 @@ nonisolated enum AIRoster {
         case .easy: bots[0]
         case .medium: bots[1]
         case .hard: bots[2]
+        }
+    }
+
+    /// Keep the difficulty leader and wire slots stable. Reserve every opponent's
+    /// look before resolving conflicts so a replacement never displaces a teammate.
+    /// Compare rendered assets, not IDs: a custom save can reuse any preset mesh.
+    static func lineup(for difficulty: AIDifficulty, count: Int, avoiding cars: [CarDesign]) -> [CarDesign] {
+        let first = bot(for: difficulty)
+        let selected = ([first] + bots.filter { $0.id != first.id }).prefix(max(0, count))
+        let takenCars = Set(cars.map(\.modelName))
+        let takenDrivers = Set(cars.map { ($0.driver ?? DriverProfile.presets[0]).rosterName })
+        var models = takenCars.union(selected.map(\.modelName))
+        var drivers = takenDrivers.union(selected.compactMap { $0.driver?.rosterName })
+
+        return selected.map { original in
+            var rival = original
+            if takenCars.contains(original.modelName) {
+                // Four open bodies for a four-seat grid. A duplicate always
+                // leaves at least one of these available.
+                let spares = bots.map(\.modelName) + ["tractor"]
+                if let spare = spares.first(where: { !models.contains($0) }) {
+                    rival.modelOverride = spare
+                    models.insert(spare)
+                }
+            }
+            if var driver = original.driver, takenDrivers.contains(driver.rosterName) {
+                for variant in (driver.bodyType ?? .man).variants {
+                    driver.characterVariant = variant
+                    if drivers.insert(driver.rosterName).inserted {
+                        rival.driver = driver
+                        break
+                    }
+                }
+            }
+            return rival
         }
     }
 

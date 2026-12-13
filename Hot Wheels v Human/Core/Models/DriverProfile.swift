@@ -195,7 +195,7 @@ extension DriverProfile {
     /// Clamped here rather than at the picker so a saved profile, an old
     /// peer's message, or a body-type switch can't put a body in a variant it
     /// isn't allowed (today: the bearded man as a boy).
-    var rosterName: String {
+    nonisolated var rosterName: String {
         let body = bodyType ?? .man
         var variant = characterVariant ?? body.defaultVariant
         if !body.variants.contains(variant) { variant = body.defaultVariant }

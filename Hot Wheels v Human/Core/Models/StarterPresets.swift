@@ -304,7 +304,7 @@ extension DriverProfile {
     /// Starter characters — every color comes from DriverPalette (unit-tested)
     /// and together they show off hair styles, hats, and glasses so the
     /// character-select screen doubles as a "look what you can make" gallery.
-    static let presets: [DriverProfile] = [
+    nonisolated static let presets: [DriverProfile] = [
         preset(1, "Ace", body: .man, skin: "#E0AC69", hair: .character, hairColor: "#1C1C1E",
                eyes: "#3B2716", shirt: "#FFD500", pants: "#2266FF",
                helmet: "#FF3B30", hat: HatStyle.none, hatColor: "#FF3B30", glasses: GlassesStyle.none),
@@ -325,7 +325,7 @@ extension DriverProfile {
                helmet: "#8E44AD", hat: HatStyle.none, hatColor: "#FFD500", glasses: GlassesStyle.none),
     ]
 
-    private static func preset(_ n: Int, _ name: String, body: BodyType, skin: String,
+    private nonisolated static func preset(_ n: Int, _ name: String, body: BodyType, skin: String,
                                hair: HairStyle, hairColor: String, eyes: String,
                                shirt: String, pants: String,
                                helmet: String, hat: HatStyle, hatColor: String,

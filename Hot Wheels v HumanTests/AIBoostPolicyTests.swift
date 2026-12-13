@@ -104,7 +104,9 @@ struct AIBoostPolicyTests {
     @Test func rosterCoversEveryDifficulty() {
         for difficulty in [AIDifficulty.easy, .medium, .hard] {
             let bot = AIRoster.bot(for: difficulty)
-            #expect(bot.modelOverride?.hasPrefix("kart-") == true)
+            #expect(bot.driver != nil)
+            #expect(!RaceTuning.closedCabModels.contains(bot.modelName))
+            #expect(AIRoster.voiceKey(for: bot) != nil)
         }
     }
 }
