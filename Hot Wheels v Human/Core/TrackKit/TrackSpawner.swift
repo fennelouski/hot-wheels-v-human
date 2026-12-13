@@ -54,7 +54,9 @@ enum TrackSpawner {
         root.name = "track"
 
         for (pi, piece) in layout.pieces.enumerated() {
-            let model = try await assets.entity(named: piece.definition.modelName)
+            let type = piece.definition.type
+            let native = type == .rampJump || type == .bump || piece.definition.laneHalfWidth == 0
+            let model = native ? try await assets.entity(named: piece.definition.modelName) : Entity()
             model.name = "piece-\(piece.index)-\(piece.definition.type.rawValue)"
             model.position = piece.modelPosition
             model.orientation = simd_quatf(angle: piece.modelYaw, axis: [0, 1, 0])
@@ -79,6 +81,9 @@ enum TrackSpawner {
                 // gameplay, so chaos mode collides with the real hump rather
                 // than a flat slab it would sink through.
                 try await addStaticCollision(to: model)
+                // Retain every collision component of the imported lip;
+                // only replace its visible surface.
+                for node in allDescendants(of: model) { node.components.remove(ModelComponent.self) }
             case .loop, .loopLeft:
                 root.addChild(splineCollision(for: piece, index: pi,
                                               lanes: layout.lanes, width: WideLoop.isWide(piece.definition.modelName) ? 0.4 : 0.2))
@@ -90,11 +95,11 @@ enum TrackSpawner {
                 root.addChild(bedCollision(for: piece))
             }
             let next = pi + 1 < layout.pieces.count ? layout.pieces[pi+1].definition.type : nil
-            SkyweaverFinish.applyTrackMaterial(to: model)
+            try await RoadRenderer.add(to:model, piece:piece)
             if layout.trackFinish == "skyweaver" {
                 try SkyweaverFinish.dress(model, pieceAt: pi, in: layout)
             }
-            if let arrows = TrackArrows.stencil(for: piece, before: next) { model.addChild(arrows) }
+            if piece.style.decal == .auto, let arrows = TrackArrows.stencil(for: piece, before: next) { model.addChild(arrows) }
             root.addChild(model)
 
             if let overlayName = piece.definition.overlayModelName {
@@ -131,6 +136,7 @@ enum TrackSpawner {
                                      under: piece.entryLevel, in: layout.pieces)
                 for level in base..<piece.entryLevel {
                     let leg = try await assets.entity(named: legModel)
+                    if let paint = piece.style.support { SkyweaverFinish.applyTrackMaterial(to:leg,paint:paint) }
                     leg.name = "support-\(piece.index)-\(level)"
                     // Exact level heights, so the top of the stack MEETS the
                     // bed it holds up (the models are one level tall, base at

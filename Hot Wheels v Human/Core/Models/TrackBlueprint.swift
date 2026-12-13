@@ -9,6 +9,37 @@
 
 import Foundation
 
+/// Value semantics make one undo restore the road and every local accent.
+/// Missing fields on old tracks keep the kit finish and stock stunt marks.
+nonisolated struct RoadStyle: Codable, Hashable, Sendable {
+    enum Paint: String, Codable, CaseIterable, Sendable {
+        case orange, cherry, lemon, mint, ocean, violet, chalk, ink
+        var rgb: UInt32 {
+            switch self {
+            case .orange: 0xFA5E0B
+            case .cherry: 0xDE2346
+            case .lemon: 0xFFCE2F
+            case .mint: 0x14C6AE
+            case .ocean: 0x1953C7
+            case .violet: 0x884DD7
+            case .chalk: 0xFFF4D8
+            case .ink: 0x15213E
+            }
+        }
+        var contrast: Self { switch self {
+        case .orange, .lemon, .mint, .chalk: .ink
+        default: .chalk
+        } }
+    }
+    enum Lines: String, Codable, CaseIterable, Sendable { case off, center, edges, twin }
+    enum Decal: String, Codable, CaseIterable, Sendable { case auto, off, arrows, checks, bolt }
+    var road: Paint = .orange
+    var guardrail: Paint = .orange
+    var support: Paint?
+    var lines: Lines = .off
+    var decal: Decal = .auto
+}
+
 nonisolated struct SegmentSpec: Codable, Equatable, Sendable {
     var index: Int
     var type: PieceType
@@ -25,6 +56,7 @@ nonisolated struct SegmentSpec: Codable, Equatable, Sendable {
     /// Missing on historical zero-run rings. Never silently move a saved
     /// turn, crossing, finish line or portal to accommodate a longer mould.
     var wideLoop: Bool?
+    var roadOverride: RoadStyle?
 
     init(index: Int, type: PieceType, portalX: Float? = nil, portalZ: Float? = nil,
          isGhost: Bool? = nil) {
@@ -64,6 +96,7 @@ nonisolated struct TrackBlueprint: Codable, Equatable, Sendable {
     /// Optional molded parts and printed markings on a starter. This follows
     /// Save a copy independently of its ID; unknown finishes use stock pieces.
     var trackFinish: String?
+    var roadStyle: RoadStyle?
 
     /// Phase 1 hardcoded demo: straight–loop–curve–finish (BUILD-ORDER P1 DoD).
     static let demo = TrackBlueprint(

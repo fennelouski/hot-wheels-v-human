@@ -27,7 +27,8 @@ enum TrackArrows {
         guard piece.definition.type == .straight, !piece.isGhost, piece.entryLevel >= 0 else { return nil }
         let stunt = next == .rampJump || next?.isLoop == true
         guard (stunt || piece.entryLevel > 0), let mesh = stencil else { return nil }
-        let color = stunt ? UIColor(red: 1, green: 0.92, blue: 0.2, alpha: 1) : .white
+        let stock = stunt ? UIColor(red: 1, green: 0.92, blue: 0.2, alpha: 1) : .white
+        let color = piece.style.road == .orange ? stock : piece.style.road.contrast.tint
         let arrows = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: color)])
         arrows.name = "forward-marks"
         arrows.position = piece.entryPosition - piece.modelPosition

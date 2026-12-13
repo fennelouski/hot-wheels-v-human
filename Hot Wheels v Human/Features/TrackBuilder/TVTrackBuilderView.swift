@@ -7,13 +7,14 @@ import SwiftData
 struct TVTrackBuilderView: View {
     private enum Section: String, CaseIterable, Identifiable {
         case pieces = "Pieces", decorations = "Decorate", worlds = "Worlds"
-        case camera = "Camera", library = "Library"
+        case style = "Style", camera = "Camera", library = "Library"
         var id: Self { self }
         var symbol: String {
             switch self {
             case .pieces: "wrench.and.screwdriver.fill"
             case .decorations: "paintbrush.fill"
             case .worlds: "globe.americas.fill"
+            case .style: "paintpalette.fill"
             case .camera: "viewfinder"
             case .library: "books.vertical.fill"
             }
@@ -79,6 +80,9 @@ struct TVTrackBuilderView: View {
         .padding(24)
         .background(Color(red: 0.09, green: 0.10, blue: 0.16).ignoresSafeArea())
         .foregroundStyle(.white)
+        .onChange(of: model.styleIndex) { _, index in
+            if let index { controls.selectedPiece = index }
+        }
         .onChange(of: model.types.count) { _, count in
             if let index = controls.selectedPiece, index >= count { controls.selectedPiece = nil }
         }
@@ -158,6 +162,7 @@ struct TVTrackBuilderView: View {
         case .pieces: pieceInspector
         case .decorations: decorationInspector
         case .worlds: worldInspector
+        case .style: RoadStylePanel(model:model)
         case .camera: cameraInspector
         case .library: libraryInspector
         }
@@ -487,14 +492,16 @@ struct TVTrackBuilderView: View {
     private var footer: some View {
         HStack(spacing: 20) {
             action("Undo", symbol: "arrow.uturn.backward", id: "tvTrackUndo") {
+                if section == .style { model.undoPaint(); return }
                 model.removeLast()
                 controls.selectedPiece = model.types.count - 1
                 movingCursor = false
             }
-            .disabled(model.types.count <= 1)
+            .disabled(section == .style ? !model.canUndoPaint : model.types.count <= 1)
             action("Clear", symbol: "trash", id: "tvTrackClear") { clearing = true }
             action("Shuffle", symbol: "dice.fill", id: "tvTrackShuffle") {
                 model.shuffle()
+                if section == .style { model.styleIndex = 0 }
                 controls.selectedPiece = nil
                 controls.resetCamera()
                 movingCursor = false
@@ -537,7 +544,9 @@ struct TVTrackBuilderView: View {
     }
 
     private func selectSection(_ next: Section) {
+        if section == .style { controls.selectedPiece = model.styleIndex }
         section = next
+        model.styleIndex = next == .style ? (controls.selectedPiece ?? 0) : nil
         movingCursor = false
         model.decorating = next == .decorations
         if !model.decorating {
@@ -627,6 +636,7 @@ struct TVTrackBuilderView: View {
 
     private func clearTrack() {
         model.clear()
+        if section == .style { model.styleIndex = 0 }
         controls.selectedPiece = nil
         controls.resetCamera()
         movingCursor = false

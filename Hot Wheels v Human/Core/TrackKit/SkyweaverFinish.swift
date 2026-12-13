@@ -11,8 +11,8 @@ enum SkyweaverFinish {
 
     /// One injected plastic compound for the entire running surface, including
     /// elevated decks. Stunt landmarks are separate snap-on parts.
-    static func applyTrackMaterial(to root: Entity) {
-        let color = UIColor(red: 0.98, green: 0.37, blue: 0.045, alpha: 1)
+    static func applyTrackMaterial(to root: Entity, paint: RoadStyle.Paint) {
+        let color = paint.tint
         let finish = SimpleMaterial(color: color, roughness: 0.36, isMetallic: false)
         func tint(_ node: Entity) {
             if var model = node.components[ModelComponent.self] {
@@ -59,7 +59,7 @@ enum SkyweaverFinish {
                 trim.rod([x,0.045,0.53], [x,0.395,0.53], 0.021, .ink)
                 trim.box([x * 1.43,0.347,0.53], [0.2,0.127,0.034], .coral)
             }
-        case .straight where previous == .rampJump:
+        case .straight where previous == .rampJump && piece.style.decal == .auto:
             for x: Float in [-0.134, 0.134] {
                 trim.box([x,0.013,0.4], [0.034,0.004,0.76], .shell)
             }
@@ -71,6 +71,9 @@ enum SkyweaverFinish {
         }
         guard !trim.faces.isEmpty else { return }
         let trimEntity = try MidwayFactory.assemble(trim, finish: .carnival)
+        if type == .straight, piece.entryLevel >= 3, let paint = piece.style.support {
+            applyTrackMaterial(to:trimEntity,paint:paint)
+        }
         trimEntity.name = "skyweaver-trim"
         trimEntity.position = -piece.definition.modelOffset
         model.addChild(trimEntity)

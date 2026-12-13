@@ -21,7 +21,7 @@ struct TrackBuilderView: View {
     @Environment(\.modelContext) private var modelContext
 
     @State private var model = TrackBuilderModel()
-    @State private var savedName: String?
+    @State private var savedBlueprint: TrackBlueprint?
     @State private var previewing = false
     @State private var mapExpanded = false
     @State private var showingWorlds = false
@@ -37,6 +37,22 @@ struct TrackBuilderView: View {
                 Label("Track Builder", systemImage: "wrench.and.screwdriver.fill")
                     .font(.system(size: 36, weight: .heavy, design: .rounded))
                 worldChip
+                Button {
+                    if model.styleIndex != nil { model.styleIndex = nil }
+                    else {
+                        showingWorlds = false
+                        model.decorating = false
+                        model.movingIndex = nil
+                        model.placingModel = nil
+                        model.styleIndex = 0
+                    }
+                } label: {
+                    Label(model.styleIndex == nil ? "Style" : "Done",systemImage:"paintpalette.fill")
+                        .font(.system(size:19,weight:.bold,design:.rounded))
+                        .frame(minHeight:44)
+                }
+                .disabled(model.placingPortalIndex != nil)
+                .accessibilityIdentifier("roadStyle")
                 Spacer()
                 Text("\(model.types.count) \(model.types.count == 1 ? "piece" : "pieces")")
                     .font(.system(size: 22, weight: .semibold, design: .rounded))
@@ -49,10 +65,11 @@ struct TrackBuilderView: View {
             }
             .padding(.horizontal, 20)
 
+            HStack(spacing:0) {
             TrackBuilder3DView(model: model)
                 .frame(maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 20))
-                .overlay(alignment: .topTrailing) { miniMap }
+                .overlay(alignment: .topTrailing) { if !model.inspectPort { miniMap } }
                 .overlay(alignment: .bottom) {
                     // World strip beats the preset row — it only shows
                     // while the kid is actively picking a world.
@@ -98,8 +115,18 @@ struct TrackBuilderView: View {
                     }
                 }
                 .padding(.horizontal, 16)
+                if model.styleIndex != nil {
+                    ScrollView { RoadStylePanel(model:model) }
+                        .frame(width:360)
+                        .padding(.horizontal,12)
+                        .background(.white.opacity(0.04), in:RoundedRectangle(cornerRadius:20))
+                        .padding(.trailing,16)
+                }
+            }
 
-            if model.decorating {
+            if model.styleIndex != nil {
+                EmptyView()
+            } else if model.decorating {
                 DecorPaletteView(model: model)
             } else {
                 PiecePaletteView(model: model)
@@ -127,13 +154,15 @@ struct TrackBuilderView: View {
                 .buttonStyle(.bordered)
                 .tint(model.decorating ? .orange : nil)
                 .accessibilityIdentifier("decorateToggle")
+                .disabled(model.styleIndex != nil)
                 toolButton("Undo", systemImage: "arrow.uturn.backward") {
-                    model.decorating ? model.removeLastScenery() : model.removeLast()
+                    if model.styleIndex != nil { model.undoPaint() }
+                    else { model.decorating ? model.removeLastScenery() : model.removeLast() }
                 }
                 toolButton("Clear", systemImage: "trash") { model.clear() }
                 toolButton("Shuffle", systemImage: "dice.fill") {
                     model.shuffle()
-                    savedName = nil
+                    savedBlueprint = nil
                 }
                 Spacer()
                 // Drive the track you're looking at — no save, no backing
@@ -143,10 +172,10 @@ struct TrackBuilderView: View {
                     previewing = true
                 }
                 .disabled(!model.isRaceable)
-                SaveItButton(saved: savedName != nil) {
+                SaveItButton(saved: savedBlueprint == model.blueprint) {
                     let name = "Track \(Int.random(in: 100...999))"
                     if model.save(named: name, into: modelContext, appModel: appModel) {
-                        savedName = name
+                        savedBlueprint = model.blueprint
                     } else {
                         saveFailed = true
                     }
@@ -158,8 +187,6 @@ struct TrackBuilderView: View {
         }
         .background(Color(red: 0.09, green: 0.10, blue: 0.16))
         .foregroundStyle(.white)
-        .onChange(of: model.types) { savedName = nil }
-        .onChange(of: model.scenery) { savedName = nil }
         .alert("Couldn't save this track", isPresented: $saveFailed) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -308,7 +335,7 @@ struct TrackBuilderView: View {
     private func trackChip(name: String, blueprint: TrackBlueprint, saved: Bool) -> some View {
         Button {
             model.load(preset: blueprint)
-            savedName = nil
+            savedBlueprint = nil
         } label: {
             VStack(spacing: 4) {
                 TrackCanvasView(layout: TrackLayoutSolver.solve(blueprint), isThumbnail: true)

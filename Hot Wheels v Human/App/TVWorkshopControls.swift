@@ -5,10 +5,11 @@ import SwiftUI
 struct TVWorkshopButtonStyle: ButtonStyle {
     var selected = false
     var cornerRadius: CGFloat = 16
+    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
         Surface(label: configuration.label, pressed: configuration.isPressed,
-                selected: selected, cornerRadius: cornerRadius)
+                selected: selected, cornerRadius: cornerRadius, compact: compact)
     }
 
     private struct Surface: View {
@@ -16,6 +17,7 @@ struct TVWorkshopButtonStyle: ButtonStyle {
         let pressed: Bool
         let selected: Bool
         let cornerRadius: CGFloat
+        let compact: Bool
         @Environment(\.isFocused) private var focused
         @Environment(\.isEnabled) private var enabled
         @HWReduceMotion private var reduceMotion
@@ -23,8 +25,8 @@ struct TVWorkshopButtonStyle: ButtonStyle {
         var body: some View {
             label
                 .font(.system(size: 22, weight: .bold, design: .rounded))
-                .frame(minWidth: 60, minHeight: 60)
-                .padding(.horizontal, 14)
+                .frame(minWidth: compact ? 54 : 60, minHeight: compact ? 54 : 60)
+                .padding(.horizontal, compact ? 4 : 14)
                 .foregroundStyle(selected ? Color.black : .white)
                 .background(selected ? Color.yellow : .white.opacity(0.10),
                             in: RoundedRectangle(cornerRadius: cornerRadius))

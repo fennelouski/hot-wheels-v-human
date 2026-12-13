@@ -22,6 +22,7 @@ nonisolated struct PlacedPiece: Sendable {
     /// Invisible-when-asked piece. Geometry is identical either way — only
     /// TrackSpawner (and the builder's map) care.
     var isGhost = false
+    var style = RoadStyle()
 
     /// Where the model itself goes.
     var modelPosition: SIMD3<Float> { entryPosition + rotated(definition.modelOffset, by: entryYaw) }
@@ -118,7 +119,8 @@ nonisolated enum TrackLayoutSolver {
             pieces.append(PlacedPiece(
                 index: segment.index, definition: def,
                 entryPosition: position, entryYaw: yaw, entryLevel: level,
-                isGhost: segment.isGhost ?? false))
+                isGhost: segment.isGhost ?? false,
+                style: segment.roadOverride ?? blueprint.roadStyle ?? RoadStyle()))
             position += rotated(def.exitOffset, by: yaw)
             yaw += def.headingChange
             level += def.elevationDelta

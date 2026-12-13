@@ -45,6 +45,10 @@ struct TrackBuilder3DView: View {
             // camera math (iOS tap values are 2D).
             .gesture(SpatialTapGesture().targetedToAnyEntity()
                 .onEnded { value in
+                    if model.styleIndex != nil {
+                        if let piece = TrackSpawner.pieceIndex(of: value.entity) { model.styleIndex = piece }
+                        return
+                    }
                     if let index = SceneryPlacer.itemIndex(of: value.entity) {
                         if model.movingIndex == index {
                             // Second tap on the held item spins it.
@@ -263,12 +267,19 @@ struct TrackBuilder3DView: View {
                 }
             }
             if let marker = root.findEntity(named: "remote-piece-selection") {
-                if let index = remote?.selectedPiece, layout.pieces.indices.contains(index) {
+                if let index = model.styleIndex ?? remote?.selectedPiece, layout.pieces.indices.contains(index) {
                     let piece = layout.pieces[index]
                     marker.position = [(piece.worldFootprint.minX + piece.worldFootprint.maxX) / 2,
                                        piece.entryPosition.y + 0.055,
                                        (piece.worldFootprint.minZ + piece.worldFootprint.maxZ) / 2]
-                    marker.isEnabled = true
+                    if model.styleIndex != nil {
+                        let first = layout.lanes.pieceStartIndices[index]
+                        let end = index+1 < layout.pieces.count
+                            ? layout.lanes.pieceStartIndices[index+1] : layout.lanes.center.count
+                        marker.position = layout.lanes.center[(first + end)/2] + [0,0.15,0]
+                        marker.scale = [0.31,3,0.31]
+                    } else { marker.scale = .one }
+                    marker.isEnabled = !model.inspectPort
                 } else {
                     marker.isEnabled = false
                 }
@@ -280,7 +291,7 @@ struct TrackBuilder3DView: View {
             // so the picked world is part of the key.
             let floating = RaceTuning.groundlessThemes.contains(
                 RaceTuning.resolvedThemeName(model.worldTheme, for: nil))
-            let key = "track-\(model.types.hashValue)-\(model.portalExits.hashValue)"
+            let key = "track-\(layout.pieces.map(\.style).hashValue)-\(model.types.hashValue)-\(model.portalExits.hashValue)"
                 + "-\(model.ghostIndices.hashValue)-\(layout.pieces.filter { WideLoop.isWide($0.definition.modelName) }.map(\.index))-\(floating)-\(layout.trackFinish ?? "stock")"
             if let holder = root.children.first(where: {
                     $0.name.hasPrefix("track-") || $0.name.hasPrefix("building-track-") }),
@@ -393,7 +404,14 @@ struct TrackBuilder3DView: View {
                 layout: layout, azimuth: remote?.azimuth ?? azimuth,
                 elevation: remote?.elevation ?? elevation,
                 zoom: remote?.zoom ?? zoom, pan: remote?.pan ?? pan)
-            camera.look(at: target, from: target + offset, relativeTo: nil)
+            if model.inspectPort, let i = model.styleIndex, layout.pieces.indices.contains(i) {
+                let piece = layout.pieces[i]
+                let port = piece.entryPosition
+                let eye = port + rotated([0.77, 0.64, -0.46], by:piece.entryYaw)
+                camera.look(at: port, from: eye, relativeTo: nil)
+            } else {
+                camera.look(at: target, from: target + offset, relativeTo: nil)
+            }
         }
     }
 }

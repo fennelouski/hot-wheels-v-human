@@ -47,12 +47,52 @@ final class WorkshopTryItUITests: XCTestCase {
     }
 
     @MainActor
+    func testSkyweaverStyle() throws {
+        let app = launch("--trackbuilder")
+        tap(app, "Skyweaver")
+        XCTAssertTrue(app.staticTexts["53 pieces"].waitForExistence(timeout: 8))
+        settle(seconds: 3)
+        snap(app, "Skyweaver iPad orange")
+        app.buttons["roadStyle"].tap()
+        for id in ["Road-ocean","Guards-lemon","Supports-cherry","lines-edges","decal-arrows","apply"] {
+            app.buttons["style-" + id].tap()
+        }
+        settle(seconds: 2)
+        snap(app, "Skyweaver iPad paint")
+        app.buttons["style-next"].tap()
+        app.buttons["style-Road-cherry"].tap()
+        XCTAssertTrue(app.staticTexts["Custom"].exists)
+        app.buttons["style-reset"].tap()
+        XCTAssertTrue(app.staticTexts["Track style"].exists)
+        app.buttons["style-undo"].tap()
+        XCTAssertTrue(app.staticTexts["Custom"].exists)
+        app.buttons["style-undo"].tap()
+        app.buttons["style-inspect"].tap()
+        for i in 2...28 {
+            app.buttons["style-next"].tap()
+            if [10,11,13,17,24,28].contains(i) {
+                settle(seconds: 1)
+                snap(app, "Skyweaver iPad joint " + String(i))
+            }
+        }
+        app.buttons["roadStyle"].tap()
+        settle(seconds: 2)
+        snap(app, "Skyweaver iPad blue")
+        runShowcase(app)
+    }
+
+    @MainActor
     func testSkyweaverRace() throws {
         let app = launch("--trackbuilder")
         tap(app, "Skyweaver")
         XCTAssertTrue(app.staticTexts["53 pieces"].waitForExistence(timeout: 8))
         settle(seconds: 4)
         snap(app, "Skyweaver iPad overview")
+        runShowcase(app)
+    }
+
+    @MainActor
+    private func runShowcase(_ app: XCUIApplication) {
         let race = button(app, "Race it")
         XCTAssertTrue(race.isEnabled)
         race.tap()
@@ -69,6 +109,8 @@ final class WorkshopTryItUITests: XCTestCase {
         snap(app, "Skyweaver iPad finish")
         closeCover(app)
         XCTAssertTrue(app.staticTexts["53 pieces"].waitForExistence(timeout: 10))
+        settle(seconds: 2)
+        snap(app,"Skyweaver iPad returned")
     }
 
     @MainActor

@@ -68,7 +68,7 @@ struct TrackCanvasView: View {
                     context.stroke(road, with: .color(.black.opacity(0.85)),
                                    style: StrokeStyle(lineWidth: width + 3, lineJoin: .round))
                 }
-                let paint = Color(red: 0.98, green: 0.37, blue: 0.045)
+                let paint = Color(uiColor: piece.style.road.tint)
                 context.stroke(road, with: .color(paint), style: StrokeStyle(
                     lineWidth: width, lineJoin: .round, dash: piece.isGhost ? [3, 3] : []))
                 let v = center[(from + to) / 2]

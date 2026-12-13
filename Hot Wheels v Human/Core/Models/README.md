@@ -21,3 +21,7 @@ C-series additions (character creation — `Documents/CHARACTER-SPEC.md`)
 Tests (`Hot Wheels v HumanTests/ModelTests.swift`): Codable round-trips for every message case; blueprint JSON matches PRD §4 sample; enum raw-value stability (wire compat).
 
 `SegmentSpec.wideLoop` marks newly placed two-lane loops. A missing flag on the original loop case means the compact original, so an older route's ports and all subsequent placements are preserved through edits and saves. `TrackBlueprint.trackFinish` selects additional snap-on landmarks independent of track ID. All pieces share one deck finish.
+
+## Paint on the wire
+
+Optional `TrackBlueprint.roadStyle` sets a uniform default for the road, guards, support structures, line pattern and decal. Optional `SegmentSpec.roadOverride` stores a complete local look. Missing keys preserve historical saves: uniform orange plastic, the original supports, no extra lines and stock Auto marks. Absent overrides inherit any new default; copying a track still creates an independent record ID.

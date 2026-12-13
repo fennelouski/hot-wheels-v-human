@@ -16,6 +16,54 @@ final class TrackBuilderModel {
 
     private var trackID = UUID()
     private var trackFinish: String?
+
+    private struct PaintState: Equatable {
+        var road: RoadStyle?
+        var overrides: [Int: RoadStyle] = [:]
+    }
+
+    private var paint = PaintState()
+    private var paintUndo: [PaintState] = []
+    var inspectPort = false
+    var styleIndex: Int? {
+        didSet { if styleIndex == nil { inspectPort = false } }
+    }
+    var canUndoPaint: Bool { !paintUndo.isEmpty }
+    var roadStyle: RoadStyle { paint.road ?? RoadStyle() }
+    func pieceStyle(_ index: Int) -> RoadStyle { paint.overrides[index] ?? roadStyle }
+    func isPainted(_ index: Int) -> Bool { paint.overrides[index] != nil }
+
+    private func applyPaint(_ next: PaintState) {
+        guard next != paint else { return }
+        paintUndo.append(paint)
+        if paintUndo.count > 32 { paintUndo.removeFirst() }
+        paint = next
+    }
+
+    func paintTrack(_ style: RoadStyle) {
+        applyPaint(PaintState(road: style == RoadStyle() ? nil : style))
+    }
+
+    func paintPiece(_ index: Int, _ style: RoadStyle?) {
+        guard types.indices.contains(index) else { return }
+        var next = paint
+        next.overrides[index] = style == roadStyle ? nil : style
+        applyPaint(next)
+    }
+
+    func undoPaint() {
+        guard let previous = paintUndo.popLast() else { return }
+        paint = previous
+    }
+
+    private func resetPaint(_ bp: TrackBlueprint? = nil) {
+        paint = PaintState(road: bp?.roadStyle)
+        if let bp {
+            for (index, part) in bp.segments.enumerated() { paint.overrides[index] = part.roadOverride }
+        }
+        paintUndo.removeAll()
+        styleIndex = nil
+    }
     private var legacyRings: Set<Int> = []
     private(set) var types: [PieceType] = [.startGate]
     /// Portal exit spots, keyed by SEGMENT INDEX of the portalOut piece.
@@ -60,6 +108,7 @@ final class TrackBuilderModel {
     var blueprint: TrackBlueprint {
         var bp = makeBlueprint(types)
         bp.trackFinish = trackFinish
+        bp.roadStyle = paint.road
         bp.worldTheme = worldTheme
         bp.scenery = scenery.isEmpty ? nil : scenery
         bp.worldEmpty = worldEmpty ? true : nil
@@ -121,10 +170,19 @@ final class TrackBuilderModel {
         ghostIndices.remove(types.count - 1)
         legacyRings.remove(types.count - 1)
         types.removeLast()
+        // Don't resurrect a removed tile's color on a later append.
+        let count = types.count
+        paint.overrides = paint.overrides.filter { $0.key < count }
+        for i in paintUndo.indices {
+            let keep = paintUndo[i].overrides.filter { $0.key < count }
+            paintUndo[i].overrides = keep
+        }
+        if let styleIndex { self.styleIndex = min(styleIndex, count - 1) }
         SoundBank.shared.play("piece_delete_pop")
     }
 
     func clear() {
+        resetPaint()
         trackID = UUID()
         trackFinish = nil
         legacyRings.removeAll()
@@ -140,6 +198,7 @@ final class TrackBuilderModel {
 
     /// "Start from one of these" — replace the build with a preset track.
     func load(preset: TrackBlueprint) {
+        resetPaint(preset)
         trackID = preset.trackId
         trackFinish = preset.trackFinish
         legacyRings = Set(preset.segments.filter { $0.type == .loop && $0.wideLoop != true }.map(\.index))
@@ -334,6 +393,9 @@ final class TrackBuilderModel {
     }
 
     func shuffle() {
+        resetPaint()
+        legacyRings.removeAll()
+        trackFinish = nil
         portalExits = [:]
         ghostIndices = []
         placingPortalIndex = nil
@@ -376,6 +438,7 @@ final class TrackBuilderModel {
                                        portalX: portalExits[index]?.x,
                                        portalZ: portalExits[index]?.y,
                                        isGhost: ghostIndices.contains(index) ? true : nil)
+                           tile.roadOverride = paint.overrides[index]
                            if legacyRings.contains(index) { tile.wideLoop = nil }
                            return tile
                        })

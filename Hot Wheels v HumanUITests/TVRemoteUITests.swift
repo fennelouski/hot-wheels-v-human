@@ -183,6 +183,20 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertEqual(app.buttons["tvTrackSelectedGhost"].label, "Make solid", "The saved ghost flag must load on its original piece")
     }
 
+    func testSkyweaverStyle() throws {
+        let app = launch(["--trackbuilder"])
+        try select(button("Library", in: app), in: app)
+        try select(app.buttons["tvTrackPreset-534B5957-4541-4000-8000-000000000001"], in: app)
+        try select(button("Style", in: app), in: app)
+        for id in ["Road-ocean","Guards-lemon","Supports-cherry","lines-edges","decal-arrows","apply"] {
+            try select(app.buttons["style-" + id], in: app)
+        }
+        settle(2)
+        screenshot("Skyweaver TV paint")
+        try select(app.buttons["style-undo"], in: app)
+        XCTAssertTrue(app.staticTexts["Custom"].exists)
+    }
+
     func testSkyweaverRace() throws {
         let app = launch(["--trackbuilder"])
         try select(button("Library", in: app), in: app)
@@ -206,6 +220,8 @@ final class TVRemoteUITests: XCTestCase {
         screenshot("Skyweaver TV finish")
         try select(app.buttons["race-preview-close"], in: app)
         XCTAssertTrue(app.staticTexts["53 pieces"].waitForExistence(timeout: 10))
+        settle(2)
+        screenshot("Skyweaver TV returned")
     }
 
     func testMidwayRemotePlacementAndRace() throws {
