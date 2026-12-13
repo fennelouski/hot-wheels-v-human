@@ -379,8 +379,38 @@ final class TrackBuilderModel {
         }
     }
 
-    /// World picker: nil = surprise me (trackId hash picks).
+    /// Only a blank canvas or an untouched factory starter can be switched
+    /// to a different course. Saving a copy forks its ID, even without edits.
+    var offersWorldTracks: Bool {
+        guard !worldEmpty, placingModel == nil, movingIndex == nil, !canUndoPaint else { return false }
+        if types == [.startGate], scenery.isEmpty, paint == PaintState(), trackFinish == nil { return true }
+        guard let worldTheme, let item = WorldCourses.starter(for: worldTheme),
+              item.blueprint.trackId == trackID else { return false }
+        return blueprint == item.blueprint
+    }
+
+    var activeCourseName: String? {
+        guard offersWorldTracks, let worldTheme, let item = WorldCourses.starter(for: worldTheme),
+              item.blueprint.trackId == trackID else { return nil }
+        return item.name
+    }
+
+    func startBlankWorld() {
+        guard offersWorldTracks else { return }
+        clear()
+        worldEmpty = true
+    }
+
+    /// Surprise uses the same four options as the legacy hashed scenery.
     func selectWorld(_ name: String?) {
+        if offersWorldTracks {
+            let options = RaceTuning.hashedThemeNames.filter { $0 != worldTheme }
+            if let selection = name ?? options.randomElement(),
+               let starter = WorldCourses.starter(for: selection) {
+                load(preset: starter.blueprint)
+                return
+            }
+        }
         guard worldTheme != name else { return }
         worldTheme = name
         SoundBank.shared.play("confirm_sparkle")

@@ -16,6 +16,11 @@ import simd
 struct TrackBuilder3DView: View {
     let model: TrackBuilderModel
     var remote: TVTrackControls? = nil
+    var browsingWorlds = false
+
+    private func coveredBottom(_ size: CGSize) -> Float {
+        browsingWorlds ? min(0.4, 118 / Float(max(size.height, 1))) : 0
+    }
 
     @State private var azimuth: Float = 2.5
     @State private var elevation: Float = 0.55
@@ -33,10 +38,10 @@ struct TrackBuilder3DView: View {
         // The TV inspector drives the same scene through `remote`. Touch
         // gestures remain local to the iPad canvas.
         #if os(tvOS)
-        realityView
+        GeometryReader { proxy in realityView(size: proxy.size) }
         #else
         GeometryReader { proxy in
-        realityView
+        realityView(size: proxy.size)
             // Decorate mode: tap a placed prop to pick it up, tap the
             // ground to set it down (or to drop a new prop from the
             // palette). Tap-tap moving instead of dragging, so the orbit
@@ -92,7 +97,9 @@ struct TrackBuilder3DView: View {
                                           Float(value.translation.height))
                         let distance = simd_length(Self.cameraPose(
                             layout: model.layout, azimuth: azimuth,
-                            elevation: elevation, zoom: zoom, pan: pan).offset)
+                            elevation: elevation, zoom: zoom, pan: pan,
+                            aspect: Float(proxy.size.width / max(proxy.size.height, 1)),
+                            reserved: coveredBottom(proxy.size)).offset)
                         let scale = distance * 0.0012
                         let right = SIMD3<Float>(cos(azimuth), 0, -sin(azimuth))
                         let forward = SIMD3<Float>(-sin(azimuth), 0, -cos(azimuth))
@@ -131,7 +138,8 @@ struct TrackBuilder3DView: View {
         guard size.width > 0, size.height > 0 else { return nil }
         let (target, offset) = Self.cameraPose(
             layout: model.layout, azimuth: azimuth, elevation: elevation,
-            zoom: zoom, pan: pan)
+            zoom: zoom, pan: pan, aspect: Float(size.width / size.height),
+            reserved: coveredBottom(size))
         let camPos = target + offset
         let forward = simd_normalize(target - camPos)
         let right = simd_normalize(simd_cross(forward, SIMD3<Float>(0, 1, 0)))
@@ -152,8 +160,12 @@ struct TrackBuilder3DView: View {
     /// aims the camera with it, `groundPoint` casts taps through it.
     static func cameraPose(layout: TrackLayout, azimuth: Float,
                            elevation: Float, zoom: Float,
-                           pan: SIMD3<Float> = .zero)
+                           pan: SIMD3<Float> = .zero, aspect: Float = 1.35, reserved: Float = 0)
         -> (target: SIMD3<Float>, offset: SIMD3<Float>) {
+        if layout.trackFinish == WorldCourses.finish {
+            return coursePose(layout: layout, azimuth: azimuth, elevation: elevation,
+                              zoom: zoom, pan: pan, aspect: aspect, reserved: reserved)
+        }
         let rects = layout.pieces.map(\.worldFootprint)
         let minX = rects.map(\.minX).min() ?? 0
         let maxX = rects.map(\.maxX).max() ?? 0
@@ -189,6 +201,49 @@ struct TrackBuilder3DView: View {
         return (target, offset)
     }
 
+    /// Fit the actual footprint to a perspective frustum, not its bounding
+    /// diagonal. The picker covers the lower part of the iPad viewport.
+    /// Each sample constrains the available interval of camera positions.
+    /// Center those intervals on the silhouette, including the tops of gates.
+    private static func coursePose(layout: TrackLayout, azimuth: Float, elevation: Float,
+                                   zoom: Float, pan: SIMD3<Float>, aspect: Float, reserved: Float)
+        -> (target: SIMD3<Float>, offset: SIMD3<Float>) {
+        let pitch = elevation + 0.24 * (1.4 - elevation)
+        let eye = SIMD3<Float>(sin(azimuth) * cos(pitch), sin(pitch), cos(azimuth) * cos(pitch))
+        let side = SIMD3<Float>(cos(azimuth), 0, -sin(azimuth))
+        let up = simd_cross(eye, side)
+        let half = tan(Float.pi / 6)
+        let width = max(0.3, aspect) * half * 0.89
+        let top = half * 0.87, bottom = half * (0.88 - 2 * reserved)
+        var right = -Float.infinity, left = right, above = right, below = right
+        func fit(_ point: SIMD3<Float>) {
+            let x = simd_dot(point, side), y = simd_dot(point, up)
+            let depth = simd_dot(point, eye) + 0.26
+            right = max(right, x + 0.28 + width * depth)
+            left = max(left, -x + 0.28 + width * depth)
+            above = max(above, y + 0.28 + top * depth)
+            below = max(below, -y + 0.28 + bottom * depth)
+        }
+        for point in layout.lanes.center { fit(point) }
+        // Keep the gate silhouettes clear of the upper-right minimap.
+        let gateLimit = width * 0.59
+        var gateRight = -Float.infinity
+        for tile in layout.pieces where tile.definition.type == .startGate || tile.definition.type == .finishGate {
+            let gate = tile.entryPosition + rotated([0, 0.5, 0.4], by: tile.entryYaw)
+            fit(gate)
+            gateRight = max(gateRight, simd_dot(gate, side) + 0.34 + gateLimit * (simd_dot(gate, eye) + 0.3))
+        }
+        let distance = max(1.2, (right + left) / (2 * width), (above + below) / (top + bottom),
+                           (gateRight + left) / (gateLimit + width))
+        let centerX = max((right - left) / 2, gateRight - distance * gateLimit)
+        let focus = side * centerX + up * ((above - below + distance * (bottom - top)) / 2)
+        // Keep the zoom pivot on the track, not on a plane through the
+        // start gate. The near and far ends may be many metres apart.
+        let points = layout.lanes.center
+        let pivot = simd_dot(points.reduce(.zero, +) / Float(max(points.count, 1)), eye)
+        return (focus + eye * pivot + pan, eye * (distance - pivot) * zoom)
+    }
+
     private static func setCutaway(on world: Entity, digging: Bool) {
         guard let terrain = world.findEntity(named: "terrain"),
               var fade = terrain.components[GroundFadeComponent.self] else { return }
@@ -196,7 +251,7 @@ struct TrackBuilder3DView: View {
         terrain.components.set(fade)
     }
 
-    private var realityView: some View {
+    private func realityView(size: CGSize) -> some View {
         RealityView { content in
             content.camera = .virtual
 
@@ -322,12 +377,7 @@ struct TrackBuilder3DView: View {
             // Aim at the track's center, auto-fit the distance, apply the
             // kid's orbit + zoom on top.
             let rects = layout.pieces.map(\.worldFootprint)
-            // Rebuild the world when the picked theme changes, scattering
-            // its buildings/trees around the track as it is right now.
-            // ponytail: keyed on theme only — pieces added afterwards can
-            // overlap props (no collision, purely visual) until the kid
-            // re-taps the world chip; re-key on the track hash if it bugs
-            // anyone.
+            // Rebuild ambient dressing for a new course, not each new tile.
             // Placed decorations respawn on change (same dedupe pattern);
             // the picked-up item is part of the key so it lifts on pickup.
             let decorKey = SceneryPlacer.name(for: model.scenery)
@@ -367,7 +417,8 @@ struct TrackBuilder3DView: View {
                 }
             }
 
-            let worldKey = "world-\(model.worldTheme ?? "auto")\(model.worldEmpty ? "-empty" : "")"
+            let courseID = model.worldTheme == nil ? nil : model.blueprint.trackId
+            let worldKey = "world-\(courseID?.uuidString ?? "")-\(model.worldTheme ?? "auto")\(model.worldEmpty ? "-empty" : "")"
             if let world = root.children.first(where: {
                     $0.name.hasPrefix("world-") || $0.name.hasPrefix("building-world-") }),
                world.name != worldKey, world.name != "building-\(worldKey)" {
@@ -381,7 +432,7 @@ struct TrackBuilder3DView: View {
                 let empty = model.worldEmpty
                 Task { @MainActor in
                     let env = await ArenaEnvironment.make(
-                        for: nil, theme: theme, empty: empty,
+                        for: courseID, theme: theme, empty: empty,
                         around: theme == nil ? nil : footprint)
                     guard world.name == "building-\(worldKey)" else { return }
                     world.children.removeAll()
@@ -403,7 +454,8 @@ struct TrackBuilder3DView: View {
             let (target, offset) = Self.cameraPose(
                 layout: layout, azimuth: remote?.azimuth ?? azimuth,
                 elevation: remote?.elevation ?? elevation,
-                zoom: remote?.zoom ?? zoom, pan: remote?.pan ?? pan)
+                zoom: remote?.zoom ?? zoom, pan: remote?.pan ?? pan,
+                aspect: Float(size.width / max(size.height, 1)), reserved: coveredBottom(size))
             if model.inspectPort, let i = model.styleIndex, layout.pieces.indices.contains(i) {
                 let piece = layout.pieces[i]
                 let port = piece.entryPosition

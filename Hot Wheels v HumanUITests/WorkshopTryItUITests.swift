@@ -47,6 +47,70 @@ final class WorkshopTryItUITests: XCTestCase {
     }
 
     @MainActor
+    func testWorldTour() throws {
+        let app = launch("--trackbuilder")
+        app.buttons["worldChip"].tap()
+        let row = app.scrollViews["worldPicker"]
+        let themes = ["candy", "day", "sunset", "space", "city", "town", "park", "speedway", "castle",
+                      "winter", "pirate", "spooky", "golf", "snacks", "construction", "camp", "canyon"]
+        for theme in themes {
+            let tile = app.buttons["world-" + theme]
+            XCTAssertTrue(tile.waitForExistence(timeout: 5))
+            for _ in 0..<5 where !app.frame.contains(tile.frame) {
+                let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5))
+                let end = row.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.5))
+                start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+            }
+            tile.tap()
+            XCTAssertTrue(button(app, "Race it").isEnabled)
+            settle(seconds: 3)
+            snap(app, "World " + theme)
+        }
+    }
+
+    @MainActor
+    func testWorldRaceSave() throws {
+        let app = launch("--trackbuilder")
+        let query = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saved-'"))
+        let prior = Set(query.allElementsBoundByIndex.map(\.identifier))
+        app.buttons["worldChip"].tap()
+        app.buttons["world-candy"].tap()
+        app.buttons["worldChip"].tap()
+        XCTAssertTrue(app.staticTexts["22 pieces"].waitForExistence(timeout: 5))
+        settle(seconds: 3)
+        snap(app, "World iPad full")
+        button(app, "Race it").tap()
+        assertRaceIsRunning(app, named: "World iPad start")
+        let camera = app.buttons["race-camera"]
+        if camera.value as? String == "Driver View" { camera.tap() }
+        for shot in 1...6 {
+            settle(seconds: 2)
+            snap(app, "World iPad race \(shot)")
+        }
+        XCTAssertTrue(app.buttons["race-rematch"].waitForExistence(timeout: 180))
+        XCTAssertTrue(app.staticTexts["Top speed"].exists)
+        snap(app, "World iPad finish")
+        closeCover(app)
+        XCTAssertTrue(app.staticTexts["22 pieces"].waitForExistence(timeout: 10))
+        app.buttons["roadStyle"].tap()
+        app.buttons["style-Road-ocean"].tap()
+        app.buttons["style-apply"].tap()
+        app.buttons["roadStyle"].tap()
+        button(app, "Save it").tap()
+        XCTAssertTrue(button(app, "Saved!").waitForExistence(timeout: 6))
+        button(app, "Clear").tap()
+        let saved = try XCTUnwrap(Set(query.allElementsBoundByIndex.map(\.identifier)).subtracting(prior).first)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons[saved].waitForExistence(timeout: 10))
+        app.buttons[saved].tap()
+        XCTAssertTrue(app.staticTexts["22 pieces"].waitForExistence(timeout: 6))
+        XCTAssertTrue(button(app, "Race it").isEnabled)
+        settle(seconds: 3)
+        snap(app, "World iPad reopened")
+    }
+
+    @MainActor
     func testSkyweaverStyle() throws {
         let app = launch("--trackbuilder")
         tap(app, "Skyweaver")

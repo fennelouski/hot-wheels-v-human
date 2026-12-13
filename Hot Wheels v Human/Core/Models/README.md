@@ -25,3 +25,29 @@ Tests (`Hot Wheels v HumanTests/ModelTests.swift`): Codable round-trips for ever
 ## Paint on the wire
 
 Optional `TrackBlueprint.roadStyle` sets a uniform default for the road, guards, support structures, line pattern and decal. Optional `SegmentSpec.roadOverride` stores a complete local look. Missing keys preserve historical saves: uniform orange plastic, the original supports, no extra lines and stock Auto marks. Absent overrides inherit any new default; copying a track still creates an independent record ID.
+
+## World Tour
+
+`WorldCourses.swift` authors one named starter for every entry in `ArenaEnvironment.themes`. The 17 courses follow the two showcases and seven numbered races in `TrackBlueprint.starters`. The course UUID suffix is permanent; it is **not** derived from the current order. Each entry uses ordinary editable segments, a single two-lane palette, and placed scenery. Warp exits are measured from the approach's solved exit, not a fixed world axis. The environment still supplies its own ambient scenery.
+
+| Environment | Starter | Pieces | Route |
+|---|---|---:|---|
+| Candy | Sugar Twist | 22 | Opposite loops flank a candy lane before the tight double turn home. |
+| Sunny Day | Sunbeam Sprint | 26 | A speed bump, a dogleg and a flagged jump on the long return straight. |
+| Sunset | Afterglow | 26 | Climb the far ridge, descend through a left turn, then roll into the final loop. |
+| Space | Binary Orbit | 25 | Two orbital rings, a portal across open space and a floating return climb. |
+| Big City | Skyline Express | 32 | Race underneath the expressway before climbing back across the city. |
+| Hometown | School Run | 27 | Follow the neighborhood switchbacks past the houses and speed bump. |
+| Park | Clover Chase | 21 | Two rounded lobes and a tight hairpin wind through the trees. |
+| Speedway | Pit Lane Rush | 25 | A backstretch jump across the grandstands leads into a staggered finish. |
+| Castle | Drawbridge | 27 | A rampart run takes the high road past twin towers and down into a hairpin. |
+| Winter | Snowdrift | 27 | Climb the snow ridge, swoop around the summit and drop into a winding runout. |
+| Pirate Cove | Treasure Hook | 24 | Jump into the cove, circle the ship and turn into the loop at the tip of the hook. |
+| Spooky | Phantom Passage | 23 | Dip into a tunnel, warp across the graveyard and cross a ghost straight into a loop. |
+| Putt-Putt | Windmill Bend | 24 | A narrow slalom, a bump and a long bend around the windmill. |
+| Snack Land | Double Scoop | 24 | A pair of opposing loops gives way to a second hairpin and a hop. |
+| Construction | Hard Hat Heights | 29 | Two successive climbs, a high corner and a return across the first straight. |
+| Campground | Firefly Trail | 24 | A winding forest route curves around a campsite and a canoe. |
+| Canyon | Mesa Plunge | 35 | A six-level bridge crosses the approach before a long drop and a final jump. |
+
+When adding a world, give it an unused ID, add its route here and to the editor tour UI test. `WorldStarterTests` compares the shipped registries, loads the real landmark meshes to measure their bounds, checks flyover supports and camera coverage, drives the two demo cars down both rails and persists independently painted copies.

@@ -3,7 +3,7 @@ import Foundation
 extension TrackBlueprint {
     /// Showcase courses lead the editable and draftable library. The seven
     /// numbered races keep their original IDs, order and progression.
-    static let starters = [skyweaver, midwayDash] + presets
+    static let starters = [skyweaver, midwayDash] + presets + WorldCourses.starters
 
     static let midwayDash: (name: String, blueprint: TrackBlueprint) = {
         // Open horseshoe, 3.2 m wide. The skyline sits on the far side

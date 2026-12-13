@@ -110,7 +110,7 @@ struct TVTrackBuilderView: View {
         HStack(spacing: 24) {
             Label("Track Builder", systemImage: "wrench.and.screwdriver.fill")
                 .font(.system(size: 36, weight: .heavy, design: .rounded))
-            Text("\(model.types.count) pieces")
+            Text("\(model.types.count) \(model.types.count == 1 ? "piece" : "pieces")")
                 .font(.system(size: 24, weight: .bold, design: .rounded))
                 .foregroundStyle(.yellow)
             Spacer(minLength: 12)
@@ -319,9 +319,31 @@ struct TVTrackBuilderView: View {
         DecorPaletteView.groups.first(where: { $0.0 == decorGroup })?.2 ?? []
     }
 
+    private func pickWorld(_ name: String?) {
+        model.selectWorld(name)
+        savedBlueprint = nil
+        if let course = model.activeCourseName {
+            controls.selectedPiece = nil
+            controls.resetCamera()
+            movingCursor = false
+            trackName = course
+            message = "Loaded \(course)"
+        }
+    }
+
     private var worldInspector: some View {
         VStack(alignment: .leading, spacing: 24) {
-            title("Pick a world")
+            title(model.offersWorldTracks ? "Play a world" : "Change scenery")
+            if model.offersWorldTracks {
+                action("Blank Track", symbol: "plus.square.dashed", id: "tvTrackBlankWorld") {
+                    model.startBlankWorld()
+                    controls.selectedPiece = nil
+                    controls.resetCamera()
+                    savedBlueprint = nil
+                    trackName = ""
+                    message = nil
+                }
+            }
             Button { model.toggleWorldEmpty() } label: {
                 Label(model.worldEmpty ? "Empty world: On" : "Empty world: Off",
                       systemImage: model.worldEmpty ? "checkmark.square.fill" : "square.dashed")
@@ -329,17 +351,22 @@ struct TVTrackBuilderView: View {
             }
             .buttonStyle(TVWorkshopButtonStyle(selected: model.worldEmpty))
             .accessibilityIdentifier("tvTrackEmptyWorld")
-            Button { model.selectWorld(nil) } label: {
+            Button { pickWorld(nil) } label: {
                 Label("Surprise", systemImage: "sparkles")
                     .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
             }
-                .buttonStyle(TVWorkshopButtonStyle(selected: model.worldTheme == nil))
+                .buttonStyle(TVWorkshopButtonStyle(selected: model.worldTheme == nil && !model.offersWorldTracks))
                 .accessibilityIdentifier("tvTrackWorld-auto")
             LazyVGrid(columns: columns, spacing: 16) {
                 ForEach(ArenaEnvironment.themes, id: \.name) { theme in
-                    Button { model.selectWorld(theme.name) } label: {
-                        Label(theme.displayName, systemImage: theme.symbol)
-                            .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 64)
+                    Button { pickWorld(theme.name) } label: {
+                        VStack(spacing: 4) {
+                            Label(theme.displayName, systemImage: theme.symbol)
+                            if model.offersWorldTracks, let course = WorldCourses.starter(for: theme.name) {
+                                Text(course.name).font(.system(size: 22, weight: .medium))
+                            }
+                        }
+                        .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 80)
                     }
                     .buttonStyle(TVWorkshopButtonStyle(selected: model.worldTheme == theme.name))
                     .accessibilityIdentifier("tvTrackWorld-\(theme.name)")

@@ -65,3 +65,13 @@ All 14 piece types appear in one 53-piece sprint. Both the workshop map and the 
 Open **Style** in either workshop. Use the arrows to move by part, or tap the actual track on iPad; in Style a tap does not ghost the piece. The viewfinder inspects its incoming joint and follows selection around the track. Tap it again to restore the overview. Swatches and print choices apply live to just the selected part. The support reset swatch restores kit colors. **Apply to Whole Track** takes the selected look as the new default for existing and future parts, removing older exceptions. **Use Track Style** clears just the selection's override. Undo in Style restores the prior paint state, including every exception cleared by a whole-track apply; the session retains up to 32 edits. Exiting Style returns Undo to normal construction behavior.
 
 `WorkshopTryItUITests.testSkyweaverStyle` checks the editor and joint camera, then races the painted version to the result and returns. `TVRemoteUITests.testSkyweaverStyle` uses the real focus engine to apply and undo a complete scheme.
+
+## Pick a World / Worlds
+
+On a fresh canvas, choose a named world and press **Race it!**. The iPad strip shows a map and the race title; the TV inspector shows the world and title. Surprise samples the four original random worlds. **Blank Track** explicitly starts a new, empty sandbox under the selected sky. The existing **Empty** toggle only disables automatic dressing; it does not remove the user's decorations.
+
+An untouched World Tour course can be previewed and swapped. An edit, a saved fork or a different starter turns the world control back into a scenery selector. Comparing the full blueprint as well as its ID prevents losing local edits. Use the Library or the fresh-canvas shelf for explicit replacements. A new course ID re-seeds the builder's ambient dressing, while adding one tile does not rebuild the world.
+
+`coursePose` fits the World Tour routes to the usable perspective frustum, including the gates. It reserves space for the open world picker and shares its transform with the iPad ground tap calculation. Skyweaver and previous saved courses keep their existing framing.
+
+For QA, `WorkshopTryItUITests.testWorldTour` visits every named choice. `testWorldRaceSave` in that class and in `TVRemoteUITests` selects a course, finishes a race, returns to change the whole road, saves a copy, terminates the app and loads the exact new record.

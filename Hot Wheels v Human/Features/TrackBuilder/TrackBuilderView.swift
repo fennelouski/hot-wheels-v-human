@@ -66,7 +66,7 @@ struct TrackBuilderView: View {
             .padding(.horizontal, 20)
 
             HStack(spacing:0) {
-            TrackBuilder3DView(model: model)
+            TrackBuilder3DView(model: model, browsingWorlds: showingWorlds)
                 .frame(maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay(alignment: .topTrailing) { if !model.inspectPort { miniMap } }
@@ -212,8 +212,13 @@ struct TrackBuilderView: View {
                     .font(.system(size: 24, weight: .bold))
                 // "Pick a World!" until one is picked — "Surprise" said
                 // nothing about what the button does and nobody tapped it.
-                Text(theme?.displayName ?? "Pick a World!")
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(theme?.displayName ?? "Pick a World!")
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                    if let name = model.activeCourseName {
+                        Text(name).font(.system(size: 15, weight: .semibold, design: .rounded))
+                    }
+                }
             }
             .padding(.horizontal, 18)
             .frame(height: 60)
@@ -229,6 +234,21 @@ struct TrackBuilderView: View {
     private var worldRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
+                if model.offersWorldTracks {
+                    Button {
+                        model.startBlankWorld()
+                        showingWorlds = false
+                    } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: "plus.square.dashed").font(.title)
+                            Text("Blank Track").font(.headline)
+                        }
+                        .frame(width: 128, height: 88)
+                        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("world-blank")
+                }
                 emptyWorldCard
                 worldCard(name: nil, label: "Surprise", symbol: "sparkles")
                 ForEach(ArenaEnvironment.themes, id: \.name) { theme in
@@ -238,6 +258,7 @@ struct TrackBuilderView: View {
             }
             .padding(.horizontal, 16)
         }
+        .accessibilityIdentifier("worldPicker")
         .padding(.bottom, 16)
     }
 
@@ -263,23 +284,29 @@ struct TrackBuilderView: View {
     }
 
     private func worldCard(name: String?, label: String, symbol: String) -> some View {
-        let picked = model.worldTheme == name
+        let course = model.offersWorldTracks ? name.flatMap { WorldCourses.starter(for: $0) } : nil
+        let picked = model.worldTheme == name && (name != nil || !model.offersWorldTracks)
         return Button {
             model.selectWorld(name)
+            savedBlueprint = nil
         } label: {
             VStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .font(.system(size: 30, weight: .bold))
-                    .frame(height: 36)
-                Text(label)
-                    .font(.system(size: 16, weight: .heavy, design: .rounded))
-                    .fixedSize(horizontal: false, vertical: true)
+                if let course {
+                    TrackCanvasView(layout: TrackLayoutSolver.solve(course.blueprint), isThumbnail: true)
+                        .frame(width: 136, height: 42)
+                } else {
+                    Image(systemName: symbol).font(.title).frame(height: 36)
+                }
+                Text(label).font(.system(size: 16, weight: .heavy, design: .rounded))
+                if let course { Text(course.name).font(.subheadline).foregroundStyle(.secondary) }
             }
-            .frame(width: 108).frame(minHeight: 84)
-            .background(picked ? .yellow.opacity(0.35) : .black.opacity(0.45),
+            .frame(width: course == nil ? 108 : 158).frame(minHeight: 92)
+            .background(picked ? Color(red: 0.36, green: 0.22, blue: 0.02) : .black.opacity(0.68),
                         in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
+        .overlay { if picked { RoundedRectangle(cornerRadius: 14).stroke(.yellow, lineWidth: 2) } }
+        .accessibilityIdentifier("world-\(name ?? "auto")")
     }
 
     /// Overhead schematic in the corner of the 3D scene. A Button, not a
@@ -357,6 +384,7 @@ struct TrackBuilderView: View {
                         in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("\(saved ? "saved" : "starter")-\(blueprint.trackId.uuidString)")
     }
 
     private func toolButton(_ label: String, systemImage: String, action: @escaping () -> Void) -> some View {

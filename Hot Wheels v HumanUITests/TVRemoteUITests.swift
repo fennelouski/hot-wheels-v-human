@@ -183,6 +183,51 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertEqual(app.buttons["tvTrackSelectedGhost"].label, "Make solid", "The saved ghost flag must load on its original piece")
     }
 
+    func testWorldRaceSave() throws {
+        let app = launch(["--trackbuilder"])
+        try select(button("Library", in: app), in: app)
+        let previous = identifiers(prefix: "tvTrackLoad-", in: app)
+        try select(button("Worlds", in: app), in: app)
+        try select(app.buttons["tvTrackWorld-day"], in: app)
+        XCTAssertTrue(app.staticTexts["26 pieces"].waitForExistence(timeout: 6))
+        settle(3)
+        screenshot("World TV Sunny Day")
+        try select(button("Race it!", in: app), in: app)
+        try expect("Race is moving", timeout: 30, in: app) {
+            let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'")).firstMatch
+            return speed.exists && (Double(speed.label.prefix { $0.isNumber || $0 == "." }) ?? 0) > 0.2
+        }
+        let camera = app.buttons["race-camera"]
+        if camera.value as? String == "Driver View" { try select(camera, in: app) }
+        for shot in 1...6 {
+            settle(2)
+            screenshot("World TV race \(shot)")
+        }
+        try expect("Finish the race", timeout: 180, in: app) { app.buttons["race-rematch"].exists }
+        XCTAssertTrue(app.staticTexts["Top speed"].exists)
+        screenshot("World TV finish")
+        try select(app.buttons["race-preview-close"], in: app)
+        XCTAssertTrue(app.staticTexts["26 pieces"].waitForExistence(timeout: 10))
+        try select(button("Style", in: app), in: app)
+        try select(app.buttons["style-Road-ocean"], in: app)
+        try select(app.buttons["style-apply"], in: app)
+        try select(button("Save a copy", in: app), in: app)
+        try expect("Saved starter copy", in: app) {
+            status(prefix: "Saved Sunbeam Sprint", in: app).exists
+        }
+        try select(button("Library", in: app), in: app)
+        let saved = try XCTUnwrap(identifiers(prefix: "tvTrackLoad-", in: app).subtracting(previous).first)
+        app.terminate()
+        app.launch()
+        try select(button("Library", in: app), in: app)
+        try select(app.buttons[saved], in: app)
+        XCTAssertTrue(app.staticTexts["26 pieces"].exists)
+        XCTAssertTrue(app.staticTexts["Loaded Sunbeam Sprint"].exists)
+        XCTAssertTrue(button("Race it!", in: app).isEnabled)
+        settle(3)
+        screenshot("World TV reopened")
+    }
+
     func testSkyweaverStyle() throws {
         let app = launch(["--trackbuilder"])
         try select(button("Library", in: app), in: app)

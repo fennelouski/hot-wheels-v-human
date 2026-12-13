@@ -77,7 +77,7 @@ struct MidwayTests {
         #expect(restored.blueprint.segments == start.segments)
         restored.removeLastScenery()
         #expect(restored.scenery == otherItems)
-        #expect(TrackBlueprint.starters.dropFirst(2).map(\.blueprint) == TrackBlueprint.presets.map(\.blueprint))
+        #expect(TrackBlueprint.starters.dropFirst(2).prefix(TrackBlueprint.presets.count).map(\.blueprint) == TrackBlueprint.presets.map(\.blueprint))
     }
 
     @Test func oldSavesDefaultToCarnivalAndRepaintingIsLocalAndReversible() throws {

@@ -1,0 +1,172 @@
+import Foundation
+import RealityKit
+import SwiftData
+import Testing
+@testable import Hot_Wheels_v_Human
+
+@MainActor
+struct WorldStarterTests {
+    @Test func everyWorldStartsWithItsOwnRace() throws {
+        let all = WorldCourses.starters
+        #expect(all.compactMap(\.blueprint.worldTheme) == ArenaEnvironment.themes.map(\.name))
+        #expect(Set(all.map(\.name)).count == all.count)
+        #expect(Set(all.map { $0.blueprint.segments.map(\.type) }).count == all.count)
+        let ids = TrackBlueprint.starters.map(\.blueprint.trackId)
+        #expect(Set(ids).count == ids.count)
+        #expect(Set(all.flatMap { $0.blueprint.segments.map(\.type) }) == Set(PieceType.allCases))
+        let editor = TrackBuilderModel()
+        for (name, track) in all {
+            editor.selectWorld(track.worldTheme)
+            #expect(editor.blueprint == track, "\(name) not loaded")
+            #expect(editor.activeCourseName == name)
+            #expect(editor.isRaceable, "\(name): \(BlueprintValidator.validate(track).reasons)")
+            #expect(Set(editor.layout.pieces.map(\.style)).count == 1)
+            #expect(editor.roadStyle.road == editor.roadStyle.guardrail)
+            #expect(!editor.scenery.isEmpty)
+        }
+        editor.selectWorld(nil)
+        #expect(editor.isRaceable && RaceTuning.hashedThemeNames.contains(editor.worldTheme ?? ""))
+        editor.startBlankWorld()
+        editor.selectWorld("castle")
+        #expect(editor.worldEmpty && editor.types == [.startGate])
+        editor.append(.straight)
+        editor.toggleWorldEmpty()
+        editor.selectWorld("golf")
+        #expect(editor.types == [.startGate, .straight] && editor.worldTheme == "golf")
+        editor.load(preset: TrackBlueprint.skyweaver.blueprint)
+        editor.selectWorld("camp")
+        #expect(editor.types.count == 53)
+    }
+
+    @Test func worldPaintEditsSurviveRethemingAndForkedSaves() throws {
+        let db = try ModelContainer(for: TrackBlueprintRecord.self,
+                                    configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let app = AppModel()
+        for (name, track) in WorldCourses.starters {
+            let editor = TrackBuilderModel()
+            editor.selectWorld(track.worldTheme)
+            let custom = RoadStyle(road: .ink, guardrail: .mint, support: .cherry, lines: .twin, decal: .arrows)
+            editor.paintTrack(custom)
+            editor.paintPiece(1, RoadStyle(road: .chalk))
+            editor.selectWorld(track.worldTheme == "day" ? "town" : "day")
+            #expect(editor.types == track.segments.map(\.type))
+            #expect(editor.scenery == track.scenery)
+            #expect(editor.roadStyle == custom && editor.pieceStyle(1).road == .chalk)
+            #expect(editor.save(named: name, into: db.mainContext, appModel: app))
+            let copies = try ModelContext(db).fetch(FetchDescriptor<TrackBlueprintRecord>())
+            let saved = try #require(copies.first { $0.name == name }?.blueprint)
+            #expect(editor.blueprint == saved && saved.trackId != track.trackId)
+            editor.load(preset: saved)
+            #expect(editor.blueprint == saved && !editor.offersWorldTracks)
+            editor.removeLast()
+            #expect(!editor.isRaceable)
+            editor.append(.finishGate)
+            #expect(editor.isRaceable)
+        }
+    }
+
+    @Test func flyoversLeaveTheRoadOpen() throws {
+        var crossings = Set<String>()
+        for (_, track) in WorldCourses.starters {
+            let tiles = TrackLayoutSolver.solve(track).pieces
+            for span in tiles where span.entryLevel >= 3 && span.definition.type == .straight {
+                let a = span.worldFootprint
+                for road in tiles where road.entryLevel == 0 && road.definition.type == .straight {
+                    let b = road.worldFootprint
+                    guard a.minX < b.maxX - 0.01, a.maxX > b.minX + 0.01,
+                          a.minZ < b.maxZ - 0.01, a.maxZ > b.minZ + 0.01 else { continue }
+                    #expect(abs(cos(road.entryYaw - span.entryYaw)) < 0.001)
+                    #expect(span.entryPosition.y - road.entryPosition.y >= 0.79)
+                    let post = (a.minX + a.maxX) / 2
+                    #expect(post < b.minX - 0.14 || post > b.maxX + 0.14)
+                    crossings.insert(try #require(track.worldTheme))
+                }
+            }
+        }
+        #expect(crossings == ["city", "construction", "canyon"])
+    }
+
+    @Test func worldTrayNeverCoversTheRoad() {
+        for (name, track) in WorldCourses.starters {
+            let layout = TrackLayoutSolver.solve(track)
+            for (aspect, reserved): (Float, Float) in [(2.1, 0.23), (1.35, 0), (0.85, 0.19)] {
+                let pose = TrackBuilder3DView.cameraPose(layout: layout, azimuth: 2.5, elevation: 0.55,
+                                                       zoom: 1, aspect: aspect, reserved: reserved)
+                let forward = -simd_normalize(pose.offset)
+                let right = simd_normalize(simd_cross(forward, [0, 1, 0]))
+                let up = simd_cross(right, forward)
+                let points = layout.lanes.left + layout.lanes.right
+                let inside = points.allSatisfy { point in
+                    let delta = point - pose.target - pose.offset
+                    let half = simd_dot(delta, forward) * tan(Float.pi / 6)
+                    return half > 0 && abs(simd_dot(delta, right)) < half * aspect &&
+                        simd_dot(delta, up) < half && simd_dot(delta, up) > half * (2 * reserved - 1)
+                }
+                #expect(inside, "Clipped \(name) at aspect \(aspect)")
+                for tile in layout.pieces where tile.definition.type == .startGate || tile.definition.type == .finishGate {
+                    let gate = tile.entryPosition + rotated([0, 0.5, 0.4], by: tile.entryYaw)
+                    let delta = gate - pose.target - pose.offset
+                    #expect(simd_dot(delta, right) / simd_dot(delta, forward) < aspect * 0.31)
+                }
+            }
+        }
+    }
+
+    @Test func landmarksStayOffTheTrack() async throws {
+        for (name, track) in WorldCourses.starters {
+            let items = try #require(track.scenery)
+            let decor = await SceneryPlacer.spawn(items)
+            let tiles = TrackLayoutSolver.solve(track).pieces.map(\.worldFootprint)
+            for (i, item) in items.enumerated() {
+                guard let entity = decor.findEntity(named: "decor-item-\(i)") else {
+                    Issue.record("Missing \(name) \(item.model)")
+                    continue
+                }
+                let box = entity.visualBounds(relativeTo: decor)
+                if tiles.contains(where: { box.min.x < $0.maxX && box.max.x > $0.minX &&
+                    box.min.z < $0.maxZ && box.max.z > $0.minZ }) {
+                    Issue.record("Overlap \(name) \(item.model): \(box.min) \(box.max)")
+                }
+            }
+        }
+    }
+
+    @Test func bothCarsFinishEveryRouteOnBothRails() {
+        for (name, track) in WorldCourses.starters {
+            let route = TrackLayoutSolver.solve(track)
+            let course = RailCourse(layout: route)
+            for left in [true, false] {
+                let lane = DrivingLine.grid(route, left: left)
+                for design in CarDesign.demoPair {
+                    var follow = LaneFollowComponent(waypoints: lane, loopRanges: course.loopRanges,
+                        laterals: route.lanes.laterals, teleports: route.lanes.teleports,
+                        jumps: course.jumps, speedKicks: course.speedKicks,
+                        line: DrivingLine(layout: route, lane: lane, seed: left ? 0xFEED : 0xC0DE))
+                    var state = CarComponent(playerID: UUID(), design: design, livesLeft: 5, rideHeight: 0.05)
+                    var previous = lane[0], finished = false, flew = false, inverted = false
+                    for _ in 0..<3600 {
+                        let i = follow.nextIndex
+                        let pose = DriveSystem.railStep(follow: &follow, state: &state, dt: 1 / 60)
+                        let p = pose.position
+                        let warp = route.lanes.teleports.contains { i <= $0 && follow.nextIndex > $0 }
+                        guard i <= follow.nextIndex, simd_length(p).isFinite,
+                              warp || simd_distance(p, previous) < 0.35 else {
+                            Issue.record("Gap in \(name) at \(i)")
+                            break
+                        }
+                        previous = p
+                        if pose.orientation.act([0, 1, 0]).y < -0.92 { inverted = true }
+                        if follow.airborne { flew = true }
+                        if follow.nextIndex == lane.count - 1 && simd_distance(p, lane.last!) < RaceTuning.finishCatchRadius {
+                            finished = true
+                            break
+                        }
+                    }
+                    #expect(finished && !follow.airborne, "\(name) failed to land and finish")
+                    #expect(course.jumps.isEmpty || flew, "\(name) missed jump")
+                    #expect(course.loopRanges.isEmpty || inverted, "\(name) missed loop")
+                }
+            }
+        }
+    }
+}

@@ -96,7 +96,7 @@ enum TrackSpawner {
             }
             let next = pi + 1 < layout.pieces.count ? layout.pieces[pi+1].definition.type : nil
             try await RoadRenderer.add(to:model, piece:piece)
-            if layout.trackFinish == "skyweaver" {
+            if layout.trackFinish == "skyweaver" || layout.trackFinish == WorldCourses.finish {
                 try SkyweaverFinish.dress(model, pieceAt: pi, in: layout)
             }
             if piece.style.decal == .auto, let arrows = TrackArrows.stencil(for: piece, before: next) { model.addChild(arrows) }
