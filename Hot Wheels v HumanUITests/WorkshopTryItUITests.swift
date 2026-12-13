@@ -69,6 +69,7 @@ final class WorkshopTryItUITests: XCTestCase {
             speed.exists && (Double(speed.label.prefix { $0.isNumber || $0 == "." }) ?? 0) > 0.2
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [moving], timeout: 25), .completed)
+        settle(seconds: 6)
         snap(app, "Midway iPad on track")
         closeCover(app)
         XCTAssertTrue(app.staticTexts["13 pieces"].waitForExistence(timeout: 10))

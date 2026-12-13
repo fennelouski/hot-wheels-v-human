@@ -212,6 +212,7 @@ final class TVRemoteUITests: XCTestCase {
         try expect("Race through the Midway in chase view", timeout: 25, in: app) {
             speed.exists && (Double(speed.label.prefix { $0.isNumber || $0 == "." }) ?? 0) > 0.2
         }
+        settle(6)
         screenshot("Midway Apple TV race")
     }
 
