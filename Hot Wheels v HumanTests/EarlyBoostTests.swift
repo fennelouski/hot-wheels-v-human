@@ -89,7 +89,7 @@ struct EarlyBoostTests {
         #expect(wire.boosts == [driver.player.id])
         #if os(tvOS)
         let input = TVRaceInput()
-        input.connect([driver], pads: []) {}
+        input.connect([driver], pads: [])
         defer { input.disconnect() }
         input.command(.trigger, seat: 0)
         #expect(input.boost.seats[0] == .trigger)
