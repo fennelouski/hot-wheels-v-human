@@ -99,6 +99,7 @@ struct LaneFollowComponent: Component {
     /// Smoothed lateral drift offset, metres (− = sliding right).
     var drift: Float = 0
     var line: DrivingLine?
+    var traffic: RacingLineState?
 }
 
 @MainActor

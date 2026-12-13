@@ -150,8 +150,10 @@ struct RaceRulesSystem: System {
             // so the meter can't charge and drain in the same frame.)
 
             // ── Finish: last waypoint reached.
-            if follow.nextIndex >= follow.waypoints.count - 1,
-               simd_length(follow.waypoints.last! - position) < RaceTuning.finishCatchRadius {
+            let finished = follow.traffic.map { $0.timing.finish != nil } ??
+                (follow.nextIndex >= follow.waypoints.count - 1 &&
+                 simd_length(follow.waypoints.last! - position) < RaceTuning.finishCatchRadius)
+            if finished {
                 RaceSession.drillLog(String(format: "[race] %@ finished at (%.2f, %.2f, %.2f) wp %d",
                                             state.design.name, position.x, position.y, position.z,
                                             follow.nextIndex))
@@ -162,7 +164,8 @@ struct RaceRulesSystem: System {
                 car.physicsMotion?.linearVelocity = .zero
                 car.physicsMotion?.angularVelocity = .zero
                 car.physicsBody?.mode = .static
-                RaceEventBus.shared.emit(.finished(playerID: state.playerID, time: 0))
+                RaceEventBus.shared.emit(.finished(playerID: state.playerID,
+                                                   time: follow.traffic?.timing.elapsed ?? 0))
                 continue
             }
 

@@ -75,6 +75,10 @@ nonisolated enum AIRoster {
     /// Stable identity for the AI racer on the wire and in results.
     static let playerID = UUID(uuidString: "A1000000-0000-0000-0000-000000000001")!
 
+    static let playerIDs = [playerID,
+        UUID(uuidString: "A1000000-0000-0000-0000-000000000002")!,
+        UUID(uuidString: "A1000000-0000-0000-0000-000000000003")!]
+
     static let bots: [CarDesign] = [
         CarDesign(id: UUID(uuidString: "B0700000-0000-0000-0000-000000000001")!,
                   name: "Oobi-Bot", chassis: .balancedFormula, tires: .standard,

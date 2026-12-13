@@ -138,9 +138,7 @@ struct ArenaHUDView: View {
     /// Finishers by time, then the wrecked (a kid's first question is
     /// "who won?!" — answer it in headline type, keep failure funny).
     private var ranked: [RaceSession.Racer] {
-        session.racers.sorted {
-            ($0.finishTime ?? .infinity, $0.crashes) < ($1.finishTime ?? .infinity, $1.crashes)
-        }
+        session.rankedRacers
     }
 
     /// Rail mode is the mode we ship, and it finishes clean: a race where
@@ -170,7 +168,7 @@ struct ArenaHUDView: View {
             Grid(horizontalSpacing: 14, verticalSpacing: 8) {
                 GridRow {
                     Text("Car").bold()
-                    Text("Time").bold()
+                    Text("Elapsed").bold()
                     Text("Top speed").bold()
                     if anyCrashes { Text("Crashes").bold() }
                     Text("Best segment").bold()
@@ -185,7 +183,7 @@ struct ArenaHUDView: View {
                                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 180)
                         }
                         .fixedSize(horizontal: false, vertical: true)
-                        Text(racer.finishTime.map { String(format: "%.1f s", $0) } ?? "OUT")
+                        Text(racer.finishTime.map { String(format: "%.3f s", $0) } ?? "OUT")
                         Text(String(format: "%.1f m/s", racer.topSpeed))
                         if anyCrashes { Text("\(racer.crashes)") }
                         Text(racer.bestSegment.map {

@@ -34,7 +34,9 @@ final class RaceSession {
         var bestSegment: (piece: Int, seconds: Float)?
         var segmentStartClock: TimeInterval = 0
         var lastPieceIndex = 0
-        var isAI: Bool { id == AIRoster.playerID }
+        var elapsedTime: TimeInterval?
+        var lateralOffset: Float?
+        var isAI: Bool { AIRoster.playerIDs.contains(id) }
     }
 
     private(set) var phase: RacePhase = .lobby
@@ -66,6 +68,12 @@ final class RaceSession {
     private var trackName = "My Track"
     var allDone: Bool {
         !racers.isEmpty && racers.allSatisfy { $0.finishTime != nil || $0.isOut }
+    }
+
+    /// Stable sort: equal times keep the original grid order, like
+    /// RaceShareResult. DNFs can't win even if they led at retirement.
+    var rankedRacers: [Racer] {
+        racers.sorted { ($0.finishTime ?? .infinity) < ($1.finishTime ?? .infinity) }
     }
 
     private var updateSubscription: (any Cancellable)?
@@ -113,7 +121,17 @@ final class RaceSession {
     /// the AI policy and best-segment stat both read these.
     private var pieceTypes: [PieceType] = []
     private var pieceStartIndices: [Int] = []
-    private var aiRNG = SystemRandomNumberGenerator()
+    private struct BotRandom: RandomNumberGenerator {
+        var state: UInt64
+        nonisolated mutating func next() -> UInt64 {
+            state &+= 0x9E3779B97F4A7C15
+            var x = state
+            x = (x ^ (x >> 30)) &* 0xBF58476D1CE4E5B9
+            x = (x ^ (x >> 27)) &* 0x94D049BB133111EB
+            return x ^ (x >> 31)
+        }
+    }
+    private var aiRNG = BotRandom(state: 0)
     /// This race's roll: may the bot take it? Rolled once in `start`, then
     /// the rubber band spends the whole race making the result look earned.
     private var botMayWin = false
@@ -163,12 +181,16 @@ final class RaceSession {
     /// Last known good pose per racer — restored after a hitch frame.
     private var lastPoses: [UUID: (position: SIMD3<Float>, velocity: SIMD3<Float>)] = [:]
 
+    enum GridError: Error { case invalidEntrants }
+
     /// Builds the whole arena scene into `root` and starts the countdown.
     /// `entries` pair each design with the owning player's stable ID.
     func start(blueprint: TrackBlueprint, entries: [(playerID: UUID, design: CarDesign)],
                config: MatchConfig, root: Entity,
                lineSeed: UInt64 = .random(in: .min ... .max)) async throws {
         try Task.checkCancellation()
+        guard (1...RaceCoordinator.maxPlayers).contains(entries.count),
+              Set(entries.map(\.playerID)).count == entries.count else { throw GridError.invalidEntrants }
         reset()
         let runID = self.runID
         var didStart = false
@@ -184,6 +206,7 @@ final class RaceSession {
         // The kid asked to win ~99% on easy and ~90% on the harder bots.
         // One roll per race decides it; `AIBoostPolicy.pace` below keeps it
         // a photo finish either way.
+        aiRNG = BotRandom(state: lineSeed)
         botMayWin = Float.random(in: 0..<1, using: &aiRNG)
             < (config.aiDifficulty.flatMap { RaceTuning.aiWinChance[$0] } ?? 0)
         trackID = blueprint.trackId
@@ -283,15 +306,16 @@ final class RaceSession {
         racers = []
         lastPoses = [:]   // stale poses must not survive into a new track
         let course = RailCourse(layout: layout)
+        let road = RacingRoad(layout: layout)
         self.lineSeed = lineSeed
         Self.drillLog("[race] line seed \(lineSeed)")
         for (i, entry) in entries.enumerated() {
             let (playerID, design) = entry
             let left = i.isMultiple(of: 2)
-            let lane = RaceTuning.railPinned ? DrivingLine.grid(layout, left: left)
+            let lane = RaceTuning.railPinned ? layout.lanes.center
                 : (left ? layout.lanes.left : layout.lanes.right)
             let line = RaceTuning.railPinned ? DrivingLine(layout: layout, lane: lane,
-                seed: lineSeed ^ (UInt64(i) &* 0xDB4F0B9175AE2165)) : nil
+                seed: lineSeed ^ (UInt64(i) &* 0xDB4F0B9175AE2165), centered: true) : nil
             let car = try await CarFactory.makeCar(
                 design: design, playerID: playerID, lane: lane,
                 lives: lives, loopRanges: course.loopRanges,
@@ -299,17 +323,23 @@ final class RaceSession {
                 teleports: layout.lanes.teleports, jumps: course.jumps,
                 speedKicks: course.speedKicks, line: line)
             try checkRun(runID)
-            // Staggered grid on the gate bed. Waypoint 1 (0.1 m in) is
-            // proven solid; the gate's raised ramp geometry (~z 0.25–0.45)
-            // and the piece seam (z 0.8) both wedge drop-spawned cars, so
-            // keep every slot on flat gate bed (sim drills).
-            let gridSlot = min(i * 4 + 1, max(lane.count - 1, 0))
-            // Pinned (kinematic) cars sit exactly at ride height — they
-            // never settle under gravity, so a drop allowance would hover.
-            let lift = car.physicsBody?.mode == .kinematic
-                ? (car.components[CarComponent.self]?.rideHeight ?? 0)
-                : car.spawnLift
-            car.position = lane[gridSlot] + [0, lift, 0]
+            // Keep the visual pose and the follower at the same station:
+            // a legacy grid moved the body but snapped every car back to
+            // waypoint zero on the first frame.
+            if car.physicsBody?.mode == .kinematic, var follow = car.components[LaneFollowComponent.self] {
+                let traffic = RacingLineState(road: road, slot: i, count: entries.count)
+                let n = road.stations.firstIndex { $0 >= traffic.station } ?? 1
+                let start = road.stations[n-1]
+                follow.nextIndex = n
+                follow.fraction = (traffic.station - start) / (road.stations[n] - start)
+                follow.traffic = traffic
+                car.components.set(follow)
+                let lift = car.components[CarComponent.self]?.rideHeight ?? 0
+                car.position = layout.startPosition + [traffic.offset, lift, traffic.station]
+            } else {
+                let slot = min(i * 4 + 1, max(lane.count - 1, 0))
+                car.position = lane[slot] + [0, car.spawnLift, 0]
+            }
             // Visible AND dynamic through the countdown: rendering compiles
             // the shaders and the physics world builds NOW — both stall for
             // seconds in the Simulator, and any stall after cars start
@@ -443,9 +473,14 @@ final class RaceSession {
                     Self.drillLog("[race] \($0.design.name) crashed at piece \($0.lastPieceIndex) (crash #\($0.crashes))")
                 }
                 onEvent?(event)
-            case .finished(let id, _):
-                withRacer(id) { $0.finishTime = self.raceClock }
-                onEvent?(.finished(playerID: id, time: raceClock))
+            case .finished(let id, let measured):
+                guard let index = racers.firstIndex(where: { $0.id == id }),
+                      racers[index].finishTime == nil, !racers[index].isOut else { continue }
+                let elapsed = railClock ? measured : raceClock
+                racers[index].finishTime = elapsed
+                racers[index].elapsedTime = elapsed
+                onEvent?(.finished(playerID: id, time: elapsed))
+                parkFinisher(at: index)
             default:
                 onEvent?(event)
             }
@@ -478,25 +513,33 @@ final class RaceSession {
             racers[i].boostMeter = state.boostMeter
             racers[i].boosting = state.boosting
             racers[i].isOut = state.livesLeft <= 0
-            racers[i].progress = follow.waypoints.isEmpty ? 0
-                : Float(follow.nextIndex) / Float(follow.waypoints.count - 1)
+            if let line = follow.traffic {
+                racers[i].lateralOffset = -line.offset
+                racers[i].elapsedTime = line.timing.elapsed
+                racers[i].progress = min(1, max(0, (line.station - RaceTuning.startBeam)
+                    / (line.road.finish - RaceTuning.startBeam)))
+            } else {
+                racers[i].progress = follow.waypoints.isEmpty ? 0
+                    : Float(follow.nextIndex) / Float(follow.waypoints.count - 1)
+            }
 
             // Best-segment stat: time each piece-to-piece traversal.
             let piece = pieceStartIndices.lastIndex { $0 <= follow.nextIndex } ?? 0
             if piece != racers[i].lastPieceIndex {
-                let seconds = Float(raceClock - racers[i].segmentStartClock)
+                let elapsed = racers[i].elapsedTime ?? raceClock
+                let seconds = Float(elapsed - racers[i].segmentStartClock)
                 if piece == racers[i].lastPieceIndex + 1,   // skip respawn jumps
                    seconds < (racers[i].bestSegment?.seconds ?? .infinity) {
                     racers[i].bestSegment = (racers[i].lastPieceIndex, seconds)
                 }
                 racers[i].lastPieceIndex = piece
-                racers[i].segmentStartClock = raceClock
+                racers[i].segmentStartClock = elapsed
             }
 
             // Rubber band: hover just behind the kid (or just ahead on the
             // races the roll gave the bot). Written before the boost block
             // below, which re-reads the component.
-            if racers[i].isAI, let kidProgress {
+            if racers.count == 2, racers[i].isAI, let kidProgress {
                 var paced = state
                 paced.paceScale = AIBoostPolicy.pace(
                     gap: kidProgress - racers[i].progress, botMayWin: botMayWin)
@@ -528,8 +571,7 @@ final class RaceSession {
             RaceEventBus.shared.raceActive = false
             // The kid rule: losing is funny. Everyone who finished but
             // didn't win falls apart at the line (BreakdownShow).
-            let winner = racers.filter { $0.finishTime != nil }
-                .min { $0.finishTime! < $1.finishTime! }?.id
+            let winner = completedResult?.winner?.id
             for r in racers where r.finishTime != nil && r.id != winner {
                 if let car = r.entity {
                     BreakdownShow.play(on: car, style: BreakdownShow.style(for: r.id))
@@ -544,7 +586,21 @@ final class RaceSession {
         }
     }
 
-    /// Tear down the finished race so start() can run again (REMATCH).
+    /// The finish gate has room for two rows beyond the timing beam.
+    /// Move the parked cars clear of the next finisher without modifying ET.
+    private func parkFinisher(at index: Int) {
+        guard railClock, let car = racers[index].entity,
+              let lane = car.components[LaneFollowComponent.self],
+              let end = lane.waypoints.last, let left = lane.laterals.last else { return }
+        let forward = SIMD3<Float>(-left.z, 0, left.x)
+        var target = car.transform
+        let side: Float = racers.count == 1 ? 0 : (index.isMultiple(of: 2) ? 1 : -1)
+        let height = car.components[CarComponent.self]?.rideHeight ?? 0
+        target.translation = end - forward * (index < 2 ? 0.12 : 0.45)
+            + left * side * RaceTuning.sideLine + [0, height, 0]
+        car.move(to: target, relativeTo: car.parent, duration: 0.22, timingFunction: .easeOut)
+    }
+
     static func freezeResult(id: UUID, trackID: UUID, name: String, clock: TimeInterval,
                              racers: [Racer]) -> RaceShareResult {
         RaceShareResult(id: id, trackID: trackID, trackName: name, raceClock: clock,

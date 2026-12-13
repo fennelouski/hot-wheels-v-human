@@ -41,6 +41,8 @@ struct DriveSystem: System {
         #else
         let cars = context.entities(matching: Self.query, updatingSystemWhen: .rendering)
         #endif
+        var pack = [RailCar]()
+        var bodies = [ModelEntity]()
         for entity in cars {
             guard let car = entity as? ModelEntity,
                   var follow = car.components[LaneFollowComponent.self],
@@ -48,6 +50,12 @@ struct DriveSystem: System {
                   !state.finished, follow.waypoints.count > 1 else { continue }
 
             if car.physicsBody?.mode == .kinematic {
+                if let line = follow.traffic {
+                    guard line.timing.finish == nil else { continue }
+                    pack.append(RailCar(state: state, follow: follow))
+                    bodies.append(car)
+                    continue
+                }
                 let pose = Self.railStep(follow: &follow, state: &state, dt: dt)
                 car.setPosition(pose.position, relativeTo: nil)
                 car.orientation = simd_slerp(car.orientation, pose.orientation,
@@ -58,6 +66,14 @@ struct DriveSystem: System {
 
             car.components.set(follow)
             car.components.set(state)
+        }
+        Self.stepPack(&pack, dt: dt)
+        for (car, entry) in zip(bodies, pack) {
+            guard let pose = entry.pose else { continue }
+            car.setPosition(pose.position, relativeTo: nil)
+            car.orientation = simd_slerp(car.orientation, pose.orientation, RaceTuning.railOrientationBlend)
+            car.components.set(entry.follow)
+            car.components.set(entry.state)
         }
     }
 
@@ -96,7 +112,7 @@ struct DriveSystem: System {
     /// Pure spline-pinned integration step — no scene access, unit-testable.
     /// Advances `follow` by dt and returns where the car body belongs.
     static func railStep(follow: inout LaneFollowComponent, state: inout CarComponent,
-                         dt: Float) -> (position: SIMD3<Float>, orientation: simd_quatf) {
+                         dt: Float, travelLimit: Float = .infinity) -> (position: SIMD3<Float>, orientation: simd_quatf) {
         let wp = follow.waypoints
         let chassis = state.design.chassis
         let tires = state.design.tires
@@ -170,7 +186,12 @@ struct DriveSystem: System {
 
         // ── Advance along the spline (airborne too: the "imaginary line"
         // above the lane is the lane's own path, so jumps always land on it).
-        var travel = follow.speed * dt
+        // Rolling start: both rows cross the same beam at the same pace.
+        if let traffic = follow.traffic, traffic.timing.start == nil {
+            follow.speed = RaceTuning.rollingStartSpeed
+        }
+        var travel = min(travelLimit, follow.speed * dt)
+        if travelLimit.isFinite, dt > 0 { follow.speed = min(follow.speed, travel / dt) }
         while travel > 0 {
             let len = max(simd_length(wp[follow.nextIndex] - wp[follow.nextIndex - 1]), 1e-6)
             let remaining = (1 - follow.fraction) * len
@@ -299,9 +320,19 @@ struct DriveSystem: System {
         // The rear still slews through bends, but never spend the same
         // lateral clearance twice on drift and on a line choice.
         let slide = line == nil ? follow.drift : follow.drift * 0.05
-        position += lateral * (slide + (line?.offset ?? 0)) + up * state.rideHeight
+        var offset = slide + (line?.offset ?? 0)
+        var steering = line?.steering ?? 0
+        if var traffic = follow.traffic {
+            let marks = traffic.road.stations
+            let i = follow.nextIndex
+            let distance = marks[i-1] + (marks[i] - marks[i-1]) * follow.fraction
+            steering = traffic.advance(to: distance, dt: dt, cut: offset, steer: steering)
+            offset = traffic.offset
+            follow.traffic = traffic
+        }
+        position += lateral * offset + up * state.rideHeight
 
-        var forward = simd_normalize(t + lateral * (line?.steering ?? 0))
+        var forward = simd_normalize(t + lateral * steering)
         if follow.airborne {
             // Nose follows the arc: up over the lip, down into the landing.
             let flat = SIMD3<Float>(t.x, 0, t.z)

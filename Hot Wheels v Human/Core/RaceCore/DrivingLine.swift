@@ -45,11 +45,11 @@ nonisolated struct DrivingLine: Sendable {
         let lane = left ? layout.lanes.left : layout.lanes.right
         guard !layout.pieces.contains(where: { $0.definition.laneHalfWidth == 0 }) else { return lane }
         return zip(layout.lanes.center, layout.lanes.laterals).map {
-            $0 + $1 * (left ? 0.078 : -0.078)
+            $0 + $1 * (left ? RaceTuning.sideLine : -RaceTuning.sideLine)
         }
     }
 
-    init(layout: TrackLayout, lane: [SIMD3<Float>], seed: UInt64) {
+    init(layout: TrackLayout, lane: [SIMD3<Float>], seed: UInt64, centered: Bool = false) {
         self.seed = seed
         var table = [Span?](repeating: nil, count: lane.count)
         let starts = layout.lanes.pieceStartIndices
@@ -60,7 +60,7 @@ nonisolated struct DrivingLine: Sendable {
             let distances = (first..<end).map { simd_distance(lane[$0-1], lane[$0]) }
             let total = distances.reduce(0, +)
             guard total > 0.001 else { continue }
-            let legacy = (first-1..<end).contains {
+            let legacy = !centered && (first-1..<end).contains {
                 simd_distance(layout.lanes.center[$0], lane[$0]) < 0.049
             }
             let type = tile.definition.type

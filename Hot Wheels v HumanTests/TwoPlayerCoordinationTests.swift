@@ -3,7 +3,7 @@
 //  Hot Wheels v HumanTests
 //
 //  Two-iPad 2P rules (TWO-IPAD-2P.md): ownerID pairing, host-derived
-//  mode, the 2-player cap, and captain track gating — everything short of
+//  mode, the 4-player cap, and captain track gating — everything short of
 //  actually spawning a RealityKit race.
 //
 
@@ -113,8 +113,8 @@ struct TwoPlayerLobbyTests {
         coordinator.stop()
     }
 
-    @Test func thirdIPadIsKindlyCapped() async {
-        let hub = LoopbackTransport.hub(playerCount: 3)
+    @Test func fifthIPadIsKindlyCapped() async {
+        let hub = LoopbackTransport.hub(playerCount: 5)
         let coordinator = RaceCoordinator(transport: hub.host)
         coordinator.start()
         for (i, transport) in hub.players.enumerated() {
@@ -123,8 +123,8 @@ struct TwoPlayerLobbyTests {
                            reliably: true)
         }
         await settle(until: coordinator.lastRejection != nil)
-        #expect(coordinator.players.count == 2)
-        #expect(coordinator.lastRejection == "Two racers max — grab the next race!")
+        #expect(coordinator.players.count == 4)
+        #expect(coordinator.lastRejection == "Four racers max — grab the next race!")
         coordinator.stop()
     }
 

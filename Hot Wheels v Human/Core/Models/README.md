@@ -7,7 +7,7 @@ Files to create
 - `TrackBlueprint.swift` — `trackId`, `lanes`, ordered `[SegmentSpec]` where `SegmentSpec = { index, type: PieceType }`. **No rotation field** — orientation is derived by `TrackLayoutSolver` (v1 PRD had explicit rotations; deriving kills invalid-data bugs).
 - Hand-placed `SceneryItem` values, unlike track segments, have an explicit position and yaw. Their optional `finish` is a string, not a required enum: unpainted items still omit the key and unfamiliar finishes render with default colors.
 - `MatchConfig.swift` — mode (solo/onePlayer/twoPlayer/test), laps, lives (default 5), aiDifficulty.
-- `RaceState.swift` — `RaceSnapshot` (per-car: progress, speed, boostMeter, livesLeft, lane; raceClock, phase), `RaceEvent` enum (countdownTick, carDestroyed, respawned, finished, blueprintRejected(reason)).
+- `RaceState.swift` — `RaceSnapshot` (per-car: progress, speed, boostMeter, livesLeft, lane; optional elapsedTime, finishTime and lateralOffset; raceClock, phase), `RaceEvent` enum (countdownTick, carDestroyed, respawned, finished, blueprintRejected(reason)).
 - `GameMessage.swift` — the enum from ARCHITECTURE.md §Key protocols; version field `protocolVersion: Int` in `hello` for forward compat.
 - `SwiftDataRecords.swift` — `@Model` wrappers (`CarDesignRecord`, `TrackBlueprintRecord`, `DriverProfileRecord`, `KidProfileRecord`) storing the Codable structs as JSON blobs (simplest, migration-proof). iPad-only usage. `DriverProfileRecord.ownerProfileID` links characters to their kid profile (nil = pre-profile orphan, never shown); `KidProfileRecord.lastUsedDriverID` remembers who's racing.
 
@@ -57,3 +57,6 @@ Drivable metres use the solver's sampled centreline through the stunts, includin
 | Construction | Hard Hat Heights | 23.41 | 124.46 | 5.32× | 142 | 2 | A stepped ascent, two flying junctions and a dive underground. |
 | Campground | Firefly Trail | 20.53 | 116.18 | 5.66× | 132 | 0 | Two jumps, two loops and an underground detour through camp. |
 | Canyon | Mesa Plunge | 29.36 | 197.52 | 6.73× | 219 | 2 | Five loops, four jumps and two bridges across the approach. |
+
+
+Race timing: `raceClock` is the host's shared simulation clock, **not** the winner metric. Each rail entrant's elapsed time begins as it rolls through the same start beam, and freezes at the finish arch. A nil finish time means still racing, or out if lives have expired. The final snapshot and `finished` event use that elapsed value. `lateralOffset` is signed metres to the right of the centreline. All additions to the wire payload are optional. `MatchConfig.opponentCount` selects zero through three bots with a difficulty in one-player mode (nil retains the previous one-bot behaviour); human entrants always take priority.

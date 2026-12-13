@@ -150,6 +150,25 @@ nonisolated enum RaceTuning {
     /// steering — the recovery gains below take over instead.
     static let offSplineCutoff: Float = 0.5
 
+    // MARK: Pack racing (metres and simulation seconds)
+
+    static let gridFront: Float = 0.5
+    static let gridRear: Float = 0.1
+    static let startBeam: Float = 0.7
+    static let rollingStartSpeed: Float = 1.0
+    static let finishRunout: Float = 0.65  // finish arch is 0.15 into the 0.8 m tile
+    static let sideLine: Float = 0.078
+    static let noseGap: Float = 0.32       // includes clearance on inside of tight bends
+    static let mergeRun: Float = 0.8
+    static let passLookahead: Float = 1.45
+    static let passRearGap: Float = 0.62
+    static let passFrontGap: Float = 1.2
+    static let passSpan: Float = 1.9
+    static let passRecovery: Float = 1.25
+    static let passPaceMargin: Float = 0.07
+    static let soloLineScale: Float = 1.5
+    static let packLineScale: Float = 0.45
+
     // MARK: Rail mode (cars pinned to the track)
 
     /// ON (default): cars ride the lane spline kinematically — they can

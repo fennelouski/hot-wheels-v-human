@@ -26,6 +26,11 @@ nonisolated struct CarSnapshot: Codable, Equatable, Sendable {
     var boostMeter: Float      // 0…2 (1 = armed, above = overcharged)
     var livesLeft: Int
     var lane: Int              // 0 = left, 1 = right
+    /// Host seconds since crossing the timing beam; nil while staging.
+    var elapsedTime: TimeInterval?
+    var finishTime: TimeInterval?
+    /// Metres right of the centreline, including the current pass.
+    var lateralOffset: Float?
 }
 
 nonisolated struct RaceSnapshot: Codable, Equatable, Sendable {

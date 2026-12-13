@@ -234,25 +234,32 @@ final class RaceCoordinator {
         }
     }
 
-    /// v1 rule: two lanes, two racers max (TWO-IPAD-2P.md).
-    static let maxPlayers = 2
+    nonisolated static let maxPlayers = 4
 
     private func handle(_ message: GameMessage) {
         switch message {
         case .hello(let player, _):
             if let sharePayload { transport.send(.raceShare(sharePayload), reliably: true) }
-            guard !players.contains(where: { $0.id == player.id }) else { break }
+            guard !players.contains(where: { $0.id == player.id }),
+                  !AIRoster.playerIDs.contains(player.id) else { break }
             if raceRunning {
                 lastRejection = "Race in progress — hop in the next one!"
             } else if players.count >= Self.maxPlayers {
-                lastRejection = "Two racers max — grab the next race!"
+                lastRejection = "Four racers max — grab the next race!"
             } else {
                 players.append(player)
             }
         case .carDesign(let design, let ownerID):
-            if !designs.contains(where: { $0.design.id == design.id }) {
-                designs.append((owner: ownerID, design: design))
+            guard !raceRunning else { break }
+            if let ownerID {
+                guard players.contains(where: { $0.id == ownerID }) else { break }
+                // The same saved car may be selected by several people.
+                designs.removeAll { $0.owner == ownerID }
+            } else if designs.contains(where: { $0.owner == nil && $0.design.id == design.id }) {
+                break
             }
+            designs.append((owner: ownerID, design: design))
+            startRaceIfReady()
         case .trackBlueprint(let bp, let rank, let ownerID):
             let result = BlueprintValidator.validate(bp)
             guard result.isValid else {
@@ -262,6 +269,7 @@ final class RaceCoordinator {
                 break
             }
             if let ownerID {
+                guard players.contains(where: { $0.id == ownerID }) else { break }
                 // Ranked draft pick. Replacing by slot and by track keeps a
                 // reconnect resubmit (same list, same owner) idempotent.
                 trackPicks.removeAll {
@@ -278,9 +286,11 @@ final class RaceCoordinator {
                 trackPicks.removeAll { $0.owner == nil }
                 trackPicks.append((owner: nil, rank: rank ?? 0, blueprint: bp))
             }
+            startRaceIfReady()
         case .matchConfig(let cfg):
             if players.count <= 1 { config = cfg }   // captain's config; 2P is host-derived
         case .readyState(let playerID, let ready):
+            guard players.contains(where: { $0.id == playerID }) else { break }
             readiness[playerID] = ready
             rematchIfReady()
             startRaceIfReady()
@@ -379,27 +389,37 @@ final class RaceCoordinator {
     /// Pure pairing rules, unit-tested in TwoPlayerCoordinationTests:
     /// owned designs go to their player (two-iPad 2P), unowned fill in by
     /// arrival order (solo/1P/Test Mode), leftovers race controller-less,
-    /// and the robot only joins a 1-human race. Two humans = two lanes,
+    /// and the robot only joins a 1-human race. Multiple humans = up to two rows,
     /// no robot, mode `.twoPlayer` regardless of what the iPads sent.
     nonisolated static func raceEntries(
         players: [PlayerInfo], designs: [(owner: UUID?, design: CarDesign)],
         config: MatchConfig
     ) -> (entries: [(UUID, CarDesign)], config: MatchConfig) {
         var unowned = designs.filter { $0.owner == nil }.map(\.design)
-        var entries: [(UUID, CarDesign)] = players.compactMap { player in
+        var entries: [(UUID, CarDesign)] = players.prefix(maxPlayers).compactMap { player in
             if let owned = designs.first(where: { $0.owner == player.id }) {
                 return (player.id, owned.design)
             }
             return unowned.isEmpty ? nil : (player.id, unowned.removeFirst())
         }
-        entries += unowned.map { ($0.id, $0) }
+        for car in unowned where entries.count < maxPlayers {
+            guard !players.contains(where: { $0.id == car.id }),
+                  !AIRoster.playerIDs.contains(car.id),
+                  !entries.contains(where: { $0.0 == car.id }) else { continue }
+            entries.append((car.id, car))
+        }
 
         var config = config
         if players.count >= 2 {
             config.mode = .twoPlayer
             config.aiDifficulty = nil
         } else if config.mode == .onePlayer, let difficulty = config.aiDifficulty {
-            entries.append((AIRoster.playerID, AIRoster.bot(for: difficulty)))
+            let first = AIRoster.bot(for: difficulty)
+            let bots = [first] + AIRoster.bots.filter { $0.id != first.id }
+            let count = min(maxPlayers - entries.count, max(0, config.opponentCount ?? 1))
+            for (slot, bot) in bots.prefix(count).enumerated() {
+                entries.append((AIRoster.playerIDs[slot], bot))
+            }
         }
         return (entries, config)
     }
@@ -410,6 +430,9 @@ final class RaceCoordinator {
               !players.isEmpty,
               players.allSatisfy({ readiness[$0.id] == true }),
               !designs.isEmpty else { return }
+        let (entries, effectiveConfig) = Self.raceEntries(
+            players: players, designs: designs, config: config)
+        guard players.allSatisfy({ player in entries.contains { $0.0 == player.id } }) else { return }
         if playlist.isEmpty {
             playlist = Self.trackPlaylist(players: players, picks: trackPicks)
         }
@@ -417,8 +440,6 @@ final class RaceCoordinator {
         raceRunning = true
         stopShowcase()   // clear the attract track before the real one spawns
 
-        let (entries, effectiveConfig) = Self.raceEntries(
-            players: players, designs: designs, config: config)
         config = effectiveConfig
         let lifecycleID = self.lifecycleID
         buildTask = Task { @MainActor [weak self] in
@@ -477,14 +498,16 @@ final class RaceCoordinator {
         raceRunning = false
     }
 
-    private func currentSnapshot() -> RaceSnapshot {
+    func currentSnapshot() -> RaceSnapshot {
         RaceSnapshot(
             raceClock: session.raceClock,
             phase: session.phase,
             cars: session.racers.enumerated().map { i, racer in
                 CarSnapshot(playerID: racer.id, progress: racer.progress,
                             speed: racer.speed, boostMeter: racer.boostMeter,
-                            livesLeft: racer.livesLeft, lane: i % 2)
+                            livesLeft: racer.livesLeft, lane: racer.lateralOffset.map { $0 > 0 ? 1 : 0 } ?? i % 2,
+                            elapsedTime: racer.elapsedTime, finishTime: racer.finishTime,
+                            lateralOffset: racer.lateralOffset)
             },
             trackVisibility: trackVisibility)
     }
