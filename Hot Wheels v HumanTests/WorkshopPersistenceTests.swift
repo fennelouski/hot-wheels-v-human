@@ -25,6 +25,26 @@ struct WorkshopPersistenceTests {
         #expect(editor.design.name == "Draft stays open")
     }
 
+    #if os(tvOS)
+    @Test func tvKeepsExistingAccessoriesButDoesNotAssignThemToNewRacers() throws {
+        let fresh = CharacterEditorModel.newCharacter()
+        #expect(fresh.hat == HatStyle.none)
+        #expect(fresh.glasses == GlassesStyle.none)
+
+        let container = try ModelContainer(for: DriverProfileRecord.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        var imported = fresh
+        imported.hat = .cap
+        imported.glasses = .roundShades
+        let editor = CharacterEditorModel(driver: imported)
+        editor.driver.suitColorHex = "#2266FF"
+        #expect(editor.save(into: container.mainContext, ownerProfileID: nil))
+        let record = try #require(container.mainContext.fetch(FetchDescriptor<DriverProfileRecord>()).first)
+        #expect(record.profile?.hat == imported.hat)
+        #expect(record.profile?.glasses == imported.glasses)
+    }
+    #endif
+
     @Test func savingSelectedRacerCommitsLastUsedWithAppearance() throws {
         let container = try ModelContainer(for: DriverProfileRecord.self, KidProfileRecord.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))

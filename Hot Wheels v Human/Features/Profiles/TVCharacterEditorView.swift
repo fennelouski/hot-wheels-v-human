@@ -101,15 +101,6 @@ struct TVCharacterEditorView: View {
             TVColorPalette(title: "Shirt", options: DriverPalette.outfitColors, selection: $model.driver.suitColorHex)
             TVColorPalette(title: "Pants", options: DriverPalette.outfitColors,
                            selection: optionalColor(\.pantsColorHex, default: DriverPalette.defaultPantsColor))
-        case .extras:
-            choices("Hat", values: HatStyle.allCases, selection: optionalStyle(\.hat, default: HatStyle.none), name: hatName)
-            if model.driver.hat ?? .none != HatStyle.none {
-                TVColorPalette(title: "Hat Color", options: DriverPalette.outfitColors,
-                               selection: optionalColor(\.hatColorHex, default: "#FFD500"))
-            }
-            let mustWear = RosterColormap.eyesTakeGarmentColor(for: model.driver)
-            choices("Glasses", values: GlassesStyle.allCases.filter { !mustWear || $0 != .none },
-                    selection: optionalStyle(\.glasses, default: mustWear ? .round : .none), name: glassesName)
         }
     }
 
@@ -155,9 +146,6 @@ struct TVCharacterEditorView: View {
     private func optionalColor(_ keyPath: WritableKeyPath<DriverProfile, String?>, default fallback: String) -> Binding<String> {
         Binding(get: { model.driver[keyPath: keyPath] ?? fallback }, set: { model.driver[keyPath: keyPath] = $0 })
     }
-    private func optionalStyle<Value>(_ keyPath: WritableKeyPath<DriverProfile, Value?>, default fallback: Value) -> Binding<Value> {
-        Binding(get: { model.driver[keyPath: keyPath] ?? fallback }, set: { model.driver[keyPath: keyPath] = $0 })
-    }
     private func hairName(_ style: HairStyle) -> String {
         switch style {
         case .character: "Their Own"
@@ -172,26 +160,6 @@ struct TVCharacterEditorView: View {
         case .spike: "Spikes"
         case .bowl: "Bowl"
         case .mop: "Mop"
-        }
-    }
-    private func hatName(_ style: HatStyle) -> String {
-        switch style {
-        case .none: "None"
-        case .helmet: "Helmet"
-        case .cap: "Cap"
-        case .crown: "Crown"
-        case .headphones: "Music"
-        case .policeCap: "Police"
-        }
-    }
-    private func glassesName(_ style: GlassesStyle) -> String {
-        switch style {
-        case .none: "None"
-        case .round: "Round"
-        case .square: "Square"
-        case .sunglasses: "Sporty Shades"
-        case .roundShades: "Round Shades"
-        case .squareShades: "Square Shades"
         }
     }
 }

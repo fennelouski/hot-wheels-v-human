@@ -3,7 +3,7 @@ import SwiftData
 
 #if os(tvOS)
 /// The TV workshop keeps the car in view while remote focus moves through
-/// the tool shelf. Touch-only gestures have explicit equivalents here.
+/// the tool shelf. Freehand artwork stays on the car but is authored on iPad.
 struct TVCustomizerView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.modelContext) private var modelContext
@@ -88,11 +88,6 @@ struct TVCustomizerView: View {
         case .paint: TVPaintShopView(design: $model.design, slot: $paintSlot)
         case .livery: TVLiveryShopView(livery: $model.design.livery)
         case .stickers: TVStickerEditor(stickers: $model.design.stickers, guide: guide)
-        case .draw:
-            TVDrawingPadView(drawingPNG: $model.design.drawingPNG,
-                             drawingStrokes: $model.design.drawingStrokes,
-                             drawingCanvasSize: $model.design.drawingCanvasSize,
-                             guide: guide)
         case .driver:
             VStack(alignment: .leading, spacing: 24) {
                 Text(appModel.raceDriver.name)

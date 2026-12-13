@@ -25,7 +25,7 @@ Notes: the turntable and `CarFactory` both load `CarDesign.modelName` (`modelOve
 ## Apple TV workshop
 
 - `TVCustomizerView.swift` — a persistent car preview/name/Undo/Test Drive/Save
-  pane and a separately scrolling tool pane. All eight tabs are reachable
+  pane and a separately scrolling tool pane. All seven tabs are reachable
   with native remote focus. The same `CustomizerModel`, `CarFactory` and
   SwiftData upsert path are used on both platforms; no new car schema or
   separate TV identity store is introduced.
@@ -35,13 +35,8 @@ Notes: the turntable and `CarFactory` both load `CarDesign.modelName` (`modelOve
   drag/pinch behavior. The TV never needs a spatial tap, pinch or rotation.
 - `TVPaintTools.swift` — body and wheel paint/finish; independent window color/shade; every existing livery
   with its real composited preview, color and 0.5–2× size; stickers with
-  add/select/position/size/rotation/color/remove; and a real remote drawing
-  pad. Pen up/down, directional buttons, color/width, eraser and clear write
-  the same ≤200 KB PNG layer used by the race. Existing drawings are retained
-  when editing; TV raster edits invalidate stale PencilKit stroke data.
-- TV drawing uses selectable direction tools rather than finger strokes.
-  The result is a real car drawing, with the editor's shared Undo restoring
-  prior images. Imported PencilKit drawings can be extended/erased on TV.
+  add/select/position/size/rotation/color/remove. Freehand drawing is an
+  iPad tool. TV edits preserve imported artwork and editable strokes.
 - `TVTwoPlayerCustomizerView.swift` — one remote, two upright benches. Each
   chosen racer is captured with that player's draft; switching back keeps
   both drafts. Race Together enters the existing local two-player arena.

@@ -1,7 +1,7 @@
 import SwiftUI
 
 #if os(tvOS)
-import UIKit
+
 struct TVPaintShopView: View {
     @Binding var design: CarDesign
     @Binding var slot: String
@@ -205,113 +205,4 @@ struct TVStickerEditor: View {
     }
 }
 
-/// Selectable direction tools provide drawing without touch or PencilKit.
-/// The same capped PNG drawing layer travels with the car and races on iPad.
-struct TVDrawingPadView: View {
-    @Binding var drawingPNG: Data?
-    @Binding var drawingStrokes: Data?
-    @Binding var drawingCanvasSize: CGSize?
-    let guide: PanelGuide
-    @State private var cursor = CGPoint(x: 0.5, y: 0.5)
-    @State private var penDown = false
-    @State private var erasing = false
-    @State private var inkColor = "#F2F2F7"
-    @State private var inkWidth: CGFloat = 16
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            GeometryReader { geometry in
-                ZStack {
-                    Rectangle().fill(.white.opacity(0.08))
-                    PanelStencil(guide: guide)
-                    if let data = drawingPNG, let image = UIImage(data: data) {
-                        Image(uiImage: image).resizable()
-                    }
-                    Image(systemName: erasing ? "eraser.fill" : "pencil.tip.crop.circle.fill")
-                        .font(.system(size: 32, weight: .bold))
-                        .foregroundStyle(.yellow)
-                        .background(.black.opacity(0.8), in: Circle())
-                        .position(x: cursor.x * geometry.size.width, y: cursor.y * geometry.size.height)
-                }
-            }
-            .aspectRatio(guide.aspect, contentMode: .fit)
-            .frame(height: 220)
-            .accessibilityLabel("Car drawing preview")
-            HStack(spacing: 16) {
-                Button { penDown.toggle(); if penDown { draw(from: cursor, to: cursor) } } label: {
-                    Label(penDown ? "Pen Down" : "Pen Up", systemImage: penDown ? "pencil.tip" : "pencil.slash")
-                }
-                .buttonStyle(TVWorkshopButtonStyle(selected: penDown))
-                .accessibilityIdentifier("tv-drawing-pen")
-                Button { erasing.toggle() } label: { Label("Eraser", systemImage: "eraser.fill") }
-                    .buttonStyle(TVWorkshopButtonStyle(selected: erasing))
-            }
-            HStack(spacing: 16) {
-                moveButton("Left", symbol: "arrow.left", dx: -0.025, dy: 0)
-                moveButton("Up", symbol: "arrow.up", dx: 0, dy: -0.025)
-                moveButton("Down", symbol: "arrow.down", dx: 0, dy: 0.025)
-                moveButton("Right", symbol: "arrow.right", dx: 0.025, dy: 0)
-            }
-            Text(penDown ? "Move to draw. Lift the pen to move without a mark." : "Move to a spot, then lower the pen.")
-                .font(.system(size: 22, weight: .semibold, design: .rounded))
-            TVAdjustmentRow(title: "Brush Width", value: "\(Int(inkWidth))",
-                            canDecrease: inkWidth > 4, canIncrease: inkWidth < 48,
-                            decrease: { inkWidth = max(4, inkWidth - 4) }, increase: { inkWidth = min(48, inkWidth + 4) })
-            TVColorPalette(title: "Ink", options: PaintShopView.swatches, selection: $inkColor)
-            Button(role: .destructive) {
-                drawingPNG = nil
-                drawingStrokes = nil
-                drawingCanvasSize = nil
-                SoundBank.shared.play("piece_delete_pop")
-            } label: { Label("Clear Drawing", systemImage: "trash.fill") }
-            .buttonStyle(TVWorkshopButtonStyle())
-        }
-        .font(.system(size: 24, weight: .heavy, design: .rounded))
-    }
-
-    private func moveButton(_ title: String, symbol: String, dx: CGFloat, dy: CGFloat) -> some View {
-        Button {
-            let next = CGPoint(x: min(0.98, max(0.02, cursor.x + dx)), y: min(0.98, max(0.02, cursor.y + dy)))
-            if penDown { draw(from: cursor, to: next) }
-            cursor = next
-        } label: { Label(title, systemImage: symbol) }
-        .buttonStyle(TVWorkshopButtonStyle())
-    }
-
-    private func draw(from start: CGPoint, to end: CGPoint) {
-        let side: CGFloat = 1024
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { rendered in
-            if let drawingPNG, let old = UIImage(data: drawingPNG) {
-                old.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
-            }
-            let context = rendered.cgContext
-            // Raster remains square on the wire. Use panel space for the pen
-            // so a dot stays round after projection onto the longer car body.
-            let height = side / guide.aspect
-            context.scaleBy(x: 1, y: guide.aspect)
-            context.setBlendMode(erasing ? .clear : .normal)
-            context.setStrokeColor(UIColor(Color(hex: inkColor)).cgColor)
-            context.setFillColor(UIColor(Color(hex: inkColor)).cgColor)
-            context.setLineWidth(inkWidth)
-            context.setLineCap(.round)
-            if start == end {
-                context.fillEllipse(in: CGRect(x: end.x * side - inkWidth / 2, y: end.y * height - inkWidth / 2, width: inkWidth, height: inkWidth))
-            } else {
-                context.move(to: CGPoint(x: start.x * side, y: start.y * height))
-                context.addLine(to: CGPoint(x: end.x * side, y: end.y * height))
-                context.strokePath()
-            }
-        }
-        guard let cg = image.cgImage, let encoded = OverlayComposer.encodePNGCapped(cg) else { return }
-        drawingPNG = encoded
-        // A TV raster edit supersedes the old PencilKit stroke representation.
-        // Keeping it would restore an older drawing when the car is edited on iPad.
-        drawingStrokes = nil
-        drawingCanvasSize = nil
-        SoundBank.shared.play("paint_spray")
-    }
-}
 #endif

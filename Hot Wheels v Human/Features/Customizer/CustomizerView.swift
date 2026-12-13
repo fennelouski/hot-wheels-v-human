@@ -40,7 +40,10 @@ struct CustomizerView: View {
     @State private var tab: Tab = {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("--demo-driver") { return .driver }
-        return args.contains("--demo-design") ? .draw : .body
+        #if !os(tvOS)
+        if args.contains("--demo-design") { return .draw }
+        #endif
+        return .body
     }()
     @State private var saved = false
     @State private var saveFailed = false
@@ -66,7 +69,9 @@ struct CustomizerView: View {
         case paint = "Paint"
         case livery = "Livery"
         case stickers = "Stickers"
+        #if !os(tvOS)
         case draw = "Draw"
+        #endif
         case driver = "Driver"
 
         var symbolName: String {
@@ -77,7 +82,9 @@ struct CustomizerView: View {
             case .paint: "paintbrush.fill"
             case .livery: "flame.fill"
             case .stickers: "star.circle.fill"
+            #if !os(tvOS)
             case .draw: "pencil.tip"
+            #endif
             case .driver: "person.fill"
             }
         }
@@ -162,6 +169,7 @@ struct CustomizerView: View {
                 case .paint: PaintShopView(design: $model.design, slot: $paintSlot)
                 case .livery: LiveryShopView(livery: $model.design.livery)
                 case .stickers: StickerShopView(armed: $armedSticker, colorHex: $stickerColor)
+                #if !os(tvOS)
                 case .draw:
                     #if canImport(PencilKit) && !os(tvOS) && !os(macOS)
                     DrawingPadView(drawingPNG: $model.design.drawingPNG,
@@ -173,6 +181,7 @@ struct CustomizerView: View {
                     #else
                     Text("Drawing needs the iPad")
                     #endif
+                #endif
                 case .driver:
                     // Character creation moved to its own experience
                     // (Features/Profiles) — this tab shows who's riding.

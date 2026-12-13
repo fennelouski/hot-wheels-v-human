@@ -23,6 +23,12 @@ final class CharacterEditorModel {
     /// tab already has something fun on it.
     static func newCharacter() -> DriverProfile {
         var starter = DriverProfile.presets.randomElement()!
+        #if os(tvOS)
+        // Only a brand-new racer should shed the randomized accessories:
+        // saved drivers and explicit remixes keep their original look.
+        starter.hat = HatStyle.none
+        starter.glasses = GlassesStyle.none
+        #endif
         starter.id = UUID()
         starter.name = DriverProfile.randomName()
         return starter

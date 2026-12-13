@@ -40,9 +40,9 @@ character data; Apple TV has its own remote-native workshop. Spec:
   `ModelContext.saveDesign`) and stamps the character as selected +
   last-used. Dev deep link: `--character-editor`.
 - `TVCharacterEditorView.swift` — fixed preview pane with remote orbit,
-  tilt, zoom and reset; independent scrollable Face / Hair / Clothes /
-  Extras controls. All body types, roster variants, available eye/skin/hair
-  colors, hair meshes, shirt/pants colors, hats and glasses remain editable.
+  tilt, zoom and reset; scrollable Face / Hair / Clothes controls. New TV
+  racers start without random accessories. Existing racers and remixes
+  retain their hats and glasses; the Extras tools stay on iPad.
   The same `CharacterEditorModel` supplies undo and save; Test Drive uses
   the unsaved racer. Native TV text entry names the racer.
 - `TVCharacterDetailView.swift` — shows the full real 3D racer and all local

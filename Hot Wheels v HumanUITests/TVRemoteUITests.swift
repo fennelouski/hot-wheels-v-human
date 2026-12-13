@@ -200,14 +200,10 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Position Across, 52%"].exists)
         screenshot("TV06 - Place and move a sticker")
 
-        try select(app.buttons["tv-car-tab-draw"], in: app)
-        try select(app.buttons["tv-drawing-pen"], in: app)
-        XCTAssertTrue(app.buttons["tv-drawing-pen"].label.contains("Pen Down"))
-        try select(button("Right", in: app), in: app)
-        try select(button("Down", in: app), in: app)
-        try select(app.buttons["tv-drawing-pen"], in: app)
-        XCTAssertTrue(app.buttons["tv-drawing-pen"].label.contains("Pen Up"))
-        screenshot("TV07 - Draw on the car without touch")
+        try select(app.buttons["tv-car-tab-driver"], in: app)
+        XCTAssertTrue(button("Edit My Racer", in: app).exists)
+        XCTAssertFalse(app.buttons["tv-car-tab-draw"].exists)
+        screenshot("TV07 - Driver follows Stickers in the car workshop")
 
         try select(saveButton("Save Car", in: app), in: app)
         try expect("Save Car must report a successful persistent save", in: app) {
@@ -226,6 +222,7 @@ final class TVRemoteUITests: XCTestCase {
         try select(app.buttons[savedID], in: app)
         try select(app.buttons["tv-garage-edit-car"], in: app)
         try select(app.buttons["tv-car-tab-paint"], in: app)
+        XCTAssertFalse(app.buttons["tv-car-tab-draw"].exists)
         XCTAssertTrue(button("Color, Red", in: app).isSelected, "Body paint must survive a cold launch")
         XCTAssertTrue(button("Metallic", in: app).isSelected, "Paint finish must survive a cold launch")
         try select(app.buttons["tv-car-tab-livery"], in: app)
@@ -509,9 +506,7 @@ final class TVRemoteUITests: XCTestCase {
         try select(app.buttons["tv-racer-tab-clothes"], in: app)
         try select(button("Shirt, Red", in: app), in: app)
         XCTAssertTrue(button("Shirt, Red", in: app).isSelected)
-        try select(app.buttons["tv-racer-tab-extras"], in: app)
-        try select(button("Cap", in: app), in: app)
-        XCTAssertTrue(button("Cap", in: app).isSelected)
+        XCTAssertFalse(app.buttons["tv-racer-tab-extras"].exists)
         screenshot("TV16 - Dress and save a personal racer")
         try select(saveButton("Save Racer", in: app), in: app)
         try expect("Save Racer must report a successful save", in: app) {
@@ -536,8 +531,7 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(button("Crop", in: app).isSelected)
         try select(app.buttons["tv-racer-tab-clothes"], in: app)
         XCTAssertTrue(button("Shirt, Red", in: app).isSelected)
-        try select(app.buttons["tv-racer-tab-extras"], in: app)
-        XCTAssertTrue(button("Cap", in: app).isSelected, "Saved wardrobe choices must survive a cold launch")
+        XCTAssertFalse(app.buttons["tv-racer-tab-extras"].exists)
     }
 
     func testTV07TwoPlayerDraftsStayIndependentAndRaceTogether() throws {

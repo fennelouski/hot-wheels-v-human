@@ -35,14 +35,18 @@ struct CharacterEditorView: View {
         case face = "Face"
         case hair = "Hair"
         case clothes = "Clothes"
+        #if !os(tvOS)
         case extras = "Extras"
+        #endif
 
         var symbolName: String {
             switch self {
             case .face: "face.smiling"
             case .hair: "comb.fill"
             case .clothes: "tshirt.fill"
+            #if !os(tvOS)
             case .extras: "crown.fill"
+            #endif
             }
         }
     }
@@ -108,7 +112,9 @@ struct CharacterEditorView: View {
                 case .face: faceTab
                 case .hair: hairTab
                 case .clothes: clothesTab
+                #if !os(tvOS)
                 case .extras: extrasTab
+                #endif
                 }
             }
             // Uncapped on purpose — see CustomizerView. The Face bench is

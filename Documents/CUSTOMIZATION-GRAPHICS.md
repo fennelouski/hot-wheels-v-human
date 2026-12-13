@@ -48,7 +48,7 @@ to scale, two-finger rotate (newest sticker; one undo entry per gesture).
 Widths compensate for the panel aspect ratio so stamps stay round. ≥60 pt targets.
 
 ### D. Freehand drawing
-The iPad PencilKit pad and tvOS remote drawing pad display a stencil of the
+The iPad PencilKit pad displays a stencil of the
 loaded body's side triangles. The drawing PNG fills the whole UV square;
 the car maps it back at the guide's aspect. Drawings mirror across sides.
 Pad stamps and turntable taps use the same `PanelGuide` and sticker format.
