@@ -53,30 +53,54 @@ final class WorkshopTryItUITests: XCTestCase {
         let row = app.scrollViews["worldPicker"]
         let themes = ["candy", "day", "sunset", "space", "city", "town", "park", "speedway", "castle",
                       "winter", "pirate", "spooky", "golf", "snacks", "construction", "camp", "canyon"]
+        try tour(themes, app: app, row: row)
+    }
+
+    @MainActor
+    func testTerrainTour() throws {
+        let app = launch("--trackbuilder")
+        app.buttons["worldChip"].tap()
+        try tour(["space", "winter", "pirate", "camp", "canyon"], app: app, row: app.scrollViews["worldPicker"])
+    }
+
+    @MainActor
+    private func tour(_ themes: [String], app: XCUIApplication, row: XCUIElement, capture: Bool = true) throws {
         for theme in themes {
             let tile = app.buttons["world-" + theme]
             XCTAssertTrue(tile.waitForExistence(timeout: 5))
-            for _ in 0..<5 where !app.frame.contains(tile.frame) {
+            for _ in 0..<8 where !app.frame.contains(tile.frame) {
                 let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5))
                 let end = row.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.5))
                 start.press(forDuration: 0.12, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
             }
             tile.tap()
             XCTAssertTrue(button(app, "Race it").isEnabled)
-            settle(seconds: 3)
-            snap(app, "World " + theme)
+            if capture {
+                settle(seconds: 3)
+                snap(app, "World " + theme)
+            }
         }
     }
 
     @MainActor
-    func testWorldRaceSave() throws {
+    func testWorldRaceSave() throws { try raceSave(terrain: false) }
+    @MainActor
+    func testTerrainRaceSave() throws { try raceSave(terrain: true) }
+
+    @MainActor
+    private func raceSave(terrain: Bool) throws {
+        let pieces = terrain ? "24 pieces" : "22 pieces"
         let app = launch("--trackbuilder")
         let query = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'saved-'"))
         let prior = Set(query.allElementsBoundByIndex.map(\.identifier))
         app.buttons["worldChip"].tap()
-        app.buttons["world-candy"].tap()
+        if terrain {
+            try tour(["pirate"], app: app, row: app.scrollViews["worldPicker"], capture: false)
+        } else {
+            app.buttons["world-candy"].tap()
+        }
         app.buttons["worldChip"].tap()
-        XCTAssertTrue(app.staticTexts["22 pieces"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[pieces].waitForExistence(timeout: 5))
         settle(seconds: 3)
         snap(app, "World iPad full")
         button(app, "Race it").tap()
@@ -91,9 +115,9 @@ final class WorkshopTryItUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Top speed"].exists)
         snap(app, "World iPad finish")
         closeCover(app)
-        XCTAssertTrue(app.staticTexts["22 pieces"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts[pieces].waitForExistence(timeout: 10))
         app.buttons["roadStyle"].tap()
-        app.buttons["style-Road-ocean"].tap()
+        app.buttons[terrain ? "style-Road-cherry" : "style-Road-ocean"].tap()
         app.buttons["style-apply"].tap()
         app.buttons["roadStyle"].tap()
         button(app, "Save it").tap()
@@ -104,7 +128,7 @@ final class WorkshopTryItUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons[saved].waitForExistence(timeout: 10))
         app.buttons[saved].tap()
-        XCTAssertTrue(app.staticTexts["22 pieces"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts[pieces].waitForExistence(timeout: 6))
         XCTAssertTrue(button(app, "Race it").isEnabled)
         settle(seconds: 3)
         snap(app, "World iPad reopened")

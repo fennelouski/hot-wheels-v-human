@@ -70,8 +70,10 @@ Open **Style** in either workshop. Use the arrows to move by part, or tap the ac
 
 On a fresh canvas, choose a named world and press **Race it!**. The iPad strip shows a map and the race title; the TV inspector shows the world and title. Surprise samples the four original random worlds. **Blank Track** explicitly starts a new, empty sandbox under the selected sky. The existing **Empty** toggle only disables automatic dressing; it does not remove the user's decorations.
 
-An untouched World Tour course can be previewed and swapped. An edit, a saved fork or a different starter turns the world control back into a scenery selector. Comparing the full blueprint as well as its ID prevents losing local edits. Use the Library or the fresh-canvas shelf for explicit replacements. A new course ID re-seeds the builder's ambient dressing, while adding one tile does not rebuild the world.
+An untouched World Tour course can be previewed and swapped. An edit, a saved fork or a different starter turns the world control back into a scenery selector. Comparing the full blueprint as well as its ID prevents losing local edits. Use the Library or the fresh-canvas shelf for explicit replacements. A new course ID re-seeds the builder's ambient dressing. On the five sculpted World Tour themes, moving scenery, changing the course outline or moving a portal also re-carves the ground after 110 ms without further edits. Paint, selection, orbit and zoom do not re-carve it. Other themes retain the original mat.
 
 `coursePose` fits the World Tour routes to the usable perspective frustum, including the gates. It reserves space for the open world picker and shares its transform with the iPad ground tap calculation. Skyweaver and previous saved courses keep their existing framing.
 
 For QA, `WorkshopTryItUITests.testWorldTour` visits every named choice. `testWorldRaceSave` in that class and in `TVRemoteUITests` selects a course, finishes a race, returns to change the whole road, saves a copy, terminates the app and loads the exact new record.
+
+For the five sculpted worlds, `testTerrainTour` captures the matching iPad picker views. `testTerrainRaceSave` drives Treasure Hook on iPad and Binary Orbit on Apple TV, changes the road colour, saves a copy and cold-opens that copy. These are five of the 17 named choices, not additional presets.

@@ -377,7 +377,7 @@ struct TrackBuilder3DView: View {
             // Aim at the track's center, auto-fit the distance, apply the
             // kid's orbit + zoom on top.
             let rects = layout.pieces.map(\.worldFootprint)
-            // Rebuild ambient dressing for a new course, not each new tile.
+            // Changes to paint or the cursor do not require new terrain.
             // Placed decorations respawn on change (same dedupe pattern);
             // the picked-up item is part of the key so it lifts on pickup.
             let decorKey = SceneryPlacer.name(for: model.scenery)
@@ -418,7 +418,10 @@ struct TrackBuilder3DView: View {
             }
 
             let courseID = model.worldTheme == nil ? nil : model.blueprint.trackId
-            let worldKey = "world-\(courseID?.uuidString ?? "")-\(model.worldTheme ?? "auto")\(model.worldEmpty ? "-empty" : "")"
+            let sculpt = !model.worldEmpty && WorldRelief.applies(to: layout, theme: model.worldTheme)
+            let shapeKey = !sculpt ? ""
+                : "-\(model.types.hashValue)-\(model.portalExits.hashValue)-\(model.scenery.hashValue)"
+            let worldKey = "world-\(shapeKey)\(courseID?.uuidString ?? "")-\(model.worldTheme ?? "auto")\(model.worldEmpty ? "-empty" : "")"
             if let world = root.children.first(where: {
                     $0.name.hasPrefix("world-") || $0.name.hasPrefix("building-world-") }),
                world.name != worldKey, world.name != "building-\(worldKey)" {
@@ -430,9 +433,16 @@ struct TrackBuilder3DView: View {
                     maxZ: rects.map(\.maxZ).max() ?? 1)
                 let theme = model.worldTheme
                 let empty = model.worldEmpty
+                let items = model.scenery
                 Task { @MainActor in
+                    // Coalesce paint-independent terrain changes while the player
+                    // places pieces rapidly; the road itself updates immediately.
+                    if sculpt { try? await Task.sleep(for: .milliseconds(110)) }
+                    guard world.name == "building-\(worldKey)" else { return }
+                    let relief = theme.flatMap { WorldRelief(theme: $0, bounds: footprint, layout: layout, props: items) }
                     let env = await ArenaEnvironment.make(
                         for: courseID, theme: theme, empty: empty,
+                        tunnels: sculpt ? TunnelPlan.moundFootprints(in: layout) : [], relief: relief,
                         around: theme == nil ? nil : footprint)
                     guard world.name == "building-\(worldKey)" else { return }
                     world.children.removeAll()

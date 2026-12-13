@@ -183,15 +183,20 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertEqual(app.buttons["tvTrackSelectedGhost"].label, "Make solid", "The saved ghost flag must load on its original piece")
     }
 
-    func testWorldRaceSave() throws {
+    func testWorldRaceSave() throws { try raceSave(terrain: false) }
+    func testTerrainRaceSave() throws { try raceSave(terrain: true) }
+
+    private func raceSave(terrain: Bool) throws {
+        let pieces = terrain ? "25 pieces" : "26 pieces"
+        let title = terrain ? "Binary Orbit" : "Sunbeam Sprint"
         let app = launch(["--trackbuilder"])
         try select(button("Library", in: app), in: app)
         let previous = identifiers(prefix: "tvTrackLoad-", in: app)
         try select(button("Worlds", in: app), in: app)
-        try select(app.buttons["tvTrackWorld-day"], in: app)
-        XCTAssertTrue(app.staticTexts["26 pieces"].waitForExistence(timeout: 6))
+        try select(app.buttons[terrain ? "tvTrackWorld-space" : "tvTrackWorld-day"], in: app)
+        XCTAssertTrue(app.staticTexts[pieces].waitForExistence(timeout: 6))
         settle(3)
-        screenshot("World TV Sunny Day")
+        screenshot(terrain ? "World TV Binary Orbit" : "World TV Sunny Day")
         try select(button("Race it!", in: app), in: app)
         try expect("Race is moving", timeout: 30, in: app) {
             let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'")).firstMatch
@@ -207,13 +212,13 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Top speed"].exists)
         screenshot("World TV finish")
         try select(app.buttons["race-preview-close"], in: app)
-        XCTAssertTrue(app.staticTexts["26 pieces"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts[pieces].waitForExistence(timeout: 10))
         try select(button("Style", in: app), in: app)
         try select(app.buttons["style-Road-ocean"], in: app)
         try select(app.buttons["style-apply"], in: app)
         try select(button("Save a copy", in: app), in: app)
         try expect("Saved starter copy", in: app) {
-            status(prefix: "Saved Sunbeam Sprint", in: app).exists
+            status(prefix: "Saved " + title, in: app).exists
         }
         try select(button("Library", in: app), in: app)
         let saved = try XCTUnwrap(identifiers(prefix: "tvTrackLoad-", in: app).subtracting(previous).first)
@@ -221,8 +226,8 @@ final class TVRemoteUITests: XCTestCase {
         app.launch()
         try select(button("Library", in: app), in: app)
         try select(app.buttons[saved], in: app)
-        XCTAssertTrue(app.staticTexts["26 pieces"].exists)
-        XCTAssertTrue(app.staticTexts["Loaded Sunbeam Sprint"].exists)
+        XCTAssertTrue(app.staticTexts[pieces].exists)
+        XCTAssertTrue(app.staticTexts["Loaded " + title].exists)
         XCTAssertTrue(button("Race it!", in: app).isEnabled)
         settle(3)
         screenshot("World TV reopened")

@@ -131,6 +131,52 @@ struct WorldStarterTests {
         }
     }
 
+    @Test func groundClearsPortsAndLeavesLandmarksLevel() async throws {
+        var scenes = Set<String>()
+        #expect(WorldCourses.starters.count == 17)
+        for (name, track) in WorldCourses.starters {
+            let layout = TrackLayoutSolver.solve(track)
+            let rects = layout.pieces.map(\.worldFootprint)
+            let bounds = FootprintRect(minX: rects.map(\.minX).min()!, minZ: rects.map(\.minZ).min()!,
+                                       maxX: rects.map(\.maxX).max()!, maxZ: rects.map(\.maxZ).max()!)
+            let theme = try #require(track.worldTheme)
+            guard let mat = WorldRelief(theme: theme, bounds: bounds, layout: layout, props: track.scenery ?? []) else { continue }
+            scenes.insert(name)
+            if theme == "space" {
+                let env = await ArenaEnvironment.make(for: track.trackId, theme: theme, relief: mat, around: bounds)
+                #expect(env.findEntity(named: "terrain") == nil)
+                for label in ["space-planet-rings", "space-moon"] {
+                    let entity = try #require(env.findEntity(named: "orbital-" + label))
+                    let box = entity.visualBounds(relativeTo: env)
+                    #expect(box.max.y < -0.35 && box.extents.max() > 3)
+                }
+                continue
+            }
+            // Masking is tested without the intentionally raised tunnel roof;
+            // TunnelPlan tests the roof separately. Check the actual triangles.
+            let flat = FootprintRect(minX: bounds.minX - 6, minZ: bounds.minZ - 6,
+                                     maxX: bounds.maxX + 6, maxZ: bounds.maxZ + 6)
+            let field = mat.bake(flat: flat, mounds: [])
+            #expect(field.ink != nil && field.triangles.count < 180_000)
+            #expect(field.points.allSatisfy { $0.y.isFinite } && field.points.count < 30_000)
+            if theme == "pirate" {
+                #expect(field.points.allSatisfy { p in
+                    abs(p.x) < 35 && abs(p.z) < 35 || p.y == 0
+                })
+            }
+            let rails = layout.lanes.left + layout.lanes.right
+            #expect(rails.allSatisfy { field.height($0.x,$0.z) == 0 }, "\(name) rail buried")
+            for f in rects {
+                #expect(field.height(f.minX,f.minZ) == 0 && field.height(f.maxX,f.maxZ) == 0)
+            }
+            #expect((track.scenery ?? []).allSatisfy { field.height($0.x,$0.z) == 0 })
+            #expect(field.points.contains { p in
+                p.y > 0.21 && p.x >= flat.minX && p.x <= flat.maxX && p.z >= flat.minZ && p.z <= flat.maxZ
+            }, "\(name) should not be a flat checkerboard")
+        }
+        #expect(scenes == ["Treasure Hook", "Snowdrift", "Mesa Plunge", "Firefly Trail", "Binary Orbit"])
+    }
+
     @Test func bothCarsFinishEveryRouteOnBothRails() {
         for (name, track) in WorldCourses.starters {
             let route = TrackLayoutSolver.solve(track)

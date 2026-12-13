@@ -42,6 +42,7 @@ final class RaceSession {
     /// environment from this, so a TV series re-themes per race.
     private(set) var trackID: UUID?
     private(set) var bridgeAtFinish = false
+    private(set) var landscapeStart = false
     /// Blend to a high oblique view for the climb and descent. The default
     /// 0.4 camera slope is shallower than the deck on the steepest grades.
     private var hillShot: [Float] = []
@@ -158,6 +159,7 @@ final class RaceSession {
         scenery = blueprint.scenery ?? []
         worldEmpty = blueprint.worldEmpty ?? false
         let layout = TrackLayoutSolver.solve(blueprint)
+        landscapeStart = !worldEmpty && WorldRelief.applies(to: layout, theme: worldTheme)
         // Truss legs are intentionally non-colliding. The usual raycast
         // cannot see them between the default chase position and the flag.
         let flag = layout.exitPosition
@@ -189,7 +191,11 @@ final class RaceSession {
             let environment = await ArenaEnvironment.make(
                 for: blueprint.trackId, theme: blueprint.worldTheme,
                 scenery: scenery, empty: blueprint.worldEmpty ?? false,
-                tunnels: tunnels, around: trackFootprint)
+                tunnels: tunnels,
+                relief: trackFootprint.flatMap { WorldRelief(
+                    theme: ArenaEnvironment.theme(named: blueprint.worldTheme, for: blueprint.trackId).name,
+                    bounds: $0, layout: layout, props: scenery) },
+                around: trackFootprint)
             try checkRun(runID)
             holder.children.removeAll()
             holder.addChild(environment)

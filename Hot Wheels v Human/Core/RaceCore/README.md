@@ -37,3 +37,9 @@ after stop, cancellation before a build, and closing the three-second
 countdown. Current test results belong in the October release audit.
 
 Rail-pinned cars, their race clock, and their rules all cap frame time at `RaceTuning.maximumRailStep`. A slow frame must still drain the finish queue and update the camera/HUD. Free-physics runs continue to hold for a stable green flag and roll back on hitches.
+
+## World Tour terrain
+
+`WorldRelief.swift` derives terrain from the solved course and its scenery. Treasure Hook and Firefly Trail anchor their waterways on a ship and canoe respectively. Snowdrift flattens a band for the moving train, Mesa Plunge uses stepped contours, and Binary Orbit gets a nebula and distant planets instead of a mat. The 12 other default themes, Empty, Skyweaver, Midway Dash and legacy blueprints do not opt in. There is no new save field.
+
+The four sculpted surfaces each replace the old checker with one 165 × 165 mesh and a 1536 px texture baked off the main actor. An expanded footprint mask leaves the driving surface and hand-placed landmarks level, while scatter prop heights interpolate the actual mesh triangles. Terrain is decorative: the hidden collision floor, rails, ports and tunnel rules remain authoritative. `WorldStarterTests.groundClearsPortsAndLeavesLandmarksLevel` checks eligibility, geometry budgets, flat clearances, sea level and orbital separation.

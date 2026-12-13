@@ -55,8 +55,8 @@ struct ArenaView: View {
                 let root = Entity()
                 content.add(root)
 
-                // Sky + ground live under a named holder; the update
-                // closure swaps the theme when a new track spawns.
+                // Never rename this holder: RaceSession looks it up by name
+                // even while the lobby is preparing an asynchronous preview.
                 let environmentHolder = Entity()
                 environmentHolder.name = "environment"
                 root.addChild(environmentHolder)
@@ -218,6 +218,14 @@ struct ArenaView: View {
                     let behind = SIMD3<Float>(0, distance * 0.4, -distance)
                     let side = RaceTuning.loopCameraOffset(entryLeft: loopSide, distance: distance)
                     var offset = simd_mix(behind, side, SIMD3<Float>(repeating: loopBias))
+                    // Open from the side of the scenery. Following directly
+                    // behind drives through the non-colliding start banner.
+                    if session.landscapeStart, !atTheFlag, session.raceClock < 2.8 {
+                        let early = 1 - simd_smoothstep(1.4, 2.8, Float(session.raceClock))
+                        let strength = early * (1 - loopBias)
+                        offset = simd_mix(offset, SIMD3<Float>(-1, 0.81, -0.52) * distance,
+                                          SIMD3<Float>(repeating: strength))
+                    }
                     let hillWeight = hero?.entity?.components[LaneFollowComponent.self].map {
                         session.hillWeight(at:$0.nextIndex)
                     } ?? 0
@@ -296,28 +304,28 @@ struct ArenaView: View {
                 if reduceMotion {
                     for entity in content.entities { entity.stopAllAnimations(recursive: true) }
                 }
-                // Re-theme when the (next) race's track changes. Reading
-                // trackID here re-runs this closure on each new race.
-                let trackID = coordinator.session.trackID ?? coordinator.lobbyTrackID
-                let worldTheme = coordinator.session.worldTheme
-                let scenery = coordinator.session.scenery
-                let worldEmpty = coordinator.session.worldEmpty
-                let footprint = coordinator.session.trackFootprint
-                    ?? coordinator.lobbyFootprint ?? RaceTuning.lobbyFootprint
-                guard let holder = content.entities.first?
-                    .findEntity(named: "environment") else { return }
-                let wanted = ArenaEnvironment.name(for: trackID, theme: worldTheme,
-                                                   scenery: scenery, empty: worldEmpty)
+                // RaceSession owns the entire world once a course is selected.
+                // A late unsculpted lobby must never overwrite the finished
+                // race environment or temporarily hide its holder by renaming it.
+                guard coordinator.session.trackID == nil,
+                      let holder = content.entities.first?.findEntity(named: "environment") else { return }
+                let trackID = coordinator.lobbyTrackID
+                let footprint = coordinator.lobbyFootprint ?? RaceTuning.lobbyFootprint
+                let wanted = ArenaEnvironment.name(for: trackID, theme: nil)
+                let pending = "building-\(wanted)"
                 guard holder.children.first?.name != wanted,
-                      holder.name != "building-\(wanted)" else { return }
-                holder.name = "building-\(wanted)"
+                      Array(holder.children).last?.name != pending else { return }
+                let ticket = Entity()
+                ticket.name = pending
+                holder.addChild(ticket)
                 Task { @MainActor in
-                    let environment = await ArenaEnvironment.make(
-                        for: trackID, theme: worldTheme, scenery: scenery,
-                        empty: worldEmpty, around: footprint)
+                    defer { ticket.removeFromParent() }
+                    guard coordinator.session.trackID == nil else { return }
+                    let environment = await ArenaEnvironment.make(for: trackID, around: footprint)
+                    guard coordinator.session.trackID == nil, coordinator.lobbyTrackID == trackID,
+                          Array(holder.children).last === ticket else { return }
                     holder.children.removeAll()
                     holder.addChild(environment)
-                    holder.name = "environment"
                 }
             }
             #if (os(iOS) || os(tvOS)) && targetEnvironment(simulator)

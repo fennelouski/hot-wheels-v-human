@@ -925,7 +925,7 @@ enum ArenaEnvironment {
     }
 
     private static let halfPiF = Float.pi / 2
-    private static let groundSize: Float = 90
+    nonisolated static let groundSize: Float = 90
     private static let skyRadius: Float = 70
     /// Texture repeats across the ground: 4 m per repeat, 2×2 checks each
     /// → 2 m play-mat squares.
@@ -958,12 +958,13 @@ enum ArenaEnvironment {
     static func make(for trackID: UUID?, theme themeName: String? = nil,
                      scenery: [SceneryItem] = [], empty: Bool = false,
                      tunnels: [FootprintRect] = [],
+                     relief: WorldRelief? = nil,
                      around footprint: FootprintRect?) async -> Entity {
         let theme = theme(named: themeName, for: trackID)
         let groundless = RaceTuning.groundlessThemes.contains(theme.name)
-        // Terrain stays FLAT here: the track, its prop ring, and the
-        // kid's placements all sit at y = 0. Hills start beyond — except
-        // the mounds over underground sections.
+        // The base field stays flat inside this zone except over tunnels.
+        // Carved worlds additionally lift the spaces between the protected
+        // track and landmarks. Scatter props sit on the rendered mesh.
         let flatZone = flatRect(around: footprint)
         let mounds = tunnels.map { rect in
             TunnelMound(
@@ -972,7 +973,7 @@ enum ArenaEnvironment {
                 radius: max(rect.maxX - rect.minX, rect.maxZ - rect.minZ) / 2 + 0.8)
         }
         let root = Entity()
-        root.name = name(for: trackID, theme: themeName, scenery: scenery)
+        root.name = name(for: trackID, theme: themeName, scenery: scenery, empty: empty)
 
         // Invisible physics floor + tap target for the builder's decorate
         // mode. Always present — even a floating space track needs a floor
@@ -985,10 +986,22 @@ enum ArenaEnvironment {
         floor.components.set(InputTargetComponent())
         root.addChild(floor)
 
+        var field: WorldRelief.Surface?
         if !groundless {
-            let ground = ModelEntity(
-                mesh: terrainMesh(flat: flatZone, mounds: mounds),
-                materials: [await groundMaterial(theme)])
+            let ground: ModelEntity
+            if let relief, !empty {
+                field = await Task.detached(priority: .userInitiated) {
+                    relief.bake(flat: flatZone, mounds: mounds)
+                }.value
+            }
+            if let field, let carved = try? await WorldRelief.model(field) {
+                ground = carved
+            } else {
+                field = nil
+                ground = ModelEntity(
+                    mesh: terrainMesh(flat: flatZone, mounds: mounds),
+                    materials: [await groundMaterial(theme)])
+            }
             ground.name = "terrain"
             ground.position.y = -0.03
             GroundFadeComponent.registerComponent()
@@ -998,7 +1011,7 @@ enum ArenaEnvironment {
         }
 
         var skyMaterial = UnlitMaterial()
-        if let image = skyImage(theme),
+        if let image = skyImage(theme, nebula: groundless && relief != nil && !empty),
            let texture = try? await TextureResource(
                image: image, options: .init(semantic: .color)) {
             skyMaterial.color = .init(texture: .init(texture))
@@ -1021,10 +1034,29 @@ enum ArenaEnvironment {
                     into: root)
             } else {
                 await scatterProps(theme: theme, trackID: trackID,
-                                   around: footprint, into: root)
+                                   around: footprint, terrain: field, relief: relief, into: root)
+                if groundless, let f = footprint, relief != nil {
+                    // Keep Space open below the start. A full-size ringed
+                    // world rises past the far bend instead of a solid floor.
+                    let mx = (f.minX + f.maxX) / 2, mz = (f.minZ + f.maxZ) / 2
+                    for (asset, at, radius): (String, SIMD3<Float>, Float) in [
+                        ("space-planet-rings", [mx - 8, -5, mz - 1.6], 4.5),
+                        ("space-moon", [mx + 2.4, -3.2, mz + 7], 1.55)
+                    ] {
+                        guard let prop = await SpaceStuff.make(asset) else { continue }
+                        let planet = Entity()
+                        planet.name = "orbital-" + asset
+                        planet.addChild(prop)
+                        let extent = prop.visualBounds(relativeTo: planet)
+                        let factor = 2 * radius / max(0.01, extent.extents.max())
+                        planet.scale = .init(repeating: factor)
+                        planet.position = at - extent.center * factor
+                        root.addChild(planet)
+                    }
+                }
             }
             await addHorizon(theme: theme, trackID: trackID, flat: flatZone,
-                             groundless: groundless, into: root)
+                             groundless: groundless, terrain: field, into: root)
             if theme.train, let footprint {
                 await addTrain(around: footprint, into: root)
             }
@@ -1337,7 +1369,7 @@ enum ArenaEnvironment {
 
     /// A hill mounded over an underground track section — the dirt the
     /// car drives through.
-    struct TunnelMound: Equatable {
+    nonisolated struct TunnelMound: Equatable, Sendable {
         var center: SIMD2<Float>
         var radius: Float
         /// How high the dome crests, metres. Tall enough to read as a
@@ -1350,7 +1382,7 @@ enum ArenaEnvironment {
     /// the horizon has a shape instead of a table edge — plus a smooth
     /// dome over every tunnel (cosine falloff; overlapping domes merge as
     /// a ridge via max, not a sum of lumps).
-    static func terrainHeight(x: Float, z: Float, flat: FootprintRect,
+    nonisolated static func terrainHeight(x: Float, z: Float, flat: FootprintRect,
                               mounds: [TunnelMound] = []) -> Float {
         var mound: Float = 0
         for m in mounds {
@@ -1421,7 +1453,7 @@ enum ArenaEnvironment {
     @MainActor
     private static func addHorizon(theme: Theme, trackID: UUID?,
                                    flat: FootprintRect, groundless: Bool,
-                                   into root: Entity) async {
+                                   terrain: WorldRelief.Surface?, into root: Entity) async {
         guard !theme.horizon.isEmpty else { return }
         let trackSeed = trackID.map { id in
             withUnsafeBytes(of: id.uuid) { $0.reduce(0) { $0 &* 31 &+ Int($1) } }
@@ -1444,7 +1476,7 @@ enum ArenaEnvironment {
             let prop = prototypes[Int(dice.next01() * 0.999 * Float(prototypes.count))]
                 .clone(recursive: true)
             let y = groundless ? -2 + dice.next01() * 8
-                               : terrainHeight(x: x, z: z, flat: flat)
+                               : terrain?.height(x, z) ?? terrainHeight(x: x, z: z, flat: flat)
             prop.position = [x, y, z]
             prop.scale *= theme.horizonScale * (0.8 + dice.next01() * 0.5)
             prop.orientation = simd_quatf(angle: atan2(-x, -z), axis: [0, 1, 0])
@@ -1461,6 +1493,7 @@ enum ArenaEnvironment {
     @MainActor
     private static func scatterProps(theme: Theme, trackID: UUID?,
                                      around footprint: FootprintRect?,
+                                     terrain: WorldRelief.Surface?, relief: WorldRelief?,
                                      into root: Entity) async {
         guard let footprint, !theme.props.isEmpty else { return }
         let trackSeed = trackID.map { id in
@@ -1508,10 +1541,11 @@ enum ArenaEnvironment {
                 && z > footprint.minZ - clearance
                 && z < footprint.maxZ + clearance
             guard !insideTrack, abs(x) < halfGround, abs(z) < halfGround else { continue }
+            let proto = prototypes[Int(dice.next01() * 0.999 * Float(prototypes.count))]
+            guard relief?.allowsProp(proto.name, at: x, z) != false else { continue }
             placed += 1
-            let prop = prototypes[Int(dice.next01() * 0.999 * Float(prototypes.count))]
-                .clone(recursive: true)
-            prop.position = [x, 0, z]
+            let prop = proto.clone(recursive: true)
+            prop.position = [x, terrain?.height(x,z) ?? 0, z]
             // Buildings face the track, squared to the street grid; loose
             // clutter lands at any angle.
             let yaw: Float
@@ -1550,7 +1584,7 @@ enum ArenaEnvironment {
 
     /// Vertical gradient, horizon color at the equator; stars stamped on
     /// the space theme with a seeded LCG so every launch has the same sky.
-    private static func skyImage(_ theme: Theme) -> CGImage? {
+    private static func skyImage(_ theme: Theme, nebula: Bool) -> CGImage? {
         // Wide: u wraps the full 360° dome, so 64 px would stretch a 1 px
         // star into a metres-wide invisible smear.
         let w = 1024, h = 512
@@ -1568,6 +1602,18 @@ enum ArenaEnvironment {
             if theme.clouds { drawClouds(ctx, w: w, h: h) }
             guard theme.stars else { return }
             var dice = Dice(seed: 0x5EED)
+            if nebula {
+                // Tilted dust lane. Continue the colours past the u seam.
+                for i in 0..<180 {
+                    let x = CGFloat(i) * CGFloat(w) / 180
+                    let y = CGFloat(h) * (0.36 + 0.19 * cos(2 * .pi * x / CGFloat(w)))
+                    let radius: CGFloat = 34 + CGFloat(dice.next01()) * 53
+                    ctx.setFillColor(CGColor(red: 0.20, green: 0.34, blue: 0.75, alpha: 0.019))
+                    for dx in [-CGFloat(w), 0, CGFloat(w)] {
+                        ctx.fillEllipse(in: CGRect(x: x + dx - radius, y: y - radius, width: radius*2, height: radius*2))
+                    }
+                }
+            }
             ctx.setFillColor(rgb(1, 1, 0.92))
             // Whole dome, dense and chunky: the chase cam grazes the sky,
             // so one frame only samples a thin v-band of this texture —
@@ -1575,7 +1621,7 @@ enum ArenaEnvironment {
             for _ in 0..<1400 {
                 let x = CGFloat(dice.next01()) * CGFloat(w)
                 let y = CGFloat(dice.next01()) * CGFloat(h)
-                let r = 2.0 + CGFloat(dice.next01()) * 2.5
+                let r = nebula ? 0.75 + CGFloat(dice.next01()) * 1.35 : 2.0 + CGFloat(dice.next01()) * 2.5
                 ctx.fillEllipse(in: CGRect(x: x, y: y, width: r, height: r))
             }
         }

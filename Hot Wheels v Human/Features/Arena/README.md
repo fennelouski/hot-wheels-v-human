@@ -77,3 +77,7 @@ Across exposed slopes the chase blends toward an elevated three-quarter shot.
 RaceTuning.hillCameraWeights uses the solved portal-aware waypoint indices and
 blends the shoulders as a single ascent/descent; tunnel ramps don't request
 a high shot. The loop, driver's seat and finish camera take priority.
+
+### Landscape race handoff
+
+The environment holder keeps its name while a lobby theme is pending. A lobby completion may replace its ticket only while the lobby track still matches, no race owns the scene, and the ticket is still current. Otherwise the awaited race terrain wins. This prevents an older lobby build replacing the new course with the plain mat. The five landscape courses open from beside the start banner, easing back to the normal chase angle as the pack clears it. The loop and hill framing still take priority.
