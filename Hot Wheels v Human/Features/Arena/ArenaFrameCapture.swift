@@ -44,6 +44,26 @@ nonisolated final class SimulatorArenaPresenter: @unchecked Sendable {
     }
 }
 
+#if os(iOS)
+/// Core Animation's simulated Metal display can stop returning drawables
+/// to RealityKit during a long drive. Vary the backing size by one pixel
+/// inside the fixed display so the simulator recycles its drawable pool.
+struct SimulatorArenaBuffer: ViewModifier {
+    @Environment(\.displayScale) private var scale
+    @State private var refresh = false
+
+    func body(content: Content) -> some View {
+        content.padding(.trailing, refresh ? 1 / scale : 0)
+            .task {
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    refresh.toggle()
+                }
+            }
+    }
+}
+#endif
+
 struct SimulatorArenaDisplay: UIViewRepresentable {
     let presenter: SimulatorArenaPresenter
     func makeUIView(context: Context) -> UIView {

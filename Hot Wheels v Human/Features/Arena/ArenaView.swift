@@ -116,6 +116,7 @@ struct ArenaView: View {
                     // and the cockpit points the other way.
                     let atTheFlag = session.phase == .results
                     if !GameEffectsPolicy.shared.motionEnabled {
+                        session.revealCar()
                         if cameraEntity.parent !== root { root.addChild(cameraEntity) }
                         let rect = session.trackFootprint ?? coord.lobbyFootprint
                         let center = SIMD3<Float>((rect?.minX ?? 0) + (rect?.maxX ?? 0), 0,
@@ -151,6 +152,7 @@ struct ArenaView: View {
                                 translation: [0, height * RaceTuning.driverCamEyeRatio,
                                               length * RaceTuning.driverCamNoseRatio])
                         }
+                        session.revealCar()
                         smoothed = cameraEntity.position(relativeTo: nil)
                         return   // chase eases out from here if the hero drops
                     }
@@ -284,6 +286,14 @@ struct ArenaView: View {
                         }
                     }
 
+                    if !atTheFlag, spread < 0.32, !session.underpasses.isEmpty {
+                        for bridge in session.underpasses {
+                            let weight = bridge.weight(at: subject)
+                            guard weight > 0 else { continue }
+                            goal = simd_mix(goal, subject + bridge.eyeOffset, SIMD3(repeating: weight))
+                            ease = max(ease, weight * RaceTuning.loopEase(dt: event.deltaTime, rate: 12))
+                        }
+                    }
                     smoothed = simd_mix(smoothed, goal, SIMD3<Float>(repeating: ease))
                     // Aiming BESIDE the pack slides it across the frame, which
                     // is what leaves the results panel a lane of its own.
@@ -296,6 +306,7 @@ struct ArenaView: View {
                             aim -= right / length * distance * RaceTuning.finishCamSideBias
                         }
                     }
+                    session.revealCar(from: smoothed, at: subject)
                     cameraEntity.look(at: aim, from: smoothed, relativeTo: nil)
                 }
 
@@ -329,6 +340,9 @@ struct ArenaView: View {
                 }
             }
             #if (os(iOS) || os(tvOS)) && targetEnvironment(simulator)
+            #if os(iOS)
+            .modifier(SimulatorArenaBuffer())
+            #endif
             .overlay { SimulatorArenaDisplay(presenter: coordinator.frameCapture.presenter)
                 .allowsHitTesting(false).accessibilityHidden(true) }
             #endif

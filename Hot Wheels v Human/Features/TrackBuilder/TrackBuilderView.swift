@@ -66,7 +66,7 @@ struct TrackBuilderView: View {
             .padding(.horizontal, 20)
 
             HStack(spacing:0) {
-            TrackBuilder3DView(model: model, browsingWorlds: showingWorlds)
+            TrackBuilder3DView(model: model, browsingWorlds: showingWorlds, previewing: previewing)
                 .frame(maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 20))
                 .overlay(alignment: .topTrailing) { if !model.inspectPort { miniMap } }

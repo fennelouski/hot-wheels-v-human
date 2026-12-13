@@ -129,7 +129,7 @@ struct TVTrackBuilderView: View {
     }
 
     private var scene: some View {
-        TrackBuilder3DView(model: model, remote: controls)
+        TrackBuilder3DView(model: model, remote: controls, previewing: previewing)
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .overlay(alignment: .topTrailing) {
                 Button { mapExpanded.toggle() } label: {

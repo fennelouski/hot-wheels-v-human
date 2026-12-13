@@ -45,7 +45,16 @@ enum SkyweaverFinish {
                     && gap.z > 1.1 && gap.z < 2.4 {
                     for i in 1...5 {
                         let z = 0.8 + Float(i) * (gap.z - 0.8) / 6
-                        trim.box([0, 0.03, z], [0.16, 0.014, 0.048], .lamp)
+                        // Never lay a portal breadcrumb across another
+                        // live road underneath the teleported path.
+                        let p = piece.entryPosition + rotated([0, 0, z], by: piece.entryYaw)
+                        let occupied = layout.pieces.contains { other in
+                            guard other.index != piece.index, other.index != next.index else { return false }
+                            let rect = other.worldFootprint
+                            return p.x > rect.minX - 0.09 && p.x < rect.maxX + 0.09
+                                && p.z > rect.minZ - 0.09 && p.z < rect.maxZ + 0.09
+                        }
+                        if !occupied { trim.box([0, 0.03, z], [0.16, 0.014, 0.048], .lamp) }
                     }
                 }
             }

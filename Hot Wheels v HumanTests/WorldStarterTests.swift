@@ -48,6 +48,7 @@ struct WorldStarterTests {
             let custom = RoadStyle(road: .ink, guardrail: .mint, support: .cherry, lines: .twin, decal: .arrows)
             editor.paintTrack(custom)
             editor.paintPiece(1, RoadStyle(road: .chalk))
+            editor.paintPiece(track.segments.count - 2, RoadStyle(road: .lemon))
             editor.selectWorld(track.worldTheme == "day" ? "town" : "day")
             #expect(editor.types == track.segments.map(\.type))
             #expect(editor.scenery == track.scenery)
@@ -58,6 +59,7 @@ struct WorldStarterTests {
             #expect(editor.blueprint == saved && saved.trackId != track.trackId)
             editor.load(preset: saved)
             #expect(editor.blueprint == saved && !editor.offersWorldTracks)
+            #expect(editor.pieceStyle(track.segments.count - 2).road == .lemon)
             editor.removeLast()
             #expect(!editor.isRaceable)
             editor.append(.finishGate)
@@ -65,25 +67,119 @@ struct WorldStarterTests {
         }
     }
 
-    @Test func flyoversLeaveTheRoadOpen() throws {
-        var crossings = Set<String>()
-        for (_, track) in WorldCourses.starters {
-            let tiles = TrackLayoutSolver.solve(track).pieces
-            for span in tiles where span.entryLevel >= 3 && span.definition.type == .straight {
-                let a = span.worldFootprint
-                for road in tiles where road.entryLevel == 0 && road.definition.type == .straight {
-                    let b = road.worldFootprint
+    @Test func oldSugarTwistIsNotReplacedWhenSwitchingWorlds() throws {
+        // First release, including the same factory UUID. A cached original
+        // is not the new starter, even if the user never painted the road.
+        let old: [PieceType] = [
+            .startGate, .straight, .straight, .loopLeft, .straight, .curveLarge,
+            .straight, .straight, .curveLarge, .straight, .loop, .straight,
+            .curve90L, .straight, .curve90L, .straight, .straight, .straight,
+            .curve90R, .straight, .straight, .finishGate
+        ]
+        var original = try #require(WorldCourses.starter(for: "candy")?.blueprint)
+        original.segments = old.enumerated().map { SegmentSpec(index: $0.offset, type: $0.element) }
+        original.scenery = [
+            SceneryItem(model: "food-cupcake", x: -1.4, z: 3.8, yaw: 0),
+            SceneryItem(model: "food-donut", x: -1.4, z: 2.7, yaw: 0),
+            SceneryItem(model: "winter-cane-red", x: -0.7, z: 1.4, yaw: 0),
+            SceneryItem(model: "winter-cane-green", x: -2.3, z: 1.4, yaw: 0),
+            SceneryItem(model: "food-popsicle", x: -5.1, z: 3.3, yaw: 0)
+        ]
+        let editor = TrackBuilderModel()
+        let wire = try JSONEncoder().encode(original)
+        editor.load(preset: try JSONDecoder().decode(TrackBlueprint.self, from: wire))
+        #expect(editor.isRaceable && !editor.offersWorldTracks)
+        editor.selectWorld("space")
+        original.worldTheme = "space"
+        #expect(editor.blueprint == original)
+    }
+
+    /// Commit 778ba29, measured from the solved centre rail, NOT segment
+    /// count. Ignore the discontinuity between paired portal rings.
+    @Test func worldTourDrivingDistances() {
+        let before: [Float] = [
+            26.708187, 19.992098, 25.689299, 30.677748, 26.587450, 20.417568, 17.960041,
+            21.050169, 21.502693, 22.160109, 24.780895, 24.264175, 18.929304, 27.078978,
+            23.414510, 20.533047, 29.361994
+        ]
+        #expect(before.count == WorldCourses.starters.count)
+        for (i, pair) in zip(before, WorldCourses.starters).enumerated() {
+            let (old, (name, track)) = pair
+            let line = TrackLayoutSolver.solve(track).lanes
+            var distance: Float = 0
+            for j in line.center.indices.dropFirst() where !line.teleports.contains(j - 1) {
+                distance += simd_distance(line.center[j], line.center[j - 1])
+            }
+            let ratio = distance / old
+            #expect((i == 0 ? 1.95...2.05 : 3...9).contains(ratio), "\(name): \(distance)m / \(old)m")
+            print("DRIVABLE \(name): \(distance) m / \(old) m = \(ratio)x")
+        }
+    }
+
+    @Test func flyoversLeaveTheRoadOpen() async throws {
+        let expected = [1,0,1,2,1,1,0,2,1,0,0,0,1,1,2,0,2]
+        for (preset, count) in zip(WorldCourses.starters, expected) {
+            let (name, track) = preset
+            let layout = TrackLayoutSolver.solve(track)
+            let tiles = layout.pieces
+            var crossings = Set<SIMD2<Int>>()
+            let scene = count > 0 ? try await TrackSpawner.spawn(layout: layout) : nil
+            for (i, first) in tiles.enumerated() {
+                for next in tiles.dropFirst(i + 2) {
+                    let (span, road) = first.entryLevel > next.entryLevel ? (first, next) : (next, first)
+                    let a = span.worldFootprint, b = road.worldFootprint
                     guard a.minX < b.maxX - 0.01, a.maxX > b.minX + 0.01,
                           a.minZ < b.maxZ - 0.01, a.maxZ > b.minZ + 0.01 else { continue }
+                    #expect(span.definition.type == .straight && road.definition.type == .straight)
                     #expect(abs(cos(road.entryYaw - span.entryYaw)) < 0.001)
-                    #expect(span.entryPosition.y - road.entryPosition.y >= 0.79)
-                    let post = (a.minX + a.maxX) / 2
-                    #expect(post < b.minX - 0.14 || post > b.maxX + 0.14)
-                    crossings.insert(try #require(track.worldTheme))
+                    let gap = span.entryPosition.y - road.entryPosition.y
+                    #expect(gap >= 0.79 && road.entryLevel == 0)
+                    // A crossing can straddle two seams in each direction.
+                    // Deduplicate on the intersection of the two infinite axes.
+                    let alongX = abs(sin(span.entryYaw)) > 0.99
+                    let x = alongX ? road.entryPosition.x : span.entryPosition.x
+                    let z = alongX ? span.entryPosition.z : road.entryPosition.z
+                    crossings.insert([Int((x * 100).rounded()), Int((z * 100).rounded())])
+                    let upper = try #require(scene?.findEntity(named: "piece-\(span.index)-straight"))
+                    let box = upper.visualBounds(relativeTo: scene)
+                    // Allow 20 cm above the rail for cars and 5 cm for
+                    // guards. Measure under the whole truss, not just the deck.
+                    #expect(box.min.y - road.entryPosition.y > 0.25, "\(name) truss too low")
+                    for j in 0..<span.entryLevel {
+                        let post = try #require(scene?.findEntity(named: "support-\(span.index)-\(j)"))
+                        let bounds = post.visualBounds(relativeTo: scene)
+                        let margin = alongX ? max(bounds.min.x - b.maxX, b.minX - bounds.max.x)
+                                            : max(bounds.min.z - b.maxZ, b.minZ - bounds.max.z)
+                        #expect(margin > 0.02, "\(name) support in roadway: \(margin) m")
+                    }
                 }
             }
+            let shots = RaceTuning.underpasses(layout)
+            #expect(shots.count == count)
+            for shot in shots {
+                #expect(shot.weight(at: shot.center + [0, 0.1, 0]) == 1)
+                #expect(shot.weight(at: shot.center + [0, 0.8, 0]) == 0)
+                #expect(shot.eyeOffset.y < 0.35)
+            }
+            #expect(crossings.count == count, "\(name): \(crossings)")
         }
-        #expect(crossings == ["city", "construction", "canyon"])
+    }
+
+    @Test func landmarkCutawayOnlyAffectsTheSightline() {
+        let eye = SIMD3<Float>(0, 1, -2)
+        let target = SIMD3<Float>(0, 0.1, 0)
+        func opacity(_ x: Float, _ z: Float) -> Float {
+            let box = BoundingBox(min: [x-0.4, 0, z-0.4], max: [x+0.4, 1.4, z+0.4])
+            return RaceSession.landmarkOpacity(box, eye: eye, target: target)
+        }
+        #expect(opacity(0, -1) < 0.1)
+        #expect(opacity(0, -2) < 0.1)
+        #expect(opacity(1.1, -1) > 0.1 && opacity(1.1, -1) < 1)
+        #expect(opacity(0, -4) == 1 && opacity(0, 2) == 1 && opacity(2, -1) == 1)
+        let trim = BoundingBox(min: [-0.4, 0.53, -1.21], max: [0.4, 0.86, -0.79])
+        #expect(RaceSession.landmarkOpacity(trim, eye: eye, target: target, structure: true) < 0.1)
+        #expect(RaceSession.landmarkOpacity(trim, eye: eye, target: [0, 0.88, 0], structure: true) == 1)
+        #expect(RaceSession.landmarkOpacity(trim, eye: [0, 0.25, -2], target: target, structure: true) == 1)
     }
 
     @Test func worldTrayNeverCoversTheRoad() {
@@ -190,7 +286,7 @@ struct WorldStarterTests {
                         line: DrivingLine(layout: route, lane: lane, seed: left ? 0xFEED : 0xC0DE))
                     var state = CarComponent(playerID: UUID(), design: design, livesLeft: 5, rideHeight: 0.05)
                     var previous = lane[0], finished = false, flew = false, inverted = false
-                    for _ in 0..<3600 {
+                    for _ in 0..<10_800 {
                         let i = follow.nextIndex
                         let pose = DriveSystem.railStep(follow: &follow, state: &state, dt: 1 / 60)
                         let p = pose.position

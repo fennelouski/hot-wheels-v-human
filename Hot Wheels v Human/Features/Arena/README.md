@@ -81,3 +81,9 @@ a high shot. The loop, driver's seat and finish camera take priority.
 ### Landscape race handoff
 
 The environment holder keeps its name while a lobby theme is pending. A lobby completion may replace its ticket only while the lobby track still matches, no race owns the scene, and the ticket is still current. Otherwise the awaited race terrain wins. This prevents an older lobby build replacing the new course with the plain mat. The five landscape courses open from beside the start banner, easing back to the normal chase angle as the pack clears it. The loop and hill framing still take priority.
+
+### Flying junctions
+
+For World Tour races, the solved layout identifies distinct high straights crossing low straights. Blend to a low, aligned view as a tight pack approaches underneath, never while travelling on the upper road. This complements the physics ray: the cosmetic bridge trusses and legs have no collisions and can be cut away without hiding or modifying the deck. Reset, driver view and reduced motion clear the chase cutaways.
+
+On the headless iPad Simulator, a long RealityView session can run out of drawables. Native samples show the render thread in CAMetalLayer.nextDrawable and the main thread waiting for CoreRE to commit. SimulatorArenaBuffer varies the Metal backing extent by one pixel behind the fixed simulator display to let that pool recycle. This mitigates a persistent stall but is not a frame-rate guarantee; the simulator can still run well behind the race clock. This workaround is not compiled on devices or Apple TV. Never alter the race delta or multiply car speed to compensate for a slow simulator.

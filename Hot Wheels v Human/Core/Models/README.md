@@ -30,24 +30,30 @@ Optional `TrackBlueprint.roadStyle` sets a uniform default for the road, guards,
 
 `WorldCourses.swift` authors one named starter for every entry in `ArenaEnvironment.themes`. The 17 courses follow the two showcases and seven numbered races in `TrackBlueprint.starters`. The course UUID suffix is permanent; it is **not** derived from the current order. Each entry uses ordinary editable segments, a single two-lane palette, and placed scenery. Warp exits are measured from the approach's solved exit, not a fixed world axis. The environment still supplies its own ambient scenery.
 
-| Environment | Starter | Pieces | Route |
-|---|---|---:|---|
-| Candy | Sugar Twist | 22 | Opposite loops flank a candy lane before the tight double turn home. |
-| Sunny Day | Sunbeam Sprint | 26 | A speed bump, a dogleg and a flagged jump on the long return straight. |
-| Sunset | Afterglow | 26 | Climb the far ridge, descend through a left turn, then roll into the final loop. |
-| Space | Binary Orbit | 25 | Two orbital rings, a portal across open space and a floating return climb. |
-| Big City | Skyline Express | 32 | Race underneath the expressway before climbing back across the city. |
-| Hometown | School Run | 27 | Follow the neighborhood switchbacks past the houses and speed bump. |
-| Park | Clover Chase | 21 | Two rounded lobes and a tight hairpin wind through the trees. |
-| Speedway | Pit Lane Rush | 25 | A backstretch jump across the grandstands leads into a staggered finish. |
-| Castle | Drawbridge | 27 | A rampart run takes the high road past twin towers and down into a hairpin. |
-| Winter | Snowdrift | 27 | Climb the snow ridge, swoop around the summit and drop into a winding runout. |
-| Pirate Cove | Treasure Hook | 24 | Jump into the cove, circle the ship and turn into the loop at the tip of the hook. |
-| Spooky | Phantom Passage | 23 | Dip into a tunnel, warp across the graveyard and cross a ghost straight into a loop. |
-| Putt-Putt | Windmill Bend | 24 | A narrow slalom, a bump and a long bend around the windmill. |
-| Snack Land | Double Scoop | 24 | A pair of opposing loops gives way to a second hairpin and a hop. |
-| Construction | Hard Hat Heights | 29 | Two successive climbs, a high corner and a return across the first straight. |
-| Campground | Firefly Trail | 24 | A winding forest route curves around a campsite and a canoe. |
-| Canyon | Mesa Plunge | 35 | A six-level bridge crosses the approach before a long drop and a final jump. |
-
 When adding a world, give it an unused ID, add its route here and to the editor tour UI test. `WorldStarterTests` compares the shipped registries, loads the real landmark meshes to measure their bounds, checks flyover supports and camera coverage, drives the two demo cars down both rails and persists independently painted copies.
+
+### Expanded courses
+
+The courses use the same IDs and themes, not an additional tier of tracks. The selector still matches the **entire** original blueprint before switching routes; a previously saved shorter course is not replaced. One continuous paint finish per starter is the default; save a fork to change paint, decals or individual pieces.
+
+Drivable metres use the solver's sampled centreline through the stunts, including jump ramps but excluding the non-driven span between paired portals. Multipliers compare to the first World Tour release, 9562b3d. Flyovers count distinct crossing sites, not overlapping rectangles at the seams.
+
+| World | Track | Original m | Now m | Ratio | Pieces | Flyovers | Route |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Candy | Sugar Twist | 26.71 | 53.98 | 2.02× | 54 | 1 | Opposing loops, the first flyover and a hop on the way home. |
+| Sunny Day | Sunbeam Sprint | 19.99 | 62.76 | 3.14× | 72 | 0 | Two small ridges, speed bumps and a rightward loop. |
+| Sunset | Afterglow | 25.69 | 83.80 | 3.26× | 91 | 1 | Three separate climbs, twin loops and a crossing at sunset. |
+| Space | Binary Orbit | 30.68 | 109.41 | 3.57× | 102 | 2 | Five orbital loops, two warp pairs and two flyovers. |
+| Big City | Skyline Express | 26.59 | 99.09 | 3.73× | 117 | 1 | A looping elevated expressway with three climbs and a crossing. |
+| Hometown | School Run | 20.42 | 71.76 | 3.51× | 91 | 1 | School-zone speed bumps and an overpass; no inversions. |
+| Park | Clover Chase | 17.96 | 63.84 | 3.55× | 70 | 0 | Eleven broad sweepers through the park and a rightward loop. |
+| Speedway | Pit Lane Rush | 21.05 | 78.07 | 3.71× | 89 | 2 | Two jumps and two separate crossings around the pits. |
+| Castle | Drawbridge | 21.50 | 85.10 | 3.96× | 100 | 1 | Two rampart climbs, a bridge and a tunnel below the grounds. |
+| Winter | Snowdrift | 22.16 | 92.58 | 4.18× | 107 | 0 | Two ski jumps, a ridge and a descent beneath the snow. |
+| Pirate Cove | Treasure Hook | 24.78 | 107.37 | 4.33× | 121 | 0 | Three jumps along the shore, mirrored loops and a portal. |
+| Spooky | Phantom Passage | 24.26 | 104.76 | 4.32× | 117 | 0 | Ghost sections, two warps and three descents below ground. |
+| Putt-Putt | Windmill Bend | 18.93 | 91.90 | 4.85× | 105 | 1 | Twin loops, a bridge and a pair of bumps around the windmill. |
+| Snack Land | Double Scoop | 27.08 | 134.65 | 4.97× | 135 | 1 | Three loops in each direction and a warp between bends. |
+| Construction | Hard Hat Heights | 23.41 | 124.46 | 5.32× | 142 | 2 | A stepped ascent, two flying junctions and a dive underground. |
+| Campground | Firefly Trail | 20.53 | 116.18 | 5.66× | 132 | 0 | Two jumps, two loops and an underground detour through camp. |
+| Canyon | Mesa Plunge | 29.36 | 197.52 | 6.73× | 219 | 2 | Five loops, four jumps and two bridges across the approach. |

@@ -17,6 +17,7 @@ struct TrackBuilder3DView: View {
     let model: TrackBuilderModel
     var remote: TVTrackControls? = nil
     var browsingWorlds = false
+    var previewing = false
 
     private func coveredBottom(_ size: CGSize) -> Float {
         browsingWorlds ? min(0.4, 118 / Float(max(size.height, 1))) : 0
@@ -35,6 +36,13 @@ struct TrackBuilder3DView: View {
     @State private var pan: SIMD3<Float> = .zero
 
     var body: some View {
+        // Drop only the hidden Metal layer during a full-screen race.
+        // Keep this view alive so returning preserves the editor orbit.
+        if previewing { Color.clear }
+        else { editor }
+    }
+
+    @ViewBuilder private var editor: some View {
         // The TV inspector drives the same scene through `remote`. Touch
         // gestures remain local to the iPad canvas.
         #if os(tvOS)

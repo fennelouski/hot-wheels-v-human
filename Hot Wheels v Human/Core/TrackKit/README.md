@@ -35,3 +35,5 @@ swiftc -O "Hot Wheels v Human/Core/TrackKit/Midway.swift" tools/render_midway.sw
 From the repo root on macOS, run tools/render_track_joins.sh /tmp/track-joins. It renders the actual meshes in a SceneKit QA harness and creates a matrix + PDF for all 14 pieces, 20 physical forms, 197 ordered joins, and one displaced portal example. If the previous render’s hill*.png images are available under the output folder’s base/, same-camera hill comparisons are appended.
 
 The `world-tour` finish reuses Skyweaver's gate, bridge, portal, takeoff and landing dressing. The separate identifier lets the editor adjust framing for the world chooser without changing Skyweaver or older saves. It is not a separate track skin: colors, markings, decals, dimensions and collision still use the common path.
+
+World Tour flying junctions are measured at road centre, not at piece boundaries. WorldStarterTests checks both the geometry and the actual spawned trusses and legs. Where the open air between portal mouths contains an unrelated segment, omit decorative portal breadcrumbs instead of painting across that segment.

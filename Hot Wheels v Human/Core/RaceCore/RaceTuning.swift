@@ -427,6 +427,47 @@ nonisolated enum RaceTuning {
         return weights
     }
 
+    /// Cue a low shot down the lower road BEFORE reaching a flying
+    /// junction. A physics ray alone reacts too late, especially while
+    /// easing down from a high shot, and cannot see cosmetic posts.
+    struct Underpass {
+        let center: SIMD3<Float>
+        let alongX: Bool
+
+        var eyeOffset: SIMD3<Float> { alongX ? [-1.25, 0.29, 0] : [0, 0.29, -1.25] }
+
+        func weight(at p: SIMD3<Float>) -> Float {
+            let v = simd_abs(p - center)
+            let sideways = alongX ? v.z : v.x
+            let ahead = alongX ? v.x : v.z
+            return (1 - simd_smoothstep(0.15, 0.38, v.y))
+                * (1 - simd_smoothstep(0.15, 0.50, sideways))
+                * (1 - simd_smoothstep(1.50, 2.65, ahead))
+        }
+    }
+
+    static func underpasses(_ layout: TrackLayout) -> [Underpass] {
+        guard layout.trackFinish == WorldCourses.finish else { return [] }
+        let flat = layout.pieces.filter { $0.definition.type == .straight }.map { ($0, $0.worldFootprint) }
+        var shots: [Underpass] = []
+        for (span, a) in flat where span.entryLevel > 0 {
+            for (road, b) in flat where road.entryLevel == 0 {
+                guard span.entryPosition.y - road.entryPosition.y > 0.79,
+                      abs(cos(road.entryYaw - span.entryYaw)) < 0.001,
+                      a.minX < b.maxX - 0.01, a.maxX > b.minX + 0.01,
+                      a.minZ < b.maxZ - 0.01, a.maxZ > b.minZ + 0.01 else { continue }
+                let alongX = abs(sin(road.entryYaw)) > 0.99
+                let x = alongX ? span.entryPosition.x : road.entryPosition.x
+                let z = alongX ? road.entryPosition.z : span.entryPosition.z
+                let point = SIMD3<Float>(x, road.entryPosition.y, z)
+                if !shots.contains(where: { simd_distance($0.center, point) < 0.01 }) {
+                    shots.append(Underpass(center: point, alongX: alongX))
+                }
+            }
+        }
+        return shots
+    }
+
     /// Waypoints of lead-in before a loop where the chase camera starts
     /// swinging to its 3/4 side angle, so the loop reads as a circle rather
     /// than the edge-on wall it is from straight behind. ~2 m at 0.1 spacing.

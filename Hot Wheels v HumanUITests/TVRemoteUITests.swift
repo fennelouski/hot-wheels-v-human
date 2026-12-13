@@ -183,20 +183,32 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertEqual(app.buttons["tvTrackSelectedGhost"].label, "Make solid", "The saved ghost flag must load on its original piece")
     }
 
-    func testWorldRaceSave() throws { try raceSave(terrain: false) }
-    func testTerrainRaceSave() throws { try raceSave(terrain: true) }
+    func testWorldRaceSave() throws { try raceSave("day", title: "Sunbeam Sprint", pieces: "72 pieces") }
+    func testTerrainRaceSave() throws { try raceSave("space", title: "Binary Orbit", pieces: "102 pieces") }
+    func testCandyRaceSave() throws { try raceSave("candy", title: "Sugar Twist", pieces: "54 pieces") }
+    func testCanyonRaceSave() throws { try raceSave("canyon", title: "Mesa Plunge", pieces: "219 pieces") }
 
-    private func raceSave(terrain: Bool) throws {
-        let pieces = terrain ? "25 pieces" : "26 pieces"
-        let title = terrain ? "Binary Orbit" : "Sunbeam Sprint"
+    private func raceSave(_ world: String, title: String, pieces: String) throws {
+        let caption = world == "canyon" ? "World Mesa TV" : "World TV"
         let app = launch(["--trackbuilder"])
         try select(button("Library", in: app), in: app)
         let previous = identifiers(prefix: "tvTrackLoad-", in: app)
         try select(button("Worlds", in: app), in: app)
-        try select(app.buttons[terrain ? "tvTrackWorld-space" : "tvTrackWorld-day"], in: app)
+        // Later rows of the world grid are lazy. Scroll with the remote
+        // until a real target exists instead of querying unloaded buttons.
+        let choice = app.buttons["tvTrackWorld-" + world]
+        if !choice.exists {
+            try focus(app.buttons["tvTrackWorld-candy"], in: app)
+            for _ in 0..<16 {
+                if choice.exists { break }
+                XCUIRemote.shared.press(.down)
+                settle(0.24)
+            }
+        }
+        try select(choice, in: app)
         XCTAssertTrue(app.staticTexts[pieces].waitForExistence(timeout: 6))
         settle(3)
-        screenshot(terrain ? "World TV Binary Orbit" : "World TV Sunny Day")
+        screenshot(caption + " " + title)
         try select(button("Race it!", in: app), in: app)
         try expect("Race is moving", timeout: 30, in: app) {
             let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'")).firstMatch
@@ -204,13 +216,13 @@ final class TVRemoteUITests: XCTestCase {
         }
         let camera = app.buttons["race-camera"]
         if camera.value as? String == "Driver View" { try select(camera, in: app) }
-        for shot in 1...6 {
-            settle(2)
-            screenshot("World TV race \(shot)")
+        for shot in 1...(world == "canyon" ? 12 : 6) {
+            settle(world == "canyon" ? 6 : 3)
+            screenshot("\(caption) race \(shot)")
         }
-        try expect("Finish the race", timeout: 180, in: app) { app.buttons["race-rematch"].exists }
+        try expect("Finish the race", timeout: world == "canyon" ? 620 : 180, in: app) { app.buttons["race-rematch"].exists }
         XCTAssertTrue(app.staticTexts["Top speed"].exists)
-        screenshot("World TV finish")
+        screenshot("\(caption) finish")
         try select(app.buttons["race-preview-close"], in: app)
         XCTAssertTrue(app.staticTexts[pieces].waitForExistence(timeout: 10))
         try select(button("Style", in: app), in: app)
@@ -230,7 +242,7 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Loaded " + title].exists)
         XCTAssertTrue(button("Race it!", in: app).isEnabled)
         settle(3)
-        screenshot("World TV reopened")
+        screenshot("\(caption) reopened")
     }
 
     func testSkyweaverStyle() throws {

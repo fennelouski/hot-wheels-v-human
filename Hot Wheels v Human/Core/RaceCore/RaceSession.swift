@@ -46,6 +46,7 @@ final class RaceSession {
     /// Blend to a high oblique view for the climb and descent. The default
     /// 0.4 camera slope is shallower than the deck on the steepest grades.
     private var hillShot: [Float] = []
+    private(set) var underpasses: [RaceTuning.Underpass] = []
     func hillWeight(at index: Int) -> Float {
         hillShot.indices.contains(index) ? hillShot[index] : 0
     }
@@ -69,6 +70,38 @@ final class RaceSession {
 
     private var updateSubscription: (any Cancellable)?
     private var trackEntity: Entity?
+
+    /// Hand-placed scenery deliberately has no collider. A physics ray never
+    /// sees a mesa sitting between the car and its chase camera. Cache each
+    /// fixed landmark once: no hierarchy scans or new collision bodies per frame.
+    @ObservationIgnored private var landmarks: [(entity: Entity, bounds: BoundingBox, opacity: Float, structure: Bool)] = []
+
+    static func landmarkOpacity(_ box: BoundingBox, eye: SIMD3<Float>, target: SIMD3<Float>,
+                                structure: Bool = false) -> Float {
+        // Trusses are shallow and very wide. A bounding sphere would fade
+        // them even when we are racing ON the upper deck or clear below it.
+        if structure, min(eye.y, target.y) >= box.max.y - 0.01 { return 1 }
+        let axis = target - eye
+        let along = simd_dot(box.center - eye, axis) / max(simd_length_squared(axis), 0.0001)
+        let nearest = eye + axis * min(max(along, 0), 1)
+        if structure {
+            let gap = simd_abs(nearest - box.center) - 0.5 * box.extents
+            return 0.04 + 0.96 * simd_smoothstep(0.08, 0.25, gap.max())
+        }
+        let surface = simd_distance(nearest, box.center) - 0.5 * simd_length(box.extents)
+        return 0.055 + 0.945 * simd_smoothstep(0.10, 0.42, surface)
+    }
+
+    func revealCar(from eye: SIMD3<Float>? = nil, at target: SIMD3<Float> = .zero) {
+        for i in landmarks.indices {
+            let landmark = landmarks[i]
+            let next = eye.map { Self.landmarkOpacity(landmark.bounds, eye: $0, target: target, structure: landmark.structure) } ?? 1
+            guard abs(landmark.opacity - next) > 0.005 || (next == 1 && landmark.opacity != 1) else { continue }
+            if next == 1 { landmark.entity.components.remove(OpacityComponent.self) }
+            else { landmark.entity.components.set(OpacityComponent(opacity: next)) }
+            landmarks[i].opacity = next
+        }
+    }
     private var countdownTask: Task<Void, Never>?
     private var runID = UUID()
     /// Readable so the HUD can tell a real race from a Test Mode run — test
@@ -176,6 +209,7 @@ final class RaceSession {
         pieceTypes = layout.pieces.map(\.definition.type)
         pieceStartIndices = layout.lanes.pieceStartIndices
         hillShot = RaceTuning.hillCameraWeights(layout)
+        underpasses = RaceTuning.underpasses(layout)
         // The world must be IN PLACE before the countdown starts.
         // ArenaView's async re-theme used to handle this, but a full world
         // build (20+ cold USDZ loads, terrain, horizon ring) lags behind
@@ -199,6 +233,17 @@ final class RaceSession {
             try checkRun(runID)
             holder.children.removeAll()
             holder.addChild(environment)
+            if layout.trackFinish == WorldCourses.finish,
+               let decor = environment.findEntity(named: SceneryPlacer.name(for: scenery)) {
+                for (index, item) in scenery.enumerated() {
+                    guard !SceneryPlacer.isPerson(item.model), !SceneryPlacer.isVehicle(item.model),
+                          let prop = decor.findEntity(named: "decor-item-\(index)"),
+                          !prop.components.has(OpacityComponent.self) else { continue }
+                    let box = prop.visualBounds(relativeTo: root)
+                    guard box.max.y > 0.18 && box.extents.x.isFinite else { continue }
+                    landmarks.append((prop, box, 1, false))
+                }
+            }
         }
         let track = try await TrackSpawner.spawn(layout: layout)
         try checkRun(runID)
@@ -217,6 +262,19 @@ final class RaceSession {
         try checkRun(runID)
         track.components.set(RaceTrackComponent(lanes: layout.lanes, laps: config.laps))
         root.addChild(track)
+        if layout.trackFinish == WorldCourses.finish {
+            // Do not alter the roadway, lane paint or collision bed. Only
+            // cosmetic bridgework can obscure a car passing behind a span.
+            for node in track.children {
+                let detail: Entity?
+                if node.name.hasPrefix("support-") { detail = node }
+                else if node.name.hasPrefix("piece-"), node.name.hasSuffix("-straight") {
+                    detail = node.findEntity(named: "skyweaver-trim")
+                } else { continue }
+                guard let detail, !detail.components.has(OpacityComponent.self) else { continue }
+                landmarks.append((detail, detail.visualBounds(relativeTo: root), 1, true))
+            }
+        }
         // ponytail: scene default gravity (-9.81) for now — a custom
         // PhysicsSimulationComponent on the root stopped simulation dead in
         // the Simulator. Revisit RaceTuning.gravityScale wiring in tuning.
@@ -503,6 +561,8 @@ final class RaceSession {
         for racer in racers { racer.entity?.removeFromParent() }
         trackEntity?.removeFromParent()
         trackEntity = nil
+        revealCar()
+        landmarks.removeAll()
         racers = []
         completedResult = nil
         lastPoses.removeAll()

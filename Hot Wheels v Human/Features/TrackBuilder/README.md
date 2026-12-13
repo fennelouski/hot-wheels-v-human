@@ -77,3 +77,5 @@ An untouched World Tour course can be previewed and swapped. An edit, a saved fo
 For QA, `WorkshopTryItUITests.testWorldTour` visits every named choice. `testWorldRaceSave` in that class and in `TVRemoteUITests` selects a course, finishes a race, returns to change the whole road, saves a copy, terminates the app and loads the exact new record.
 
 For the five sculpted worlds, `testTerrainTour` captures the matching iPad picker views. `testTerrainRaceSave` drives Treasure Hook on iPad and Binary Orbit on Apple TV, changes the road colour, saves a copy and cold-opens that copy. These are five of the 17 named choices, not additional presets.
+
+For the short and long extremes of the expanded tour, run WorkshopTryItUITests.testWorldRaceSave / TVRemoteUITests.testCandyRaceSave (Sugar Twist), and testCanyonRaceSave on both platforms (Mesa Plunge). The tests return to the builder after the finish, repaint the road, save a copy and cold-open that copy. TV reveals later rows of its lazy world grid by navigating down from the first named course. The editor releases its hidden RealityView during race preview so a second renderer is not competing for drawables.
