@@ -54,6 +54,52 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(quick.label.contains("Nova"), "Browsing without starting must not replace the chosen driver")
     }
 
+    func testRaceDayPrefersLatestPlayableWorkshopEditAfterRelaunch() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        let profile = try enterWorkshop(app)
+        // Deliberately save in alphabetical order: sorting the library by
+        // name or falling back to the first World Tour course must fail.
+        for (world, title) in [("sunset", "Afterglow"), ("day", "Sunbeam Sprint")] {
+            try select(app.buttons["tv-home-track"], in: app)
+            try select(app.buttons["tvTrackSection-Worlds"], in: app)
+            try select(app.buttons["tvTrackWorld-" + world], in: app)
+            try select(app.buttons["tvTrackEmptyWorld"], in: app)
+            try select(app.buttons["tvTrackSave"], in: app)
+            XCTAssertTrue(app.staticTexts["Saved " + title].waitForExistence(timeout: 8))
+            try returnHome(app)
+        }
+        app.terminate()
+        app.launch()
+        try enterWorkshop(app, profileID: profile)
+        try select(app.buttons["tv-home-raceDay"], in: app)
+        let track = app.staticTexts["tv-grid-track"]
+        try expect("The last edit should be ready for solo play", in: app) {
+            track.exists && track.label == "Sunbeam Sprint" && app.buttons["tv-grid-start"].exists
+        }
+        try select(app.buttons["tv-grid-track-browse"], in: app)
+        let first = app.buttons["tv-browser-track-0"]
+        try require(first.waitForExistence(timeout: 8), "Show the most recent workshop edit first", in: app)
+        XCTAssertTrue(first.isSelected)
+        XCTAssertEqual(first.value as? String, "From your workshop", "Not the starter with the same title")
+        screenshot("Race Day - latest saved edit after launch")
+        try select(app.buttons["tv-browser-track-1"], in: app)
+        try expect("Allow choosing another track", in: app) { track.exists && track.label == "Afterglow" }
+        try select(app.buttons["tv-grid-car-next"], in: app)
+        XCTAssertEqual(track.label, "Afterglow", "Changing the car must not reset the explicit choice")
+        try select(app.buttons["tv-grid-start"], in: app)
+        try expect("Start the chosen custom race without a companion", timeout: 40, in: app) {
+            app.buttons["race-boost"].firstMatch.exists && app.staticTexts["Banana Bolt"].exists
+        }
+        XCUIRemote.shared.press(.menu)
+        try expect("Return to the explicit race choice", in: app) { track.exists && track.label == "Afterglow" }
+        try returnHome(app)
+        try select(app.buttons["tv-home-raceDay"], in: app)
+        try expect("Only a fresh visit should reapply the default", in: app) {
+            track.exists && track.label == "Sunbeam Sprint"
+        }
+    }
+
     func testRaceDayStandaloneFromWorkshop() throws {
         let app = launch(["-HWTestSession", UUID().uuidString])
         _ = try enterWorkshop(app)
