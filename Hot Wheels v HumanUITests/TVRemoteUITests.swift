@@ -747,9 +747,14 @@ final class TVRemoteUITests: XCTestCase {
         try select(app.buttons["tvTrackSection-Pieces"], in: app)
         try select(app.buttons["tvTrackAppend-finishGate"], in: app)
         try select(app.buttons["tvTrackSave"], in: app)
+        XCTAssertTrue(status(prefix: "Saved ", in: app).waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
         try select(app.buttons["tvTrackSection-Library"], in: app)
         XCTAssertEqual(identifiers(prefix: "tvTrackLoad-", in: app), saved)
         XCTAssertTrue(app.buttons[id].label.contains("Load track"))
+        try select(app.buttons[id], in: app)
+        XCTAssertTrue(app.staticTexts["13 pieces"].exists)
         XCTAssertTrue(app.buttons["tvTrackRace"].isEnabled)
     }
 

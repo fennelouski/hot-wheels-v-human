@@ -35,8 +35,13 @@ struct TVTrackDraft {
         savedSource != nil && !hasChanges(model, name: name)
     }
 
-    mutating func forgetDeletedTrack(_ id: UUID) {
-        if savedSource?.trackId == id { savedSource = nil }
+    mutating func forgetDeletedTrack(_ id: UUID, in model: TrackBuilderModel) {
+        guard savedSource?.trackId == id else { return }
+        savedSource = nil
+        var detached = model.blueprint
+        detached.trackId = UUID()
+        detached.worldTheme = RaceTuning.resolvedThemeName(detached.worldTheme, for: id)
+        model.adoptSavedIdentity(detached)
     }
 
     mutating func append(_ type: PieceType, to model: TrackBuilderModel) {

@@ -744,7 +744,7 @@ struct TVTrackBuilderView: View {
         modelContext.delete(record)
         do {
             try modelContext.save()
-            draft.forgetDeletedTrack(id)
+            draft.forgetDeletedTrack(id, in: model)
         } catch {
             modelContext.rollback()
             self.error = "The saved track couldn't be removed. Try again."

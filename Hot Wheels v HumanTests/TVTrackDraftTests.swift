@@ -102,7 +102,7 @@ struct TVTrackDraftTests {
         #expect(record.name == "Another edit")
         context.delete(record)
         try context.save()
-        draft.forgetDeletedTrack(id)
+        draft.forgetDeletedTrack(id, in: model)
         #expect(!draft.isSaved(model, name: "First"))
         #expect(draft.save(model, named: "New", into: context, appModel: app) == true)
         #expect(model.blueprint.trackId != id)
