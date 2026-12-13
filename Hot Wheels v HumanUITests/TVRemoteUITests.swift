@@ -31,9 +31,9 @@ final class TVRemoteUITests: XCTestCase {
         try expect("Standalone race needs no companion", timeout: 40, in: app) {
             boost.exists && boostPercent(boost) >= 100
         }
-        try focus(app.buttons["race-camera"], in: app)
+        try assertDriverInset(in: app)
         XCUIRemote.shared.press(.playPause)
-        try expect("Play Pause must boost even with the camera focused", timeout: 2, in: app) {
+        try expect("Play Pause must boost without using camera controls", timeout: 2, in: app) {
             boost.label == "Stop boost"
         }
         XCUIRemote.shared.press(.playPause)
@@ -116,7 +116,7 @@ final class TVRemoteUITests: XCTestCase {
         try returnHome(app)
         try select(app.buttons["tv-home-quickPlay"], in: app)
         try expect("Quick Play must create a playable local race", timeout: 30, in: app) {
-            app.buttons["race-camera"].exists
+            app.descendants(matching: .any)["race-driver-inset"].firstMatch.exists
         }
         XCUIRemote.shared.press(.menu)
         try expect("Menu must return Quick Play to the workshop", in: app) {
@@ -290,8 +290,7 @@ final class TVRemoteUITests: XCTestCase {
             let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'")).firstMatch
             return speed.exists && (Double(speed.label.prefix { $0.isNumber || $0 == "." }) ?? 0) > 0.2
         }
-        let camera = app.buttons["race-camera"]
-        if camera.value as? String == "Driver View" { try select(camera, in: app) }
+        try assertDriverInset(in: app)
         for shot in 1...(world == "canyon" ? 12 : 6) {
             settle(world == "canyon" ? 6 : 3)
             screenshot("\(caption) race \(shot)")
@@ -299,7 +298,7 @@ final class TVRemoteUITests: XCTestCase {
         try expect("Finish the race", timeout: world == "canyon" ? 620 : 180, in: app) { app.buttons["race-rematch"].exists }
         XCTAssertTrue(app.staticTexts["Top speed"].exists)
         screenshot("\(caption) finish")
-        try select(app.buttons["race-preview-close"], in: app)
+        XCUIRemote.shared.press(.menu)
         XCTAssertTrue(app.staticTexts[pieces].waitForExistence(timeout: 10))
         try select(button("Style", in: app), in: app)
         try select(app.buttons["style-Road-ocean"], in: app)
@@ -347,8 +346,7 @@ final class TVRemoteUITests: XCTestCase {
             let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'")).firstMatch
             return speed.exists && (Double(speed.label.prefix { $0.isNumber || $0 == "." }) ?? 0) > 0.2
         }
-        let camera = app.buttons["race-camera"]
-        if camera.value as? String == "Driver View" { try select(camera, in: app) }
+        try assertDriverInset(in: app)
         for shot in 1...10 {
             settle(2)
             screenshot("Skyweaver TV race \(shot)")
@@ -356,7 +354,7 @@ final class TVRemoteUITests: XCTestCase {
         try expect("Finish the whole race", timeout: 420, in: app) { app.buttons["race-rematch"].exists }
         XCTAssertTrue(app.staticTexts["Top speed"].exists)
         screenshot("Skyweaver TV finish")
-        try select(app.buttons["race-preview-close"], in: app)
+        XCUIRemote.shared.press(.menu)
         XCTAssertTrue(app.staticTexts["53 pieces"].waitForExistence(timeout: 10))
         settle(2)
         screenshot("Skyweaver TV returned")
@@ -384,9 +382,9 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tvTrackPaint"].label.contains("Lagoon"))
         try select(button("Race it!", in: app), in: app)
         try expect("Midway must launch a race", in: app) {
-            app.buttons["race-camera"].exists && app.buttons["race-preview-close"].exists
+            app.descendants(matching: .any)["race-driver-inset"].firstMatch.exists
         }
-        try select(app.buttons["race-camera"], in: app)
+        try assertDriverInset(in: app)
         let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'")).firstMatch
         try expect("Race through the Midway in chase view", timeout: 25, in: app) {
             speed.exists && (Double(speed.label.prefix { $0.isNumber || $0 == "." }) ?? 0) > 0.2
@@ -442,7 +440,7 @@ final class TVRemoteUITests: XCTestCase {
         try select(app.buttons["tvTrackAppend-finishGate"], in: app)
         try select(button("Race it!", in: app), in: app)
         try expect("Race it must present the draft race without saving", timeout: 30, in: app) {
-            app.buttons["race-preview-close"].exists && app.buttons["race-camera"].exists
+            app.descendants(matching: .any)["race-driver-inset"].firstMatch.exists
         }
         screenshot("TV15 - Race the unsaved track")
         XCUIRemote.shared.press(.menu)
@@ -561,11 +559,7 @@ final class TVRemoteUITests: XCTestCase {
 
     func testTV09CameraRadioAndVolumeWithRemoteFocus() throws {
         let app = launch(["--preset-track", "6", "-HWTestSession", UUID().uuidString])
-        let camera = app.buttons["race-camera"]
-        try focus(camera, in: app)
-        XCTAssertEqual(camera.value as? String, "Driver View")
-        XCUIRemote.shared.press(.select)
-        try expect("The camera toggle must switch to chase view", in: app) { camera.value as? String == "Chase Cam" }
+        try assertDriverInset(in: app)
         settle(5)
         let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'"))
             .firstMatch
@@ -584,8 +578,8 @@ final class TVRemoteUITests: XCTestCase {
         try expect("Select must finish peeking and restore directional navigation", in: app) {
             peek.value as? String == "Off"
         }
-        try select(camera, in: app)
-        XCTAssertEqual(camera.value as? String, "Driver View")
+        try assertDriverInset(in: app)
+        try select(app.buttons["race-radio-controls"], in: app)
         try select(app.buttons["race-radio-jazz"], in: app)
         XCTAssertTrue(app.buttons["race-radio-jazz"].isSelected)
         try select(app.buttons["race-volume-down"], in: app)
@@ -619,9 +613,7 @@ final class TVRemoteUITests: XCTestCase {
 
     func testTV11BrightWorldCameraAndVisibilityFocus() throws {
         let app = try launchSunnyStarterRace()
-        let camera = app.buttons["race-camera"]
-        try select(camera, in: app)
-        XCTAssertEqual(camera.value as? String, "Chase Cam")
+        try assertDriverInset(in: app)
         settle(5)
         screenshot("TV24 - Bright Sunny Day with focused Chase camera")
         for mode in ["all", "hideGhosts", "hideAll", "hideGhosts"] {
@@ -634,17 +626,14 @@ final class TVRemoteUITests: XCTestCase {
             }
             screenshot("TV25 - Bright world focused visibility \(mode)")
         }
-        try select(camera, in: app)
-        XCTAssertEqual(camera.value as? String, "Driver View")
+        try assertDriverInset(in: app)
         settle(2)
-        screenshot("TV26 - Bright world focused Driver camera and visible eye states")
+        screenshot("TV26 - Fixed driver inset and selected visibility")
     }
 
     func testTV12SunnyStarterRemoteBoostConsumesMeter() throws {
         let app = try launchSunnyStarterRace()
-        let camera = app.buttons["race-camera"]
-        try select(camera, in: app)
-        XCTAssertEqual(camera.value as? String, "Chase Cam")
+        try assertDriverInset(in: app)
         settle(5)
         let boost = app.buttons["race-boost"].firstMatch
         try expect("The Sunny Day starter race must charge its real boost", timeout: 25, in: app) {
@@ -679,9 +668,29 @@ final class TVRemoteUITests: XCTestCase {
         screenshot("TV27 - Sunny Day selected through the native world picker")
         try select(button("Race it!", in: app), in: app)
         try expect("The ordinary Sunny Day library track must enter a real race", in: app) {
-            app.buttons["race-camera"].exists && app.buttons["race-preview-close"].exists
+            app.descendants(matching: .any)["race-driver-inset"].firstMatch.exists
         }
         return app
+    }
+
+    func testTVLiveDriverInsetDoesNotTakeRemoteFocus() throws {
+        let app = launch(["--preset-track", "6", "-HWTestSession", UUID().uuidString])
+        try assertDriverInset(in: app)
+        let boost = app.buttons["race-boost"].firstMatch
+        try focus(boost, in: app)
+        screenshot("TV-driver-inset-before")
+        settle(4)
+        try assertDriverInset(in: app)
+        XCTAssertTrue(boost.hasFocus)
+        screenshot("TV-driver-inset-after")
+    }
+
+    private func assertDriverInset(in app: XCUIApplication) throws {
+        let driver = app.descendants(matching: .any)["race-driver-inset"].firstMatch
+        try require(driver.waitForExistence(timeout: 15), "The driver perspective must appear automatically", in: app)
+        XCTAssertFalse(driver.hasFocus)
+        XCTAssertFalse(app.buttons["race-camera"].exists)
+        XCTAssertFalse(app.buttons["race-preview-close"].exists)
     }
 
     private func settle(_ seconds: TimeInterval) {

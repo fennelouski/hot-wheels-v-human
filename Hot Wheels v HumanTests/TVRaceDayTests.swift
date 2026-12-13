@@ -64,16 +64,14 @@ struct TVRaceDayTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         try #require(drivers.allSatisfy { $0.myCar != nil })
-        var switches = 0
-        input.connect(drivers, pads: [pad1, pad2]) { switches += 1 }
+        input.connect(drivers, pads: [pad1, pad2])
         let trigger = try #require(pad1.rightTrigger.pressedChangedHandler)
         trigger(pad1.rightTrigger, 1, true)
-        pad2.leftShoulder.pressedChangedHandler?(pad2.leftShoulder, 1, true)
-        for _ in 0..<100 where input.boost.seats[0] == nil || switches == 0 {
+        #expect(pad2.leftShoulder.pressedChangedHandler == nil)
+        for _ in 0..<100 where input.boost.seats[0] == nil {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(input.boost.seats == [0: .trigger])
-        #expect(switches == 1)
         input.refresh([pad2])
         #expect(input.pads[1] === pad2)
         #expect(input.boost.seats.isEmpty)

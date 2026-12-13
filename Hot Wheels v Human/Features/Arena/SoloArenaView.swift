@@ -158,6 +158,7 @@ private struct RacePreviewModifier: ViewModifier {
         ZStack(alignment: .topLeading) {
             SoloArenaView(designs: designs, blueprint: blueprint, config: config)
                 .id(runID)
+            #if !os(tvOS)
             Button {
                 isPresented = false
             } label: {
@@ -168,6 +169,7 @@ private struct RacePreviewModifier: ViewModifier {
             .tint(.white.opacity(0.7))
             .accessibilityLabel("Close")
             .accessibilityIdentifier("race-preview-close")
+            #endif
         }
         #if os(tvOS)
         .onExitCommand { isPresented = false }

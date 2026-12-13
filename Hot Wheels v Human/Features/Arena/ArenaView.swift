@@ -55,12 +55,22 @@ struct ArenaView: View {
         #endif
     }
 
+    private var showsRaceRadio: Bool {
+        #if os(tvOS)
+        tvRadioExpanded
+        #else
+        coordinator.driverView || reduceMotion
+        #endif
+    }
+
     /// Apple TV remote camera peek, written by swipes and eased back to the
     /// auto-cam each frame in the scene update (tvOS only; iPad has no remote).
     @State private var camNudge = CameraNudge()
     @State private var cameraPeekEnabled = false
     #if os(tvOS)
     @FocusState private var cameraPeekFocused: Bool
+    @State private var driverProjection = TVDriverProjection()
+    @State private var tvRadioExpanded = false
     #endif
 
     var body: some View {
@@ -74,6 +84,12 @@ struct ArenaView: View {
 
                 let root = Entity()
                 content.add(root)
+                #if os(tvOS)
+                driverProjection.sourceRoot = root
+                let supportsFullScreenDriverView = false
+                #else
+                let supportsFullScreenDriverView = true
+                #endif
 
                 // Never rename this holder: RaceSession looks it up by name
                 // even while the lobby is preparing an asynchronous preview.
@@ -127,7 +143,7 @@ struct ArenaView: View {
                         ?? session.racers.first { $0.entity?.isEnabled == true }
                     // The listener rides with the camera, so the cockpit's own
                     // engine has to duck — ArenaAudio needs to know whose.
-                    let inCar = GameEffectsPolicy.shared.motionEnabled && coordinator.driverView && session.phase != .results
+                    let inCar = supportsFullScreenDriverView && GameEffectsPolicy.shared.motionEnabled && coordinator.driverView && session.phase != .results
                         ? hero?.id : nil
                     audio.tick(session: session, station: coordinator.radioStation,
                                radioOn: coordinator.radioOn, driverCarID: inCar)
@@ -146,7 +162,7 @@ struct ArenaView: View {
                         cameraEntity.look(at: center, from: center + SIMD3<Float>(span * 0.65, span * 0.85, -span * 0.9), relativeTo: nil)
                         return
                     }
-                    if coordinator.driverView, !atTheFlag, let car = hero?.entity,
+                    if supportsFullScreenDriverView, coordinator.driverView, !atTheFlag, let car = hero?.entity,
                        let ride = car.components[CarComponent.self]?.rideHeight {
                         // BOLTED to the car, not re-aimed at it every frame:
                         // a world-space look() reads the car's transform one
@@ -375,11 +391,17 @@ struct ArenaView: View {
                              ? "Race \(coordinator.raceNumber) of \(coordinator.raceCount)"
                              : nil,
                          // Lift the race clock over the dash when it's up.
-                         bottomInset: (coordinator.driverView || reduceMotion)
+                         bottomInset: showsRaceRadio
                              && coordinator.session.phase != .results ? 110 : 0)
 
-            // Driver's-seat dashboard: the radio, sitting on the hood line.
-            if showsCockpit, coordinator.driverView || reduceMotion, coordinator.session.phase != .results {
+            #if os(tvOS)
+            if [.countdown, .racing, .paused].contains(coordinator.session.phase) {
+                TVDriverInset(projection: driverProjection, session: coordinator.session)
+            }
+            #endif
+
+            // TV keeps its radio available beneath the chase view as well.
+            if showsCockpit, showsRaceRadio, coordinator.session.phase != .results {
                 VStack {
                     Spacer()
                     DriverDashboardView(
@@ -412,14 +434,15 @@ struct ArenaView: View {
                 }
             }
 
-            // Camera toggle — top-trailing, clear of the banners (top
-            // centre), the PiPs (bottom) and Solo Arena's close button
-            // (top-leading). One button for both platforms: the camera
-            // belongs to the host, so tapping on iPad and clicking with
-            // the Siri Remote hit the same switch.
+            // Top-right keeps track visibility and, on Apple TV, the optional
+            // look-around control for the main chase view only.
             VStack(alignment: .trailing, spacing: 12) {
                 HStack {
                     Spacer()
+                    #if os(tvOS)
+                    tvRadioControl
+                    cameraPeekControl
+                    #else
                     Button {
                         coordinator.driverView.toggle()
                     } label: {
@@ -430,18 +453,11 @@ struct ArenaView: View {
                             .padding(.horizontal, 16)
                             .frame(minHeight: 60)
                     }
-                    #if os(tvOS)
-                    .buttonStyle(TVWorkshopButtonStyle(selected: coordinator.driverView))
-                    .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
-                    #else
                     .buttonStyle(.bordered)
                     .tint(.yellow)
-                    #endif
                     .accessibilityIdentifier("race-camera")
                     .accessibilityValue(reduceMotion ? "Calm Cam" : coordinator.driverView ? "Driver View" : "Chase Cam")
                     .disabled(reduceMotion)
-                    #if os(tvOS)
-                    cameraPeekControl
                     #endif
                 }
                 TrackVisibilityPicker(selection: coordinator.trackVisibility) {
@@ -494,6 +510,19 @@ struct ArenaView: View {
     }
 
     #if os(tvOS)
+    private var tvRadioControl: some View {
+        Button { tvRadioExpanded.toggle() } label: {
+            Label("Radio controls", systemImage: tvRadioExpanded ? "radio.fill" : "radio")
+                .labelStyle(.iconOnly)
+                .font(.system(size: 25, weight: .bold))
+                .frame(width: 60, height: 60)
+        }
+        .buttonStyle(TVWorkshopButtonStyle(selected: tvRadioExpanded))
+        .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityIdentifier("race-radio-controls")
+        .accessibilityAddTraits(tvRadioExpanded ? .isSelected : [])
+    }
+
     private var cameraPeekControl: some View {
         let title: String = cameraPeekEnabled ? "Done looking around" : "Look around"
         let value: String = cameraPeekEnabled ? "On" : "Off"
@@ -510,7 +539,6 @@ struct ArenaView: View {
         return Button {
             cameraPeekEnabled.toggle()
             if cameraPeekEnabled {
-                coordinator.driverView = false
                 cameraPeekFocused = true
             }
             else { camNudge.yaw = 0; camNudge.height = 0 }

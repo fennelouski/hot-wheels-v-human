@@ -34,12 +34,8 @@ final class TVRaceInput {
     private(set) var boost = TVBoostState()
     private(set) var pads: [Int: GCExtendedGamepad] = [:]
     @ObservationIgnored private var players: [DashboardModel] = []
-    @ObservationIgnored private var camera: (() -> Void)?
-
-    func connect(_ players: [DashboardModel], pads: [GCExtendedGamepad]? = nil,
-                 camera: @escaping () -> Void) {
+    func connect(_ players: [DashboardModel], pads: [GCExtendedGamepad]? = nil) {
         self.players = players
-        self.camera = camera
         refresh(pads)
     }
 
@@ -56,14 +52,6 @@ final class TVRaceInput {
                 Task { @MainActor in
                     guard let self, let pad, self.pads[seat] === pad else { return }
                     self.command(.trigger, seat: seat, pressed: held)
-                }
-            }
-            pad.leftShoulder.pressedChangedHandler = { [weak self, weak pad] _, _, held in
-                guard held else { return }
-                Task { @MainActor in
-                    guard let self, let pad, self.pads[seat] === pad,
-                          self.players[seat].phase == .racing else { return }
-                    self.camera?()
                 }
             }
         }
@@ -83,7 +71,6 @@ final class TVRaceInput {
 
     private func detach(_ pad: GCExtendedGamepad, from seat: Int) {
         pad.rightTrigger.pressedChangedHandler = nil
-        pad.leftShoulder.pressedChangedHandler = nil
         command(.trigger, seat: seat, pressed: false)
         pads[seat] = nil
     }
@@ -92,7 +79,6 @@ final class TVRaceInput {
         for (seat, pad) in pads { detach(pad, from: seat) }
         for seat in players.indices { release(seat) }
         players = []
-        camera = nil
     }
 }
 
@@ -183,9 +169,7 @@ struct TVLocalArena: View {
     }
 
     private func connect() {
-        input.connect(rig.dashboards) { [coordinator = rig.coordinator, reduceMotion] in
-            if !reduceMotion { coordinator.driverView.toggle() }
-        }
+        input.connect(rig.dashboards)
     }
 
     private func boostButton(_ seat: Int, meter: Float) -> some View {
@@ -206,10 +190,6 @@ struct TVLocalArena: View {
                 HStack(spacing: 8) {
                     Image(systemName: "playpause.fill")
                     Text(pad ? "or hold RT" : "Boost")
-                    if pad && !reduceMotion {
-                        Divider().frame(height: 20)
-                        Label("LB", systemImage: "video.fill")
-                    }
                 }
                 .font(.system(size: 20, weight: .bold, design: .rounded))
             }
