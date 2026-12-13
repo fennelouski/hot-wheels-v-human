@@ -206,6 +206,63 @@ nonisolated enum TunnelPlan {
         return mouths
     }
 
+    /// Cross sections in the opening frame (+Z points into the tunnel at
+    /// BOTH ends). A square lower shoulder clears the complete running
+    /// surface and a tall vehicle near either rail, unlike a semicircle
+    /// springing from zero. The arch is open all the way through.
+    struct Vault {
+        struct Ring {
+            var z: Float
+            var drop: Float
+            var thickness: Float
+        }
+
+        // The lip stands proud of the darker roof. Its opposing row is
+        // flush against the start of the hood, never over the traffic.
+        static let rim: [Ring] = [
+            .init(z: 0.002, drop: 0, thickness: 0.052),
+            .init(z: 0.020, drop: 0, thickness: 0.068),
+            .init(z: 0.095, drop: 0, thickness: 0.068)
+        ]
+        static let hood: [Ring] = [
+            .init(z: 0.095, drop: 0, thickness: 0.043),
+            .init(z: 0.26, drop: 0.005, thickness: 0.043),
+            .init(z: 0.52, drop: 0.069, thickness: 0.043),
+            .init(z: 0.80, drop: 0.175, thickness: 0.043)
+        ]
+
+        static func section(_ ring: Ring, outer: Bool) -> [SIMD3<Float>] {
+            let t = outer ? ring.thickness : 0
+            let half: [SIMD2<Float>] = [
+                [0.269 + t, -0.265], [0.269 + t, 0.098],
+                [0.245 + 0.91 * t, 0.179 + 0.45 * t],
+                [0.178 + 0.60 * t, 0.245 + 0.80 * t],
+                [0.085 + 0.24 * t, 0.276 + t]
+            ]
+            return (half + half.reversed().map { [-$0.x, $0.y] }).map {
+                SIMD3($0.x, $0.y - ring.drop, ring.z)
+            }
+        }
+
+        // At a low overpass, do not build the vault through the other
+        // road. Its span is already a roof; use low marker posts instead.
+        static func fits(_ mouth: Mouth, in layout: TrackLayout) -> Bool {
+            let direction: Float = mouth.isEntrance ? 1 : -1
+            let near = mouth.position + rotated([-0.34, -0.04, 0.005 * direction], by: mouth.yaw)
+            let far = mouth.position + rotated([0.34, 0.38, 0.795 * direction], by: mouth.yaw)
+            let lo = simd_min(near, far), hi = simd_max(near, far)
+            for p in layout.pieces where p.index != mouth.pieceIndex {
+                let rect = p.worldFootprint
+                guard rect.minX < hi.x, rect.maxX > lo.x, rect.minZ < hi.z, rect.maxZ > lo.z else { continue }
+                let start = p.entryPosition.y
+                let end = start + p.definition.exitOffset.y
+                let overhead: Float = p.definition.type.isLoop ? 1.5 : 0.175
+                if min(start, end) - 0.030 < hi.y && max(start, end) + overhead > lo.y { return false }
+            }
+            return true
+        }
+    }
+
     /// A lamp on the tunnel wall, with the track frame at that point so
     /// its pool of light can lie ON the bed rather than float
     /// horizontally through a pitched one.
@@ -283,15 +340,6 @@ nonisolated enum TunnelPlan {
 @MainActor
 enum TunnelDressing {
 
-    // Arch dimensions, metres. Sized off the 0.4 m wide bed: 0.28 inner
-    // radius clears the monster truck with room to spare. Purely
-    // cosmetic, so they live here rather than in RaceTuning — the same
-    // rule as `TrackSpawner.legPlant` and ArenaEnvironment's ground/sky
-    // numbers.
-    private static let archInnerRadius: Float = 0.28
-    private static let archThickness: Float = 0.06
-    private static let archDepth: Float = 0.10
-    private static let archSegments = 9
     private static let bulbRadius: Float = 0.025
 
     /// Arch + lamp entities for `layout`, ready to hang off the track
@@ -304,18 +352,13 @@ enum TunnelDressing {
 
         var entities: [Entity] = []
         if !mouths.isEmpty {
-            // One mesh and one material for every stone of every arch.
-            let radius = archInnerRadius + archThickness / 2
-            let segment = MeshResource.generateBox(
-                size: [archThickness,
-                       // 15% overlap hides the facets between stones.
-                       .pi * radius / Float(archSegments) * 1.15,
-                       archDepth],
-                cornerRadius: 0.008)
-            let stone = archMaterial()
+            let rim = shell(TunnelPlan.Vault.rim, lip: true)
+            let hood = shell(TunnelPlan.Vault.hood, lip: false)
+            let foot = MeshResource.generateBox(size: [0.082, 0.22, 0.116], cornerRadius: 0.008)
+            let beacon = MeshResource.generateBox(size: [0.063, 0.022, 0.012], cornerRadius: 0.003)
             for mouth in mouths {
-                entities.append(arch(at: mouth, mesh: segment, material: stone,
-                                     radius: radius))
+                entities.append(arch(at: mouth, full: TunnelPlan.Vault.fits(mouth, in: layout),
+                                     rim: rim, hood: hood, foot: foot, beacon: beacon))
             }
         }
         if !lamps.isEmpty {
@@ -335,33 +378,85 @@ enum TunnelDressing {
         return entities
     }
 
-    /// A ring of stones swept over a semicircle springing from the bed —
-    /// the hole in the hillside. Its plane is perpendicular to travel:
-    /// built in the traversal frame (across = X, up = Y, thin along the
-    /// +Z direction of travel), then yawed into place.
-    private static func arch(at mouth: TunnelPlan.Mouth, mesh: MeshResource,
-                             material: PhysicallyBasedMaterial,
-                             radius: Float) -> Entity {
+    /// Sweep each material as one mesh with real inner and outer faces.
+    /// The front flange connects corresponding edges, not a triangle fan
+    /// to the centre; no polygon spans the aperture at either end.
+    private static func shell(_ rings: [TunnelPlan.Vault.Ring], lip: Bool) -> MeshResource? {
+        typealias V = SIMD3<Float>
+        var points = [V](), indices = [UInt32]()
+        func quad(_ a: V, _ b: V, _ c: V, _ d: V) {
+            let i = UInt32(points.count)
+            points += [a, b, c, d]
+            indices += [i, i + 1, i + 2, i, i + 2, i + 3]
+        }
+        var inner = TunnelPlan.Vault.section(rings[0], outer: false)
+        var outer = TunnelPlan.Vault.section(rings[0], outer: true)
+        let last = inner.count - 1
+        if lip {
+            for i in 0..<last {
+                quad(inner[i], inner[i+1], outer[i+1], outer[i])
+            }
+        }
+        for ring in rings.dropFirst() {
+            let a = TunnelPlan.Vault.section(ring, outer: false)
+            let b = TunnelPlan.Vault.section(ring, outer: true)
+            for i in 0..<last {
+                quad(inner[i], a[i], a[i+1], inner[i+1])
+                quad(outer[i], outer[i+1], b[i+1], b[i])
+            }
+            // A sill UNDER the mould closes the slit visible beside each
+            // guard, never across the roadway itself.
+            quad(inner[0], inner[last], a[last], a[0])
+            inner = a
+            outer = b
+        }
+        for i in 0..<last {
+            quad(inner[i], outer[i], outer[i+1], inner[i+1])
+        }
+        var mesh = MeshDescriptor(name: lip ? "Moulded tunnel collar" : "Cut-and-cover hood")
+        mesh.positions = .init(points)
+        mesh.primitives = .triangles(indices)
+        return try? MeshResource.generate(from: [mesh])
+    }
+
+    /// Turn around at the exit: its reflectors face daylight and its
+    /// covered transition recedes back down the climb into the hill.
+    private static func arch(at mouth: TunnelPlan.Mouth, full: Bool,
+                             rim: MeshResource?, hood: MeshResource?,
+                             foot: MeshResource, beacon: MeshResource) -> Entity {
         let arch = Entity()
         arch.name = "tunnel-mouth-\(mouth.pieceIndex)-\(mouth.isEntrance ? "in" : "out")"
-        arch.position = mouth.position
-        // Spring from the DRAWN bed, which sits `bedSurfaceHeight` over
-        // the connect point (the same residual cars add to ride height).
-        arch.position.y += RaceTuning.bedSurfaceHeight
-        arch.orientation = simd_quatf(angle: mouth.yaw, axis: [0, 1, 0])
-        for k in 0..<archSegments {
-            // Half-step in, so the two springing stones sit ON the ground
-            // instead of half under it.
-            let angle = .pi * (Float(k) + 0.5) / Float(archSegments)
-            let stone = ModelEntity(mesh: mesh, materials: [material])
-            stone.position = [radius * cos(angle), radius * sin(angle), 0]
-            // Rotating by the same angle about +Z carries the stone's own
-            // X (its thickness) onto the radius, so the ring reads as
-            // voussoirs rather than a fan of loose bricks.
-            stone.orientation = simd_quatf(angle: angle, axis: [0, 0, 1])
-            arch.addChild(stone)
+        arch.position = mouth.position + [0, RaceTuning.bedSurfaceHeight, 0]
+        arch.orientation = simd_quatf(angle: mouth.yaw + (mouth.isEntrance ? 0 : .pi), axis: [0, 1, 0])
+
+        let charcoal = SimpleMaterial(color: .init(red: 0.105, green: 0.155, blue: 0.235, alpha: 1),
+                                      roughness: 0.8, isMetallic: false)
+        let amber = UnlitMaterial(color: .init(red: 1, green: 0.73, blue: 0.13, alpha: 1))
+        let pearl = UnlitMaterial(color: .init(red: 1, green: 0.96, blue: 0.79, alpha: 1))
+        if full, let rim, let hood {
+            let collar = ModelEntity(mesh: rim, materials: [archMaterial()])
+            collar.name = "collar"
+            arch.addChild(collar)
+            let cover = ModelEntity(mesh: hood, materials: [charcoal])
+            cover.name = "hood"
+            // Keep the driver's silhouette visible from above while the
+            // terrain is in cutaway mode. The rim itself stays crisp.
+            cover.components.set(GroundFadeComponent())
+            arch.addChild(cover)
         }
-        arch.components.set(TrackVisualComponent(isGhost: mouth.isGhost))
+        for sign: Float in [-1, 1] {
+            let x: Float = sign * (full ? 0.30 : 0.248)
+            let post = ModelEntity(mesh: foot, materials: [charcoal])
+            post.name = "jamb"
+            post.position = [x, 0.003, 0.049]
+            arch.addChild(post)
+            for i in 0..<3 {
+                let strip = ModelEntity(mesh: beacon, materials: i == 2 ? [pearl] : [amber])
+                strip.position = [x, 0.001 + Float(i) * 0.045, -0.013]
+                strip.orientation = simd_quatf(angle: sign * 0.32, axis: [0, 0, 1])
+                arch.addChild(strip)
+            }
+        }
         return arch
     }
 
@@ -399,7 +494,7 @@ enum TunnelDressing {
 
     private static func archMaterial() -> PhysicallyBasedMaterial {
         var material = PhysicallyBasedMaterial()
-        material.baseColor = .init(tint: .init(red: 0.60, green: 0.58, blue: 0.56, alpha: 1))
+        material.baseColor = .init(tint: .init(red: 0.96, green: 0.89, blue: 0.71, alpha: 1))
         material.roughness = 0.9
         material.metallic = 0.0
         return material
