@@ -190,6 +190,37 @@ final class Inspection {
         return [Variant(type:type)]
     }
 
+    // Validate every rigid copy represented by an atlas thumbnail. Fixed
+    // USDZ kit pieces use their declared flat mouths; the generated pieces
+    // use the actual first/last section swept into the rendered mesh.
+    static func checkPorts(_ layout: TrackLayout, at i: Int) {
+        let a = layout.pieces[i], b = layout.pieces[i+1]
+        let exit = WideLoop.stations(for:a.definition.modelName)?.last ??
+            WideLoop.Frame(a.definition.exitOffset, rotated([0,0,1], by:a.definition.headingChange), [0,1,0])
+        let entry = WideLoop.stations(for:b.definition.modelName)?.first ??
+            WideLoop.Frame(.zero, [0,0,1], [0,1,0])
+        let lanes = layout.lanes, j = lanes.pieceStartIndices[i+1] - 1
+        precondition(!lanes.teleports.contains(j))
+        for n in 0..<4 {
+            let yaw = Float(n) * .pi / 2
+            for level in -1...1 {
+                let lift = SIMD3<Float>(0, Float(level) * RaceTuning.elevationLevelHeight, 0)
+                func copy(_ v: SIMD3<Float>) -> SIMD3<Float> { lift + rotated(v, by:yaw) }
+                func point(_ piece: PlacedPiece, _ local: SIMD3<Float>) -> SIMD3<Float> {
+                    copy(piece.entryPosition) + rotated(local, by:piece.entryYaw+yaw)
+                }
+                func match(_ u: SIMD3<Float>, _ v: SIMD3<Float>) {
+                    precondition(simd_distance(u,v) < 0.0001, "\(a.definition.type) to \(b.definition.type): \(u) vs \(v)")
+                }
+                match(rotated(exit.forward, by:a.entryYaw+yaw),rotated(entry.forward, by:b.entryYaw+yaw))
+                for uv in WideLoop.section { match(point(a,exit.point(uv)),point(b,entry.point(uv))) }
+                match(copy(lanes.center[j]),point(b,entry.center))
+                match(copy(lanes.left[j]),point(b,entry.point([b.definition.laneHalfWidth,0])))
+                match(copy(lanes.right[j]),point(b,entry.point([-b.definition.laneHalfWidth,0])))
+            }
+        }
+    }
+
     @MainActor static func catalogue(_ tool: Inspection) throws {
         var entries: [Join] = []
         for a in variants {
@@ -204,7 +235,8 @@ final class Inspection {
                 var bp = blueprint(chain)
                 let sameHill = a.role != nil && a.type == b.type
                 let check = BlueprintValidator.validate(bp,requireEnding:false)
-                let pair = Array(TrackLayoutSolver.solve(bp).pieces[i...i+1])
+                let layout = TrackLayoutSolver.solve(bp)
+                let pair = Array(layout.pieces[i...i+1])
                 var item = Join(first:a.name, second:b.name, file:"",
                                 rise:a.definition.elevationDelta+b.definition.elevationDelta,
                                 yaw:Int(((a.definition.headingChange+b.definition.headingChange)/(.pi/2)).rounded())*90,
@@ -218,6 +250,7 @@ final class Inspection {
                     precondition(pair[1].definition.modelName == b.definition.modelName)
                     let seam = pair[0].entryPosition + rotated(a.definition.exitOffset, by:pair[0].entryYaw)
                     precondition(simd_distance(seam,pair[1].entryPosition) < 0.0001)
+                    checkPorts(layout,at:i)
                     item.file = "join-\(entries.count+1)"
                     try autoreleasepool { try tool.render(pair,item.file) }
                     if a.type == .portalIn {

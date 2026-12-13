@@ -78,11 +78,13 @@ struct SkyweaverTests {
         let starts = route.lanes.pieceStartIndices
         let jumpPiece = try #require(route.pieces.firstIndex { $0.definition.type == .rampJump })
         #expect(route.pieces[jumpPiece + 1].definition.type == .straight)
-        for lane in [route.lanes.left, route.lanes.right] {
+        for left in [true, false] {
+            let lane = DrivingLine.grid(route, left: left)
             for design in CarDesign.demoPair {
                 var follow = LaneFollowComponent(waypoints: lane, loopRanges: course.loopRanges,
                     laterals: route.lanes.laterals, teleports: route.lanes.teleports,
-                    jumps: course.jumps, speedKicks: course.speedKicks)
+                    jumps: course.jumps, speedKicks: course.speedKicks,
+                    line: DrivingLine(layout: route, lane: lane, seed: left ? 0xFEED : 0xC0DE))
                 var state = CarComponent(playerID: UUID(), design: design, livesLeft: 5, rideHeight: 0.05)
                 var previous: SIMD3<Float> = .zero
                 var observed: [String] = []

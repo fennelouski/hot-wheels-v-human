@@ -20,4 +20,4 @@ C-series additions (character creation — `Documents/CHARACTER-SPEC.md`)
 
 Tests (`Hot Wheels v HumanTests/ModelTests.swift`): Codable round-trips for every message case; blueprint JSON matches PRD §4 sample; enum raw-value stability (wire compat).
 
-`SegmentSpec.wideLoop` marks newly placed two-lane loops. A missing flag means the compact original, so an older route's ports and all subsequent placements are preserved through edits and saves. `TrackBlueprint.trackFinish` carries starter-specific painting independent of track ID; absent values use stock paint.
+`SegmentSpec.wideLoop` marks newly placed two-lane loops. A missing flag on the original loop case means the compact original, so an older route's ports and all subsequent placements are preserved through edits and saves. `TrackBlueprint.trackFinish` selects additional snap-on landmarks independent of track ID. All pieces share one deck finish.

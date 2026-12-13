@@ -67,6 +67,7 @@ final class RaceSession {
     /// times are runs of `CarDesign.demoPair` on infinite lives and must
     /// never land in a kid's track records.
     private(set) var config = MatchConfig(mode: .solo)
+    private(set) var lineSeed: UInt64 = 0
     /// Piece types in track order + where each starts on the spline —
     /// the AI policy and best-segment stat both read these.
     private var pieceTypes: [PieceType] = []
@@ -124,7 +125,8 @@ final class RaceSession {
     /// Builds the whole arena scene into `root` and starts the countdown.
     /// `entries` pair each design with the owning player's stable ID.
     func start(blueprint: TrackBlueprint, entries: [(playerID: UUID, design: CarDesign)],
-               config: MatchConfig, root: Entity) async throws {
+               config: MatchConfig, root: Entity,
+               lineSeed: UInt64 = .random(in: .min ... .max)) async throws {
         try Task.checkCancellation()
         reset()
         let runID = self.runID
@@ -200,15 +202,21 @@ final class RaceSession {
         racers = []
         lastPoses = [:]   // stale poses must not survive into a new track
         let course = RailCourse(layout: layout)
+        self.lineSeed = lineSeed
+        Self.drillLog("[race] line seed \(lineSeed)")
         for (i, entry) in entries.enumerated() {
             let (playerID, design) = entry
-            let lane = i % 2 == 0 ? layout.lanes.left : layout.lanes.right
+            let left = i.isMultiple(of: 2)
+            let lane = RaceTuning.railPinned ? DrivingLine.grid(layout, left: left)
+                : (left ? layout.lanes.left : layout.lanes.right)
+            let line = RaceTuning.railPinned ? DrivingLine(layout: layout, lane: lane,
+                seed: lineSeed ^ (UInt64(i) &* 0xDB4F0B9175AE2165)) : nil
             let car = try await CarFactory.makeCar(
                 design: design, playerID: playerID, lane: lane,
                 lives: lives, loopRanges: course.loopRanges,
                 laterals: layout.lanes.laterals,
                 teleports: layout.lanes.teleports, jumps: course.jumps,
-                speedKicks: course.speedKicks)
+                speedKicks: course.speedKicks, line: line)
             try checkRun(runID)
             // Staggered grid on the gate bed. Waypoint 1 (0.1 m in) is
             // proven solid; the gate's raised ramp geometry (~z 0.25–0.45)

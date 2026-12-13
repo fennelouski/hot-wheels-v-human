@@ -58,7 +58,7 @@ struct TrackCanvasView: View {
             for i in order {
                 let piece = layout.pieces[i]
                 let type = piece.definition.type
-                let from = type == .portalOut ? starts[i] : max(0, starts[i] - 1)
+                let from = layout.lanes.teleports.contains(starts[i] - 1) ? starts[i] : max(0, starts[i] - 1)
                 let to = i+1 < starts.count ? starts[i+1]-1 : center.count-1
                 guard from < to else { continue }
                 var road = Path()
@@ -68,7 +68,7 @@ struct TrackCanvasView: View {
                     context.stroke(road, with: .color(.black.opacity(0.85)),
                                    style: StrokeStyle(lineWidth: width + 3, lineJoin: .round))
                 }
-                let paint = color(type)
+                let paint = Color(red: 0.98, green: 0.37, blue: 0.045)
                 context.stroke(road, with: .color(paint), style: StrokeStyle(
                     lineWidth: width, lineJoin: .round, dash: piece.isGhost ? [3, 3] : []))
                 let v = center[(from + to) / 2]
@@ -101,18 +101,6 @@ struct TrackCanvasView: View {
             }
         }
         .padding(isThumbnail ? 2 : 8)
-    }
-
-    private func color(_ type: PieceType) -> Color {
-        switch type {
-        case .startGate: .green.opacity(0.75)
-        case .finishGate: .white.opacity(0.75)
-        case .loop, .loopLeft: .red.opacity(0.7)
-        case .bump, .rampJump: .purple.opacity(0.65)
-        case .hillUp, .hillDown: .yellow
-        case .portalIn, .portalOut: .indigo
-        default: .orange
-        }
     }
 
 }

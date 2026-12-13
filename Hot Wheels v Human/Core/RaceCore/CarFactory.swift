@@ -98,6 +98,7 @@ struct LaneFollowComponent: Component {
     var airborne: Bool = false
     /// Smoothed lateral drift offset, metres (− = sliding right).
     var drift: Float = 0
+    var line: DrivingLine?
 }
 
 @MainActor
@@ -109,6 +110,7 @@ enum CarFactory {
                         teleports: Set<Int> = [],
                         jumps: [JumpZone] = [],
                         speedKicks: [Int: Float] = [:],
+                        line: DrivingLine? = nil,
                         assets: AssetStore? = nil) async throws -> ModelEntity {
         let assets = assets ?? AssetStore.shared
         CarComponent.registerComponent()
@@ -153,7 +155,7 @@ enum CarFactory {
         car.components.set(LaneFollowComponent(waypoints: lane, loopRanges: loopRanges,
                                                laterals: laterals,
                                                teleports: teleports, jumps: jumps,
-                                               speedKicks: speedKicks))
+                                               speedKicks: speedKicks, line: line))
 
         // The little human, in the roster's DRIVE pose — hands out on the
         // wheel. The old standing rig had to be sunk hip-deep with its legs

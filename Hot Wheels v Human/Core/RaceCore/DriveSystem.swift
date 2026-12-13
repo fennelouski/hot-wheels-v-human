@@ -109,6 +109,8 @@ struct DriveSystem: System {
             let l = simd_length(d)
             return l > 1e-6 ? d / l : [0, 0, 1]
         }
+        follow.line?.enter(index: follow.nextIndex, speed: follow.speed,
+                           lap: follow.lapsDone, airborne: follow.airborne)
         var t = tangent(at: follow.nextIndex)
         var inLoop = follow.loopRanges.contains { $0.contains(follow.nextIndex) }
         let scale = RaceTuning.railSpeedScale
@@ -180,6 +182,8 @@ struct DriveSystem: System {
             if follow.nextIndex < wp.count - 1 {
                 follow.nextIndex += 1
                 follow.fraction = 0
+                follow.line?.enter(index: follow.nextIndex, speed: follow.speed,
+                                   lap: follow.lapsDone, airborne: follow.airborne)
                 follow.speed += follow.speedKicks[follow.nextIndex] ?? 0
                 // Arm the jump on ENTERING its piece: a fast car crosses
                 // several waypoints a frame and can be past the lip by the
@@ -193,6 +197,8 @@ struct DriveSystem: System {
                 if follow.teleports.contains(follow.nextIndex - 1),
                    follow.nextIndex < wp.count - 1 {
                     follow.nextIndex += 1
+                    follow.line?.enter(index: follow.nextIndex, speed: follow.speed,
+                                       lap: follow.lapsDone, airborne: follow.airborne)
                 }
             } else {
                 follow.fraction = 1   // end of lane — rules catch the finish
@@ -288,9 +294,14 @@ struct DriveSystem: System {
 
         // ── Pose.
         if follow.airborne { position.y = follow.height }
-        position += lateral * follow.drift + up * state.rideHeight
+        let line = follow.line?.sample(index: follow.nextIndex, fraction: follow.fraction,
+                                       airborne: follow.airborne)
+        // The rear still slews through bends, but never spend the same
+        // lateral clearance twice on drift and on a line choice.
+        let slide = line == nil ? follow.drift : follow.drift * 0.05
+        position += lateral * (slide + (line?.offset ?? 0)) + up * state.rideHeight
 
-        var forward = t
+        var forward = simd_normalize(t + lateral * (line?.steering ?? 0))
         if follow.airborne {
             // Nose follows the arc: up over the lip, down into the landing.
             let flat = SIMD3<Float>(t.x, 0, t.z)
@@ -308,7 +319,7 @@ struct DriveSystem: System {
         var orientation = simd_quatf(simd_float3x3(columns: (right, up, forward)))
         if abs(follow.drift) > 0.001 {
             // Oversteer look: nose points into the turn while sliding out.
-            let slip = RaceTuning.driftSlipAngle * (-follow.drift / RaceTuning.driftMax)
+            let slip = RaceTuning.driftSlipAngle * (-follow.drift / RaceTuning.driftMax) * (line == nil ? 1 : 0.32)
             orientation = simd_quatf(angle: slip, axis: up) * orientation
         }
         return (position, orientation)
