@@ -263,6 +263,12 @@ nonisolated enum RaceTuning {
     /// Per-frame slerp factor keeping the visual chasing the rail frame —
     /// high enough to track the loop's fast tangent rotation.
     static let railOrientationBlend: Float = 0.35
+    /// Match the original 60 Hz response even across uneven frame intervals.
+    static func orientationEase(dt: Float) -> Float {
+        1 - pow(1 - railOrientationBlend, max(0, dt) * 60)
+    }
+    static let chaseEaseRate: Float = -60 * log(1 - 0.04)
+    static let escapeEaseRate: Float = -60 * log(1 - camEscapeEase)
 
     // MARK: Staying on the track
 
@@ -508,15 +514,39 @@ nonisolated enum RaceTuning {
     /// Hold the ring in frame while the car runs around it. Looking
     /// directly at the car here cuts off the far half at the apex and foot.
     static func loopFocus(_ points: [SIMD3<Float>], range: ClosedRange<Int>,
-                          index: Int, pack: SIMD3<Float>) -> SIMD3<Float> {
+                          index: Int, fraction: Float = 1, pack: SIMD3<Float>) -> SIMD3<Float> {
         let entry = max(0, range.lowerBound - 1)
         let exit = min(points.count - 1, range.upperBound - 1)
         guard exit > entry else { return pack }
         let foot = (points[entry] + points[exit]) / 2
         let top = points[entry + (exit - entry) / 2]
         let center = SIMD3<Float>(foot.x, (foot.y + top.y) * 0.5, foot.z)
-        let easeIn = min(1, max(0, 1 - Float(entry - index) / Float(loopCamLead)))
-        return pack + (center - pack) * (easeIn * easeIn)
+        // A waypoint can take several frames to cross: pull the aim from
+        // its actual sub-segment location, not a staircase of 20 steps.
+        let remaining = Float(entry - index + 1) - fraction
+        let weight = 1 - simd_smoothstep(0, Float(loopCamLead), remaining)
+        return pack + (center - pack) * weight
+    }
+
+    /// A short straight can be within both loops' shot windows. The regular
+    /// ease-out never runs there: preserve only the discontinuity at handoff
+    /// and let it decay, without adding lag to normal in-ring tracking.
+    struct LoopAim {
+        private var ring: Int?
+        private var previous = SIMD3<Float>.zero
+        private var residual = SIMD3<Float>.zero
+
+        mutating func resolve(_ target: SIMD3<Float>, entry: Int?, dt: Double) -> SIMD3<Float> {
+            if entry == nil {
+                residual = .zero
+            } else if ring != nil && entry != ring {
+                residual = previous - target
+            }
+            ring = entry
+            residual *= 1 - RaceTuning.loopEase(dt: dt, rate: RaceTuning.loopSwingRate)
+            previous = target + residual
+            return previous
+        }
     }
 
     /// Smooth camera timing in seconds so a slow device still swings

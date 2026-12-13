@@ -19,11 +19,34 @@ private struct ArenaCockpit: ViewModifier {
     }
 }
 
+/// SceneEvents.Update fires *before* DriveSystem, so a camera there reads
+/// the previous frame's car even though the current car is rendered. Put
+/// the lens and its markers on the same rendered step as the rail poses.
+@MainActor private final class ArenaLens {
+    var render: ((SceneUpdateContext) -> Void)?
+}
+
+private struct ArenaLensComponent: Component {
+    weak var owner: ArenaLens?
+}
+
+private struct ArenaLensSystem: System {
+    nonisolated static var dependencies: [SystemDependency] { [.after(DriveSystem.self)] }
+    static let query = EntityQuery(where: .has(ArenaLensComponent.self))
+    init(scene: RealityKit.Scene) {}
+
+    func update(context: SceneUpdateContext) {
+        for entity in context.entities(matching: Self.query, updatingSystemWhen: .rendering) {
+            entity.components[ArenaLensComponent.self]?.owner?.render?(context)
+        }
+    }
+}
+
 struct ArenaView: View {
     let coordinator: RaceCoordinator
     var mobileHost = false
 
-    @State private var camera: EventSubscription?
+    @State private var lens = ArenaLens()
     @State private var reactionFeed = ReactionFeed()
     @State private var arenaAudio = ArenaAudio()
     @HWReduceMotion private var reduceMotion
@@ -107,6 +130,8 @@ struct ArenaView: View {
 
                 DriveSystem.registerSystem()
                 RaceRulesSystem.registerSystem()
+                ArenaLensSystem.registerSystem()
+                root.components.set(ArenaLensComponent(owner: lens))
 
                 #if os(visionOS)
                 // This legacy chase-view is never the headset scene root. Its
@@ -131,6 +156,7 @@ struct ArenaView: View {
                 var smoothed = SIMD3<Float>(0, 2.2, -3)
                 var loopBias: Float = 0   // 0 = chase from behind, 1 = 3/4 side (loops)
                 var loopSide = SIMD3<Float>(1, 0, 0)
+                var loopAim = RaceTuning.LoopAim()
                 var lastLoopFocus = SIMD3<Float>.zero
                 var blockedFor: Double = 0   // seconds of track between us and the cars
                 var idleAngle: Float = 0  // lobby attract-orbit around the empty arena
@@ -139,7 +165,7 @@ struct ArenaView: View {
                 var idleR = RaceTuning.lobbyCamRadius
                 var idleH = RaceTuning.lobbyCamHeight
                 cameraEntity.look(at: [0, 0, 1], from: smoothed, relativeTo: nil)
-                camera = content.subscribe(to: SceneEvents.Update.self) { event in
+                lens.render = { [coordinator] event in
                     feed.tick(session: session, dt: event.deltaTime,
                               animateReactions: GameEffectsPolicy.shared.motionEnabled)
 
@@ -271,7 +297,7 @@ struct ArenaView: View {
                     // Use the entry frame, not the car's current lateral:
                     // the helical ring banks through the inversion. Retain
                     // that frame during the ease back to the regular chase.
-                    var nearLoop = false
+                    var loopEntry: Int?
                     var focus = mid
                     for racer in session.racers {
                         #if os(tvOS)
@@ -287,15 +313,17 @@ struct ArenaView: View {
                               }) else { continue }
                         let entry = max(0, ring.lowerBound - 1)
                         if f.laterals.indices.contains(entry) { loopSide = f.laterals[entry] }
-                        focus = RaceTuning.loopFocus(f.waypoints, range: ring, index: f.nextIndex, pack: mid)
+                        focus = RaceTuning.loopFocus(f.waypoints, range: ring, index: f.nextIndex, fraction: f.fraction, pack: mid)
                         #if os(tvOS)
                         if shot.follow == 0 || racer.id != hero?.id {
                             focus += (mid - focus) * shot.wide
                         }
                         #endif
-                        nearLoop = true
+                        loopEntry = entry
                         break
                     }
+                    let nearLoop = loopEntry != nil
+                    focus = loopAim.resolve(focus, entry: loopEntry, dt: event.deltaTime)
                     let swing = RaceTuning.loopEase(dt: event.deltaTime, rate: RaceTuning.loopSwingRate)
                     loopBias = simd_mix(loopBias, nearLoop ? 1 : 0, swing)
                     if nearLoop { lastLoopFocus = focus }
@@ -314,7 +342,7 @@ struct ArenaView: View {
                                           SIMD3<Float>(repeating: strength))
                     }
                     let hillWeight = hero?.entity?.components[LaneFollowComponent.self].map {
-                        session.hillWeight(at:$0.nextIndex)
+                        session.hillWeight(at: $0.nextIndex, fraction: $0.fraction)
                     } ?? 0
                     let highSide = SIMD3<Float>(-0.86, 0.82, -0.61) * distance
                     let lift = atTheFlag ? 0 : hillWeight * (1 - loopBias)
@@ -350,7 +378,8 @@ struct ArenaView: View {
                     }
                     blockedFor = clear(goal) ? 0 : blockedFor + event.deltaTime
                     let follow = RaceTuning.loopEase(dt: event.deltaTime, rate: RaceTuning.loopFollowRate)
-                    var ease = sideline ? follow : simd_mix(Float(0.04), follow, max(loopBias,lift))
+                    let chase = RaceTuning.loopEase(dt: event.deltaTime, rate: RaceTuning.chaseEaseRate)
+                    var ease = sideline ? follow : simd_mix(chase, follow, max(loopBias, lift))
                     if nudge.isAdjusted {
                         // Match directional presses promptly while keeping the camera eased.
                         ease = max(ease, RaceTuning.loopEase(dt: event.deltaTime, rate: 11))
@@ -367,7 +396,7 @@ struct ArenaView: View {
                                 // The lazy drift is for framing, not rescue —
                                 // at 0.04 the trip to the escape spot ate two
                                 // more seconds of not seeing the race.
-                                ease = RaceTuning.camEscapeEase
+                                ease = RaceTuning.loopEase(dt: event.deltaTime, rate: RaceTuning.escapeEaseRate)
                                 break
                             }
                         }

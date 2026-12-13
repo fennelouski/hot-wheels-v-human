@@ -76,8 +76,9 @@ final class RaceSession {
     /// 0.4 camera slope is shallower than the deck on the steepest grades.
     private var hillShot: [Float] = []
     private(set) var underpasses: [RaceTuning.Underpass] = []
-    func hillWeight(at index: Int) -> Float {
-        hillShot.indices.contains(index) ? hillShot[index] : 0
+    func hillWeight(at index: Int, fraction: Float) -> Float {
+        guard hillShot.indices.contains(index) else { return 0 }
+        return simd_mix(hillShot[max(0, index - 1)], hillShot[index], fraction)
     }
     /// The blueprint's picked world, if the kid chose one in the builder.
     private(set) var worldTheme: String?
