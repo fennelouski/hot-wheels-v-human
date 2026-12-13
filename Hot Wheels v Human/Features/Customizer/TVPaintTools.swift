@@ -102,32 +102,89 @@ struct TVLiveryShopView: View {
 
 struct TVStickerEditor: View {
     @Binding var stickers: [StickerPlacement]?
+    @Binding var preview: [StickerPlacement]?
     let guide: PanelGuide
-    @State private var armed = OverlayComposer.stickerSheet[0]
+    @FocusState private var focusedSymbol: String?
+    @State private var adding = false
     @State private var newColor = "#F2F2F7"
     @State private var selectedIndex = 0
 
     private var count: Int { stickers?.count ?? 0 }
     private var current: StickerPlacement? {
-        guard let stickers, stickers.indices.contains(selectedIndex) else { return nil }
+        guard !adding, let stickers, stickers.indices.contains(selectedIndex) else { return nil }
         return stickers[selectedIndex]
+    }
+
+    /// Both focus and Select use this same placement. Browsing never edits the car.
+    private func applying(_ symbol: String) -> [StickerPlacement] {
+        var list = stickers ?? []
+        if current != nil {
+            list[selectedIndex].symbol = symbol
+        } else {
+            // Put another decal beside the last one, rather than stamping over it.
+            let positions: [Float] = [0.5, 0.35, 0.65, 0.2, 0.8]
+            let x = positions.first { u in !list.contains { abs($0.uv.x - u) < 0.1 } } ?? 0.5
+            list.append(StickerPlacement(symbol: symbol, uv: guide.stamp(at: [x, 0.5]),
+                                         scale: 1, rotation: 0, colorHex: newColor))
+        }
+        return list
+    }
+
+    private var candidate: [StickerPlacement]? {
+        guard let focusedSymbol, focusedSymbol != current?.symbol else { return nil }
+        return applying(focusedSymbol)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 18)], spacing: 18) {
-                ForEach(OverlayComposer.stickerSheet, id: \.self) { symbol in
-                    Button { armed = symbol } label: {
-                        stickerImage(symbol).frame(width: 62, height: 62).padding(10)
-                    }
-                    .buttonStyle(TVWorkshopButtonStyle(selected: armed == symbol))
-                    .accessibilityLabel(stickerName(symbol))
+            HStack(spacing: 24) {
+                // Preserve the focus target even after removing the last placement.
+                Button(role: current == nil ? nil : .destructive) {
+                    if current != nil { remove() } else { adding = false }
+                } label: {
+                    Label(current == nil ? "No Sticker" : "Remove Sticker",
+                          systemImage: current == nil ? "circle.slash" : "trash.fill")
+                }
+                .accessibilityIdentifier(current == nil ? "tv-no-sticker" : "tv-remove-sticker")
+                if count > 0 {
+                    Button {
+                        adding = true
+                        focusedSymbol = OverlayComposer.stickerSheet.first
+                    } label: { Label("New", systemImage: "plus") }
+                    .buttonStyle(TVWorkshopButtonStyle(selected: adding))
+                    .accessibilityIdentifier("tv-new-sticker")
+                    .accessibilityLabel("New Sticker")
+                }
+                Spacer(minLength: 0)
+                if let focusedSymbol, focusedSymbol != current?.symbol {
+                    Text("Preview: \(stickerName(focusedSymbol))")
+                        .foregroundStyle(.mint)
+                        .accessibilityIdentifier("tv-sticker-preview")
                 }
             }
-            Button(action: add) { Label("Add Sticker", systemImage: "plus.circle.fill") }
-                .font(.system(size: 28, weight: .heavy, design: .rounded))
-                .buttonStyle(TVWorkshopButtonStyle())
-                .accessibilityIdentifier("tv-add-sticker")
+            .font(.system(size: 23, weight: .bold, design: .rounded))
+            .buttonStyle(TVWorkshopButtonStyle())
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 18)], spacing: 18) {
+                ForEach(OverlayComposer.stickerSheet, id: \.self) { symbol in
+                    let selected = current?.symbol == symbol
+                    Button { place(symbol) } label: {
+                        stickerImage(symbol).frame(width: 60, height: 60)
+                            .padding(.vertical, 8)
+                            .overlay(alignment: .topTrailing) {
+                                if selected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 18, weight: .bold))
+                                }
+                            }
+                    }
+                    .buttonStyle(TVWorkshopButtonStyle(selected: selected))
+                    .focused($focusedSymbol, equals: symbol)
+                    .accessibilityIdentifier("tv-sticker-\(symbol)")
+                    .accessibilityLabel(stickerName(symbol))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityHint(current == nil ? "Place sticker" : "Replace selected sticker")
+                }
+            }
             if let current {
                 TVAdjustmentRow(title: "Sticker", value: "\(selectedIndex + 1) / \(count)",
                                 canDecrease: selectedIndex > 0, canIncrease: selectedIndex + 1 < count,
@@ -147,9 +204,6 @@ struct TVStickerEditor: View {
                 TVAdjustmentRow(title: "Rotation", value: "\(Int(current.rotation * 180 / .pi))°",
                                 decrease: { edit { $0.rotation -= .pi / 12 } },
                                 increase: { edit { $0.rotation += .pi / 12 } })
-                Button(role: .destructive, action: remove) { Label("Remove Sticker", systemImage: "trash.fill") }
-                    .buttonStyle(TVWorkshopButtonStyle())
-                    .accessibilityIdentifier("tv-remove-sticker")
             }
             TVColorPalette(title: "Sticker Color", options: PaintShopView.swatches,
                            selection: Binding(get: { current?.colorHex ?? newColor }, set: { value in
@@ -157,26 +211,32 @@ struct TVStickerEditor: View {
                                edit { $0.colorHex = value }
                            }))
         }
-        .onChange(of: count) { _, newCount in selectedIndex = max(0, min(selectedIndex, newCount - 1)) }
+        .onChange(of: candidate, initial: true) { _, next in preview = next }
+        .onDisappear { preview = nil }
+        .onChange(of: count) { _, newCount in
+            adding = false
+            selectedIndex = max(0, min(selectedIndex, newCount - 1))
+        }
     }
 
     private func edit(_ change: (inout StickerPlacement) -> Void) {
-        guard var list = stickers, list.indices.contains(selectedIndex) else { return }
+        guard !adding, var list = stickers, list.indices.contains(selectedIndex) else { return }
         change(&list[selectedIndex])
         stickers = list
         SoundBank.shared.play("ui_tap")
     }
 
-    private func add() {
-        var list = stickers ?? []
-        list.append(StickerPlacement(symbol: armed, uv: guide.stamp(at: [0.5, 0.5]), scale: 1, rotation: 0, colorHex: newColor))
+    private func place(_ symbol: String) {
+        guard current?.symbol != symbol else { return }
+        let list = applying(symbol)
+        if current == nil { selectedIndex = list.count - 1 }
+        adding = false
         stickers = list
-        selectedIndex = list.count - 1
         SoundBank.shared.play("customize_confirm_pop")
     }
 
     private func remove() {
-        guard var list = stickers, list.indices.contains(selectedIndex) else { return }
+        guard !adding, var list = stickers, list.indices.contains(selectedIndex) else { return }
         list.remove(at: selectedIndex)
         stickers = list.isEmpty ? nil : list
         selectedIndex = max(0, min(selectedIndex, list.count - 1))

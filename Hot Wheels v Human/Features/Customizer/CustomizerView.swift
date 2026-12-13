@@ -295,6 +295,11 @@ struct CarTurntableView: View {
     let design: CarDesign
     /// Optional remote-owned camera state. Touch previews keep their local orbit.
     var remoteOrbit: TurntableOrbit? = nil
+    #if os(tvOS)
+    var stickerSide = false
+    /// Keep the workshop's underlying spin separate from the sticker inspection pose.
+    private struct ParkedSpin: Component { let rotation: simd_quatf }
+    #endif
     /// Tap a door, wheel or window on the turntable for paint-slot
     /// selection. nil = preview is not tappable.
     var onPartTapped: ((String) -> Void)? = nil
@@ -397,6 +402,9 @@ struct CarTurntableView: View {
             await Self.rebuild(turntable, design: design, refs: refs,
                                onGuide: onGuide)
             spin = content.subscribe(to: SceneEvents.Update.self) { event in
+                #if os(tvOS)
+                if turntable.components[ParkedSpin.self] != nil { return refs.apply() }
+                #endif
                 guard GameEffectsPolicy.shared.motionEnabled else { return refs.apply() }
                 // Once it's been grabbed the kid is driving: the car freezes
                 // where they caught it and the camera does the moving.
@@ -407,6 +415,19 @@ struct CarTurntableView: View {
         } update: { content in
             if let remoteOrbit { refs.orbit = remoteOrbit }
             guard let turntable = content.entities.first(where: { $0.name == "turntable" }) else { return }
+            #if os(tvOS)
+            if stickerSide {
+                if turntable.components[ParkedSpin.self] == nil {
+                    turntable.components.set(ParkedSpin(rotation: turntable.orientation))
+                    turntable.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
+                    if let camera = refs.camera { refs.frame(camera, target: .zero, from: [0, 0.04, -0.335]) }
+                }
+            } else if let spin = turntable.components[ParkedSpin.self] {
+                turntable.orientation = spin.rotation
+                turntable.components.remove(ParkedSpin.self)
+                if let camera = refs.camera { refs.frame(camera, target: .zero, from: [0, 0.14, -0.32]) }
+            }
+            #endif
             Task { @MainActor in
                 await Self.rebuild(turntable, design: design, refs: refs,
                                    onGuide: onGuide)

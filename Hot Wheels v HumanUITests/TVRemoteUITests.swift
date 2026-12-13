@@ -194,8 +194,7 @@ final class TVRemoteUITests: XCTestCase {
 
         try select(app.buttons["tv-car-tab-stickers"], in: app)
         try select(button("Star", in: app), in: app)
-        try select(app.buttons["tv-add-sticker"], in: app)
-        XCTAssertTrue(app.staticTexts["Sticker, 1 / 1"].exists, "Add Sticker must create a real placement")
+        XCTAssertTrue(app.staticTexts["Sticker, 1 / 1"].exists, "Select must place the sticker without a second Add step")
         try select(button("Increase Position Across", in: app), in: app)
         XCTAssertTrue(app.staticTexts["Position Across, 52%"].exists)
         screenshot("TV06 - Place and move a sticker")
@@ -230,6 +229,77 @@ final class TVRemoteUITests: XCTestCase {
         try select(app.buttons["tv-car-tab-stickers"], in: app)
         XCTAssertTrue(app.staticTexts["Sticker, 1 / 1"].exists)
         XCTAssertTrue(app.staticTexts["Position Across, 52%"].exists, "Sticker position must survive a cold launch")
+        XCTAssertTrue(button("Star", in: app).isSelected)
+        try select(app.buttons["tv-remove-sticker"], in: app)
+        try focus(button("Heart", in: app), in: app)
+        try select(saveButton("Save Car", in: app), in: app)
+        try expect("Save after removal must succeed", in: app) {
+            saveButton("Save Car", in: app).label.contains("Saved")
+        }
+        app.terminate()
+        app.launch()
+        try select(app.buttons[savedID], in: app)
+        try select(app.buttons["tv-garage-edit-car"], in: app)
+        try select(app.buttons["tv-car-tab-stickers"], in: app)
+        XCTAssertTrue(app.buttons["tv-no-sticker"].exists, "Removal must persist without saving a preview")
+        XCTAssertFalse(app.buttons["tv-remove-sticker"].exists)
+    }
+
+    func testTVStickerFocus() throws {
+        let app = launch(["--customizer"])
+        defer { app.terminate() }
+        let tab = app.buttons["tv-car-tab-stickers"]
+        let none = app.buttons["tv-no-sticker"]
+        let star = button("Star", in: app)
+        let heart = button("Heart", in: app)
+        let preview = app.staticTexts["tv-sticker-preview"]
+        let undo = button("Undo", in: app)
+        try select(tab, in: app)
+        try focus(none, in: app)
+        settle(0.65)
+        screenshot("Sticker 1 - No Sticker")
+        try focus(star, in: app)
+        try expect("Focus should preview the star", in: app) { preview.exists && preview.label.contains("Star") }
+        settle(0.65)
+        screenshot("Sticker 2 - Star before Select")
+        try focus(heart, in: app)
+        XCTAssertTrue(preview.label.contains("Heart"))
+        XCTAssertFalse(undo.isEnabled)
+        XCTAssertFalse(app.buttons["tv-add-sticker"].exists)
+        try select(none, in: app)
+        XCTAssertFalse(preview.exists)
+        XCTAssertFalse(undo.isEnabled)
+        try focus(star, in: app)
+        try select(app.buttons["tv-car-tab-driver"], in: app)
+        try select(tab, in: app)
+        XCTAssertTrue(none.exists)
+        XCTAssertFalse(undo.isEnabled)
+        try select(star, in: app)
+        XCTAssertTrue(star.isSelected)
+        XCTAssertTrue(undo.isEnabled)
+        XCTAssertFalse(preview.exists)
+        settle(0.65)
+        screenshot("Sticker 3 - Star after Select")
+        try focus(heart, in: app)
+        XCTAssertTrue(star.isSelected && !heart.isSelected)
+        try focus(tab, in: app)
+        XCTAssertTrue(star.isSelected && !preview.exists)
+        try select(heart, in: app)
+        XCTAssertTrue(heart.isSelected && app.staticTexts["Sticker, 1 / 1"].exists)
+        try select(undo, in: app)
+        XCTAssertTrue(star.isSelected)
+        try select(app.buttons["tv-new-sticker"], in: app)
+        try expect("New starts a separate preview", in: app) { preview.exists && preview.label.contains("Star") }
+        XCUIRemote.shared.press(.right)
+        try expect("Right previews the next sticker", in: app) { preview.exists && preview.label.contains("Heart") }
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.staticTexts["Sticker, 2 / 2"].exists)
+        try select(app.buttons["tv-remove-sticker"], in: app)
+        XCTAssertTrue(star.isSelected && app.staticTexts["Sticker, 1 / 1"].exists)
+        try select(app.buttons["tv-remove-sticker"], in: app)
+        XCTAssertTrue(none.exists)
+        try select(undo, in: app)
+        XCTAssertTrue(star.isSelected)
     }
 
     func testTVSelectedChassisAndTireStats() throws {

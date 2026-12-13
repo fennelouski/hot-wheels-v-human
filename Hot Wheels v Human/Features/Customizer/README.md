@@ -35,7 +35,10 @@ Notes: the turntable and `CarFactory` both load `CarDesign.modelName` (`modelOve
   drag/pinch behavior. The TV never needs a spatial tap, pinch or rotation.
 - `TVPaintTools.swift` — body and wheel paint/finish; independent window color/shade; every existing livery
   with its real composited preview, color and 0.5–2× size; stickers with
-  add/select/position/size/rotation/color/remove. Freehand drawing is an
+  a side-on preview while focused. Select places the first sticker or swaps
+  the selected one in place; New starts another and No Sticker cancels it.
+  Only committed placements enter position/size/rotation/color/remove, Undo,
+  Test Drive and Save. Freehand drawing is an
   iPad tool. TV edits preserve imported artwork and editable strokes.
 - `TVTwoPlayerCustomizerView.swift` — one remote, two upright benches. Each
   chosen racer is captured with that player's draft; switching back keeps

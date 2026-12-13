@@ -11,11 +11,20 @@ struct TVCustomizerView: View {
     var isPlayerTwo = false
     @State private var tab: CustomizerView.Tab = .body
     @State private var orbit = TurntableOrbit()
+    @State private var stickerOrbit = TurntableOrbit()
+    @State private var stickerPreview: [StickerPlacement]?
     @State private var paintSlot = CarPaintSlot.body
     @State private var guide = PanelGuide()
     @State private var saved = false
     @State private var saveFailed = false
     @State private var testing = false
+
+    /// The preview copy never enters undo, Save, Test Drive or the other player's car.
+    private var displayedDesign: CarDesign {
+        var copy = model.design
+        if tab == .stickers, let stickerPreview { copy.stickers = stickerPreview }
+        return copy
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 36) {
@@ -24,9 +33,11 @@ struct TVCustomizerView: View {
                     .font(.system(size: 38, weight: .heavy, design: .rounded))
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("tv-car-name")
-                CarTurntableView(design: model.design, remoteOrbit: orbit, onGuide: { guide = $0 })
+                CarTurntableView(design: displayedDesign,
+                                 remoteOrbit: tab == .stickers ? stickerOrbit : orbit,
+                                 stickerSide: tab == .stickers, onGuide: { guide = $0 })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                TVPreviewOrbitControls(orbit: $orbit)
+                TVPreviewOrbitControls(orbit: tab == .stickers ? $stickerOrbit : $orbit)
                 HStack(spacing: 20) {
                     Button { model.undo() } label: {
                         Label("Undo", systemImage: "arrow.uturn.backward")
@@ -87,7 +98,8 @@ struct TVCustomizerView: View {
         case .tires: TirePicker(selection: $model.design.tires)
         case .paint: TVPaintShopView(design: $model.design, slot: $paintSlot)
         case .livery: TVLiveryShopView(livery: $model.design.livery)
-        case .stickers: TVStickerEditor(stickers: $model.design.stickers, guide: guide)
+        case .stickers:
+            TVStickerEditor(stickers: $model.design.stickers, preview: $stickerPreview, guide: guide)
         case .driver:
             VStack(alignment: .leading, spacing: 24) {
                 Text(appModel.raceDriver.name)
