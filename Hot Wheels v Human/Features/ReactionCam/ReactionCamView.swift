@@ -66,6 +66,10 @@ struct ReactionCamView: View {
     /// TV's permanent portrait keeps a fixed rim and names the person.
     /// Transient reaction cameras still pop and show the car as before.
     var pinnedDriver = false
+    /// A pinned TV portrait can stay posed for Reduce Motion while keeping
+    /// the active racer's boost state. Ordinary cameras get it from their director.
+    var boostEffectOverride: Bool? = nil
+    private var boostEffectActive: Bool { boostEffectOverride ?? director.boostEffectActive }
 
     /// What the view actually draws with: the caller's override, or the
     /// per-body shipped defaults keyed on the driver's body type.
@@ -187,6 +191,14 @@ struct ReactionCamView: View {
         .clipShape(Circle())
         .overlay(Circle().stroke(Color(hex: design.paint.colorHex), lineWidth: 5))
         .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 1).padding(4))
+        .overlay {
+            if boostEffectActive {
+                DriverBoostAura(reduceMotion: reduceMotion)
+                    .padding(-5)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .overlay(alignment: .bottom) {
             Text(pinnedDriver ? (design.driver ?? DriverProfile.presets[0]).name : design.name)
                 .font(.system(size: pinnedDriver ? 22 : 16, weight: .heavy, design: .rounded))
@@ -201,6 +213,7 @@ struct ReactionCamView: View {
         .rotationEffect(.degrees(!pinnedDriver && !reduceMotion && director.state == .crashed ? -7 : 0))
         .animation(pinnedDriver || reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.5), value: director.state)
         .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+        .accessibilityValue(boostEffectActive ? Text("Boosting") : Text(""))
         // Never flash an empty steering wheel while the avatar loads.
         .opacity(!pinnedDriver || driverLoaded ? 1 : 0)
     }
@@ -480,6 +493,46 @@ private struct SteeringWheelView: View {
             ctx.fill(Path(ellipseIn: hubRect), with: .color(hub))
             ctx.stroke(Path(ellipseIn: hubRect),
                        with: .color(.black.opacity(0.5)), lineWidth: 2)
+        }
+    }
+}
+
+
+/// Small, additive lights outside the photograph: the actual face and name
+/// remain fully readable. Colour slides around a constant-opacity rim
+/// instead of flashing, and the static version communicates the same state.
+struct DriverBoostAura: View {
+    let reduceMotion: Bool
+    private static let ice = Color(red: 0.25, green: 0.88, blue: 1)
+    private static let violet = Color(red: 0.57, green: 0.47, blue: 1)
+    private static let amber = Color(red: 1, green: 0.65, blue: 0.26)
+    private static let colors = [ice, violet, amber, ice]
+
+    var body: some View {
+        if reduceMotion {
+            ring(angle: .degrees(-38))
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { frame in
+                let revolution = frame.date.timeIntervalSinceReferenceDate
+                    .truncatingRemainder(dividingBy: 4.5) / 4.5
+                ring(angle: .degrees(revolution * 360))
+            }
+        }
+    }
+
+    private func ring(angle: Angle) -> some View {
+        let spectrum = AngularGradient(colors: Self.colors, center: .center, angle: angle)
+        return ZStack {
+            Circle().stroke(spectrum.opacity(0.50), lineWidth: 10).blur(radius: 5)
+            Circle().stroke(spectrum, lineWidth: 4)
+            Circle().trim(from: 0.08, to: 0.32)
+                .stroke(Self.ice.opacity(0.8), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .padding(-5)
+                .rotationEffect(angle)
+            Circle().trim(from: 0.57, to: 0.75)
+                .stroke(Self.amber.opacity(0.8), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .padding(-5)
+                .rotationEffect(angle)
         }
     }
 }

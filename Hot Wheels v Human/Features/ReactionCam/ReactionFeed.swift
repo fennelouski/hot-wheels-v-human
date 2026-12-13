@@ -44,6 +44,8 @@ final class ReactionFeed {
                 return d
             }()
             var last = prev[racer.id] ?? Prev()
+            director.updateBoostActivity(boosting: racer.boosting, phase: session.phase,
+                                         finished: racer.finishTime != nil, isOut: racer.isOut)
 
             if racer.crashes > last.crashes {
                 director.fire(.crashed)

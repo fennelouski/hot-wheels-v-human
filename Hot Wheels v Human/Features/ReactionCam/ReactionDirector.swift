@@ -27,6 +27,14 @@ nonisolated enum ReactionState: String, CaseIterable, Sendable {
 final class ReactionDirector {
 
     private(set) var state: ReactionState = .idle
+    /// Actual boost in the simulation, independent of the shorter cheer pose
+    /// and of a charged meter. Each seat owns its own director.
+    private(set) var boostEffectActive = false
+
+    func updateBoostActivity(boosting: Bool, phase: RacePhase, finished: Bool, isOut: Bool) {
+        let active = boosting && phase == .racing && !finished && !isOut
+        if boostEffectActive != active { boostEffectActive = active }
+    }
     /// Smoothed continuous readouts for the PiP. `lean` −1…1 (+ = leaning
     /// into a left turn), `speed01` = fraction of the chassis top speed.
     private(set) var lean: Float = 0

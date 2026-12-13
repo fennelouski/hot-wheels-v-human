@@ -12,11 +12,12 @@ struct TVDriverInset: View {
 
     var body: some View {
         let driver = design.driver ?? DriverProfile.presets[0]
+        let boosting = director?.boostEffectActive == true
         ReactionCamView(director: reduceMotion ? resting : (director ?? resting),
-                        design: design, pinnedDriver: true)
+                        design: design, pinnedDriver: true, boostEffectOverride: boosting)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Driver camera")
-            .accessibilityValue(driver.name)
+            .accessibilityValue(boosting ? Text("\(driver.name), Boosting") : Text(driver.name))
             .accessibilityIdentifier("race-driver-inset")
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
