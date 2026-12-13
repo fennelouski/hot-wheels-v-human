@@ -468,7 +468,8 @@ final class TVRemoteUITests: XCTestCase {
         for _ in 0..<3 { try select(app.buttons["tvTrackAppend-straight"], in: app) }
         try select(app.buttons["tvTrackAppend-finishGate"], in: app)
         XCTAssertTrue(app.staticTexts["6 pieces"].exists)
-        XCTAssertFalse(app.buttons["tvTrackAppend-straight"].isEnabled, "A finished sprint must reject another piece")
+        XCTAssertFalse(app.buttons["tvTrackAppend-straight"].exists, "A finished sprint must reject another piece")
+        XCTAssertTrue(app.buttons["tvTrackRemoveFinish"].isEnabled)
         screenshot("TV09 - Build a finished track with a ghost stretch")
 
         try select(button("Worlds", in: app), in: app)
@@ -776,6 +777,9 @@ final class TVRemoteUITests: XCTestCase {
         try select(app.buttons["tvTrackAppend-finishGate"], in: app)
         try select(app.buttons["tvTrackSave"], in: app)
         XCTAssertTrue(status(prefix: "Saved ", in: app).waitForExistence(timeout: 5))
+        // Move back up through the finished course without a disabled-control gap.
+        try select(app.buttons["tvTrackSection-Library"], in: app)
+        XCTAssertEqual(identifiers(prefix: "tvTrackLoad-", in: app), saved)
         app.terminate()
         app.launch()
         try select(app.buttons["tvTrackSection-Library"], in: app)

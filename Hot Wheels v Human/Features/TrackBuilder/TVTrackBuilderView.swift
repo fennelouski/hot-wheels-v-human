@@ -191,31 +191,37 @@ struct TVTrackBuilderView: View {
 
     private var pieceInspector: some View {
         VStack(alignment: .leading, spacing: 24) {
-            title("Snap on a piece")
-            Button {
-                model.placingGhost.toggle()
-            } label: {
-                Label(model.placingGhost ? "Ghost pieces: On" : "Ghost pieces: Off",
-                      systemImage: model.placingGhost ? "checkmark.circle.fill" : "circle.dashed")
-                    .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            }
-            .buttonStyle(TVWorkshopButtonStyle(selected: model.placingGhost))
-            .accessibilityIdentifier("tvTrackGhostMode")
-            LazyVGrid(columns: columns, spacing: 16) {
-                ForEach(pieces, id: \.0) { type, name in
-                    action(name, symbol: type.symbolName ?? "arrow.up", id: "tvTrackAppend-\(type.rawValue)") {
-                        draft.append(type, to: model)
-                        controls.selectedPiece = model.types.count - 1
-                        message = nil
-                    }
-                    .disabled(!model.canAppend(type))
-                }
-                action("Portal", symbol: "circle.circle", id: "tvTrackAppendPortal", action: appendPortal)
-                    .disabled(!model.canAppendPortal)
-            }
             if model.hasFinish {
-                Text("Finish placed. Undo it to add more.")
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                // A grid of disabled add controls leaves a TV-height gap the
+                // remote cannot reliably cross between the list and toolbar.
+                action("Remove finish", symbol: "arrow.uturn.backward", id: "tvTrackRemoveFinish") {
+                    draft.removeRoad(model)
+                    controls.selectedPiece = model.types.count - 1
+                    message = nil
+                }
+            } else {
+                title("Snap on a piece")
+                Button {
+                    model.placingGhost.toggle()
+                } label: {
+                    Label(model.placingGhost ? "Ghost pieces: On" : "Ghost pieces: Off",
+                          systemImage: model.placingGhost ? "checkmark.circle.fill" : "circle.dashed")
+                        .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                }
+                .buttonStyle(TVWorkshopButtonStyle(selected: model.placingGhost))
+                .accessibilityIdentifier("tvTrackGhostMode")
+                LazyVGrid(columns: columns, spacing: 16) {
+                    ForEach(pieces, id: \.0) { type, name in
+                        action(name, symbol: type.symbolName ?? "arrow.up", id: "tvTrackAppend-\(type.rawValue)") {
+                            draft.append(type, to: model)
+                            controls.selectedPiece = model.types.count - 1
+                            message = nil
+                        }
+                        .disabled(!model.canAppend(type))
+                    }
+                    action("Portal", symbol: "circle.circle", id: "tvTrackAppendPortal", action: appendPortal)
+                        .disabled(!model.canAppendPortal)
+                }
             }
             title("Pieces on your track")
             ForEach(model.blueprint.segments, id: \.index) { segment in
