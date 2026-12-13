@@ -9,15 +9,10 @@ enum SkyweaverFinish {
     private typealias Part = Midway.Part
     private typealias V = SIMD3<Float>
 
-    private enum Ink: Int {
-        case blue = 0x0976ED, tomato = 0xF32B27, lemon = 0xFFCC05, emerald = 0x009457
-        case violet = 0x7E38E4, landing = 0x00A997
-    }
-
-    private static func coat(_ root: Entity, _ ink: Ink) {
-        let hex = ink.rawValue
-        let color = UIColor(red: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 255) / 255,
-                            blue: CGFloat(hex & 255) / 255, alpha: 1)
+    /// One injected plastic compound for the entire running surface, including
+    /// elevated decks. Stunt landmarks are separate snap-on parts.
+    static func applyTrackMaterial(to root: Entity) {
+        let color = UIColor(red: 0.98, green: 0.37, blue: 0.045, alpha: 1)
         let finish = SimpleMaterial(color: color, roughness: 0.36, isMetallic: false)
         func tint(_ node: Entity) {
             if var model = node.components[ModelComponent.self] {
@@ -35,18 +30,13 @@ enum SkyweaverFinish {
         let previous = index > 0 ? layout.pieces[index - 1].definition.type : nil
         let upper = piece.entryLevel > 0 || piece.entryLevel + piece.definition.elevationDelta > 0
         var trim = Part()
-        if upper { coat(model, .blue) }
         switch type {
         case .startGate, .finishGate:
             let finish = type == .finishGate
-            if !finish { coat(model, .emerald) }
             addGate(to: &trim, finish: finish)
-        case .loop:
-            coat(model, .tomato)
         case .straight where upper && piece.entryLevel >= 3:
             addTruss(to: &trim)
         case .portalIn, .portalOut:
-            coat(model, .violet)
             addRing(to: &trim, at: type == .portalIn ? 0.65 : 0.15)
             if type == .portalIn, index + 1 < layout.pieces.count {
                 let next = layout.pieces[index + 1]
@@ -60,7 +50,6 @@ enum SkyweaverFinish {
                 }
             }
         case .rampJump:
-            coat(model, .lemon)
             for x: Float in [-0.22, 0.22] {
                 trim.box([x, 0.028, 0.4], [0.052, 0.07, 0.8], .ink)
                 for i in 0...4 {
@@ -71,7 +60,6 @@ enum SkyweaverFinish {
                 trim.box([x * 1.43,0.347,0.53], [0.2,0.127,0.034], .coral)
             }
         case .straight where previous == .rampJump:
-            coat(model, .landing)
             for x: Float in [-0.134, 0.134] {
                 trim.box([x,0.013,0.4], [0.034,0.004,0.76], .shell)
             }

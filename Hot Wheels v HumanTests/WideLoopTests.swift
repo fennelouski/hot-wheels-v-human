@@ -13,14 +13,19 @@ struct WideLoopTests {
         #expect(RaceTuning.raceDelta(0.45, pinned: false) > RaceTuning.hitchRollbackThreshold)
     }
 
-    @Test func bothLanesUseTheFullBedAtEveryStationAndHeading() {
-        let ring = PieceCatalog.definition(for: .loop)
+    @Test(arguments: [PieceType.loop, .loopLeft])
+    func bothLanesUseTheFullBedAtEveryStationAndHeading(hand: PieceType) throws {
+        let ring = PieceCatalog.definition(for: hand)
+        let frames = try #require(WideLoop.stations(for: ring.modelName))
+        #expect(ring.exitOffset.x == (hand == .loopLeft ? 0.2 : -0.2))
+        #expect(simd_distance(frames.first!.forward, V(0,0,1)) < 0.000001)
+        #expect(simd_distance(frames.last!.forward, V(0,0,1)) < 0.000001)
         let straight = PieceCatalog.definition(for: .straight)
         let standard = straight.footprint.maxX - straight.footprint.minX
         #expect(ring.laneHalfWidth == straight.laneHalfWidth)
         for turns in 0...3 {
             let types: [PieceType] = [.startGate] + Array(repeating: .curve90L, count: turns)
-                + [.straight, .loop, .straight, .finishGate]
+                + [.straight, hand, .straight, .finishGate]
             let bp = TrackBlueprint(trackId: UUID(), lanes: 2, segments: types.enumerated().map {
                 SegmentSpec(index: $0.offset, type: $0.element)
             })
@@ -41,7 +46,7 @@ struct WideLoopTests {
                 #expect(simd_distance(focus, RaceTuning.loopFocus(lane, range: ringRange,
                      index: middle, pack: lane[middle])) < 0.0001)
             }
-            for (i, frame) in WideLoop.frames.enumerated() {
+            for (i, frame) in frames.enumerated() {
                 let left = frame.point(WideLoop.section[1]), right = frame.point(WideLoop.section[0])
                 #expect(abs(simd_distance(left, right) - standard) < 0.00001)
                 #expect(abs(simd_distance(frame.point(WideLoop.section[4]),
@@ -60,14 +65,17 @@ struct WideLoopTests {
         #expect(WideLoop.frames[WideLoop.frames.count / 2].up.y < -0.999)
     }
 
-    @Test func nonlocalSweepsDoNotIntersectEvenWithApproachAndRunout() {
+    @Test(arguments: [PieceType.loop, .loopLeft])
+    func nonlocalSweepsDoNotIntersectEvenWithApproachAndRunout(hand: PieceType) throws {
+        let ring = PieceCatalog.definition(for: hand)
+        let frames = try #require(WideLoop.stations(for: ring.modelName))
         // Bound each mesh strip by its 16 corners. Project them on the
         // center-to-center axis to measure a conservative separating gap
         // for every nonlocal pair. This also covers triangle interiors.
         func straight(_ p: V) -> WideLoop.Frame { .init(p,[0,0,1],[0,1,0]) }
         let before = (1...12).reversed().map { straight([0,0,-0.8 * Float($0) / 12]) }
-        let after = (1...12).map { straight([WideLoop.shift,0,WideLoop.run + 0.8 * Float($0) / 12]) }
-        let stations = before + WideLoop.frames + after
+        let after = (1...12).map { straight([ring.exitOffset.x,0,WideLoop.run + 0.8 * Float($0) / 12]) }
+        let stations = before + frames + after
         var length: Float = 0, clearance: Float = .infinity
         var spans: [(position: V, vertices: [V], distance: Float)] = []
         for (a,b) in zip(stations, stations.dropFirst()) {
@@ -88,7 +96,7 @@ struct WideLoopTests {
         }
         print("Wide loop minimum conservative nonlocal mesh clearance: \(clearance) m")
         #expect(clearance > 0.05)
-        #expect(WideLoop.triangles.allSatisfy { $0.z >= -0.0001 && $0.z <= WideLoop.run + 0.0001 })
+        #expect(WideLoop.sweep(frames).allSatisfy { $0.z >= -0.0001 && $0.z <= WideLoop.run + 0.0001 })
     }
 
     @Test func aDifferentLevelIsNotEnoughToClearTheCrown() {
@@ -115,6 +123,12 @@ struct WideLoopTests {
         for _ in 0..<3 { model.removeLast() }
         model.append(.loop)
         #expect(model.layout.pieces[2].definition.modelName == WideLoop.model)
+        model.append(.loopLeft)
+        #expect(model.layout.pieces.last?.definition.modelName == WideLoop.leftModel)
+        let copy = model.blueprint
+        model.load(preset: copy)
+        #expect(model.blueprint == copy)
+        #expect(model.layout.pieces.last?.definition.modelName == WideLoop.leftModel)
         model.clear()
         #expect(model.blueprint.trackFinish == nil)
     }

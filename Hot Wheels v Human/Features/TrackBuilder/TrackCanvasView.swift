@@ -107,7 +107,7 @@ struct TrackCanvasView: View {
         switch type {
         case .startGate: .green.opacity(0.75)
         case .finishGate: .white.opacity(0.75)
-        case .loop: .red.opacity(0.7)
+        case .loop, .loopLeft: .red.opacity(0.7)
         case .bump, .rampJump: .purple.opacity(0.65)
         case .hillUp, .hillDown: .yellow
         case .portalIn, .portalOut: .indigo
@@ -128,6 +128,7 @@ extension PieceType {
         case .startGate: "flag.fill"
         case .finishGate: "flag.checkered"
         case .loop: "arrow.clockwise.circle"
+        case .loopLeft: "arrow.counterclockwise.circle"
         case .bump: "arrow.up.arrow.down"
         case .rampJump: "airplane.departure"
         case .hillUp: "chevron.up"

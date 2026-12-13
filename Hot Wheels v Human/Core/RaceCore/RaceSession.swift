@@ -503,7 +503,7 @@ final class RaceSession {
         guard let racer = racers.first(where: { $0.id == racerID }),
               let follow = racer.entity?.components[LaneFollowComponent.self],
               racer.speed > 0.1 else { return false }
-        for (piece, type) in pieceTypes.enumerated() where type == .loop {
+        for (piece, type) in pieceTypes.enumerated() where type.isLoop {
             let start = pieceStartIndices[piece]
             guard start >= follow.nextIndex else { continue }
             let distance = Float(start - follow.nextIndex) * RaceTuning.waypointSpacing

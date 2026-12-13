@@ -190,7 +190,7 @@ struct SolverTests {
         // 8+ piece tracks guarantee a loop.
         for _ in 0..<20 {
             let track = RandomTrackGenerator.generate(pieceCount: 10)
-            #expect(track.segments.contains { $0.type == .loop })
+            #expect(track.segments.contains { $0.type.isLoop })
         }
     }
 
@@ -460,43 +460,34 @@ struct TrackSpawnerTests {
         #expect(layout.pieces.contains { $0.definition.elevationDelta < 0 })
     }
 
-    /// The seam fix, at the only place it can silently fall out: the spawner.
-    ///
-    /// Both hill TRANSITION meshes miss the round elevation level on their own
-    /// (0.2056 and 0.1955 against 0.2). The models used to be placed at true
-    /// size and aligned at their ENTRY only, which left up to 6 mm — a third
-    /// of a wheel — as a step at the far seam of every hill on every track.
-    /// `PieceCatalog` now stretches each one onto the level; if `TrackSpawner`
-    /// stops applying `modelScale`, the step comes straight back and nothing
-    /// else in the suite notices.
-    @Test func spawnedHillModelsCarryTheirSeamCorrectingScale() async throws {
+    @Test func spawnedHillStripsCoverBothPorts() async throws {
         let layout = TrackLayoutSolver.solve(
-            blueprint([.startGate, .hillUp, .straight, .hillDown, .finishGate]))
+            blueprint([.startGate, .hillUp, .hillUp, .hillUp, .straight,
+                       .hillDown, .hillDown, .hillDown, .finishGate]))
         let root = try await TrackSpawner.spawn(layout: layout)
-
-        var stretched = 0
+        var checked = 0
         for piece in layout.pieces {
+            guard let frames = HillMould.stations[piece.definition.modelName] else { continue }
+            checked += 1
             let model = try #require(root.children.first {
                 $0.name == "piece-\(piece.index)-\(piece.definition.type.rawValue)"
             })
-            #expect(model.scale == piece.definition.modelScale)
-            if piece.definition.modelScale.y != 1 { stretched += 1 }
+            #expect(model.scale == SIMD3<Float>.one)
+            let bed = try #require(root.children.first { $0.name == "bed-\(piece.index)" })
+            #expect(bed.children.count == frames.count - 1)
+            for i in [0, frames.count - 2] {
+                let slab = bed.children[i]
+                let chord = frames[i+1].center - frames[i].center
+                let forward = slab.convert(direction: SIMD3<Float>(0, 0, 1), to: nil)
+                #expect(simd_dot(forward, simd_normalize(chord)) > 0.9999)
+                let up = slab.convert(direction: SIMD3<Float>(0, 1, 0), to: nil)
+                let port = i == 0 ? frames[0] : frames.last!
+                let surface = slab.position + up * 0.025 + chord * (i == 0 ? -0.55 : 0.55)
+                let expected = piece.entryPosition + port.center + port.up * RaceTuning.bedSurfaceHeight
+                #expect(simd_distance(surface, expected) < 0.0001)
+            }
         }
-        // Not vacuous: a solo hill is hill-complete, which rises exactly one
-        // level and so is NOT stretched. Cover the transitions too.
-        let entry = PieceCatalog.definition(for: .hillUp, role: .entry)
-        let exit = PieceCatalog.definition(for: .hillUp, role: .exit)
-        #expect(entry.modelScale.y != 1)
-        #expect(exit.modelScale.y != 1)
-        // A correction, not a resize — anything past a few percent is a bug.
-        for def in [entry, exit] {
-            #expect(abs(def.modelScale.y - 1) < 0.03)
-            #expect(def.modelScale.x == 1 && def.modelScale.z == 1)
-        }
-        // The pitched straight mid-run is a different mechanism (a flat piece
-        // rotated), so it must NOT be scaled.
-        #expect(PieceCatalog.definition(for: .hillUp, role: .middle).modelScale == .one)
-        #expect(PieceCatalog.definition(for: .straight).modelScale == .one)
+        #expect(checked == 6)
     }
 
     /// Climbs to level 2 and back down, so the top flats need two legs each.
@@ -662,23 +653,23 @@ struct PieceModelGeometryTests {
 
     @Test func hillModelMatchesCatalog() async throws {
         let def = PieceCatalog.definition(for: .hillUp)
-        let m = try await measured(def.modelName)
-        #expect(abs(m.run - def.exitOffset.z) < 0.005)
-        #expect(abs(m.rise - def.exitOffset.y) < 0.005)
+        let mesh = try await AssetStore.shared.entity(named: def.modelName)
+        let size = mesh.visualBounds(relativeTo: nil).extents
+        #expect(abs(size.z - def.exitOffset.z) < 0.0001)
+        #expect(abs(size.y - Self.bedThickness - def.exitOffset.y) < 0.0001)
+        #expect(abs(size.x - 0.4) < 0.0001)
     }
 
-    @Test func hillDownMirrorsHillUp() {
-        let up = PieceCatalog.definition(for: .hillUp)
-        let down = PieceCatalog.definition(for: .hillDown)
-        #expect(up.modelName == down.modelName)
-        #expect(down.exitOffset.y == -up.exitOffset.y)
-        #expect(down.exitOffset.z == up.exitOffset.z)
-        // Reversed model: origin shifted so the high-end connector sits at
-        // the traversal entry — the HILL bed lift (0.18, not the flat
-        // pieces' 0.19: hill meshes carry a recessed connector tongue)
-        // minus the full rise.
-        #expect(abs(down.modelOffset.y - (0.18 - up.exitOffset.y)) < 0.001)
-        #expect(abs(down.modelOffset.z - up.exitOffset.z) < 0.001)
+    @Test func hillDownMirrorsHillUp() throws {
+        for role in HillRole.allCases {
+            let up = try #require(HillMould.stations[HillMould.key(true, role)])
+            let down = try #require(HillMould.stations[HillMould.key(false, role)])
+            #expect(up.count == down.count)
+            for (a,b) in zip(up, down) {
+                #expect(a.center * SIMD3<Float>(1,-1,1) == b.center)
+                #expect(a.forward * SIMD3<Float>(1,-1,1) == b.forward)
+            }
+        }
     }
 }
 
@@ -740,34 +731,65 @@ struct HillRunTests {
     /// locked presets (which never chain hills) may re-lay-out.
     @Test func aLoneHillKeepsTheOnePieceGeometry() {
         let solo = PieceCatalog.definition(for: .hillUp, role: .solo)
-        #expect(solo.modelName == "track-wide-straight-hill-complete")
+        #expect(solo.modelName == HillMould.key(true, .solo))
         #expect(solo.exitOffset == PieceCatalog.definition(for: .hillUp).exitOffset)
         // hillUp straight into hillDown is a PEAK, not a run of two.
         let peak = TrackLayoutSolver.solve(blueprint([.startGate, .hillUp, .hillDown]))
-        #expect(peak.pieces[1].definition.modelName.hasSuffix("hill-complete"))
-        #expect(peak.pieces[2].definition.modelName.hasSuffix("hill-complete"))
+        #expect(peak.pieces[1].definition.modelName.hasSuffix("-solo"))
+        #expect(peak.pieces[2].definition.modelName.hasSuffix("-solo"))
     }
 
-    /// Run roles: transition in, pitched straights, transition out — and
-    /// the middles are the plain straight mesh, tilted, which is the piece
-    /// that makes the slope continuous instead of stepped.
+    /// The pitch is swept into the mould, not applied twice on spawn.
     @Test func aRunIsTransitionStraightsTransition() {
         let pieces = TrackLayoutSolver.solve(
             blueprint([.startGate] + Array(repeating: .hillUp, count: 4))).pieces
         let hills = pieces.dropFirst().map(\.definition)
 
-        #expect(hills[0].modelName.hasSuffix("hill-beginning"))
-        #expect(hills[1].modelName == "track-wide-straight")
-        #expect(hills[2].modelName == "track-wide-straight")
-        #expect(hills[3].modelName.hasSuffix("hill-end"))
-        // The middles are pitched, and pitched the way they climb.
-        #expect(hills[1].modelPitch < 0)
-        #expect(abs(hills[1].modelPitch) == RaceTuning.hillRunSlope)
+        let roles: [HillRole] = [.entry, .middle, .middle, .exit]
+        #expect(hills.map(\.modelName) == roles.map { HillMould.key(true, $0) })
+        #expect(hills.allSatisfy { $0.modelPitch == 0 && $0.modelOffset == .zero })
         // sin 30° = ½ ⇒ two whole elevation levels per middle piece, so
         // every height in the track stays a whole number of support legs.
         #expect(hills[1].elevationDelta == 2)
         #expect(abs(hills[1].exitOffset.y - 2 * RaceTuning.elevationLevelHeight) < 1e-5)
         #expect(abs(hills[1].exitOffset.z - 0.8 * cos(RaceTuning.hillRunSlope)) < 1e-5)
+    }
+
+    @Test func entireCrossSectionAndTangentsMeet() throws {
+        for up in [true, false] {
+            for count in 1...4 {
+                for turns in 0...3 {
+                    for startHeight in [0, 1] {
+                        let prefix: [PieceType] = [.startGate] + Array(repeating: .curve90L, count: turns)
+                            + Array(repeating: .hillUp, count: startHeight) + [.straight]
+                        let types: [PieceType] = prefix + Array(repeating: up ? .hillUp : .hillDown, count: count) + [.straight]
+                        let layout = TrackLayoutSolver.solve(blueprint(types))
+                        let flat = WideLoop.Frame(.zero,[0,0,1],[0,1,0])
+                        var previous = flat
+                        var origin = layout.pieces[prefix.count].entryPosition
+                        for k in prefix.count...(prefix.count+count) {
+                            let piece = layout.pieces[k]
+                            let yaw = piece.entryYaw
+                            let frames = HillMould.stations[piece.definition.modelName] ?? [flat]
+                            let seam = layout.lanes.pieceStartIndices[k] - 1
+                            let incoming = frames[0]
+                            for uv in WideLoop.section {
+                                let a = origin + rotated(previous.point(uv), by: yaw)
+                                let b = piece.entryPosition + rotated(incoming.point(uv), by: yaw)
+                                #expect(simd_distance(a,b) < 0.00001)
+                            }
+                            for lane in [layout.lanes.left, layout.lanes.right, layout.lanes.center] {
+                                let before = simd_normalize(lane[seam] - lane[seam-1])
+                                let after = simd_normalize(lane[seam+1] - lane[seam])
+                                #expect(simd_dot(before, after) > 0.99999)
+                            }
+                            previous = frames.last!
+                            origin = piece.entryPosition
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Every piece's exit has to land on the next piece's entry, whatever

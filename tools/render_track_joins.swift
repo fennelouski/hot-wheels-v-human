@@ -26,11 +26,11 @@ final class Inspection {
 
     func model(_ name: String, _ color: NSColor) throws -> SCNNode {
         if cache[name] == nil {
-            if name == WideLoop.model {
-                let vertices = WideLoop.triangles.map { SCNVector3($0.x, $0.y, $0.z) }
+            if let frames = WideLoop.stations(for: name) {
+                let p = WideLoop.sweep(frames)
+                let vertices = p.map { SCNVector3($0.x, $0.y, $0.z) }
                 var normals: [SCNVector3] = []
                 for i in stride(from: 0, to: vertices.count, by: 3) {
-                    let p = WideLoop.triangles
                     let n = simd_normalize(simd_cross(p[i+1]-p[i],p[i+2]-p[i]))
                     normals += Array(repeating: SCNVector3(n.x,n.y,n.z), count: 3)
                 }
@@ -61,15 +61,14 @@ final class Inspection {
         return wrap
     }
 
-    func render(_ pieces: [PlacedPiece], _ name: String, angle: String = "iso", detail: Bool = false) throws {
+    func render(_ pieces: [PlacedPiece], _ name: String, angle: String = "iso", detail: Bool = false, seam: Bool = false) throws {
         let scene = SCNScene()
         scene.background.contents = NSColor(srgbRed: 0.935, green: 0.956, blue: 0.968, alpha: 1)
         let stage = SCNNode()
         scene.rootNode.addChildNode(stage)
         let orange = NSColor(srgbRed: 0.98, green: 0.37, blue: 0.045, alpha: 1)
-        let blue = NSColor(srgbRed: 0.055, green: 0.48, blue: 0.87, alpha: 1)
         for (i,piece) in pieces.enumerated() {
-            let pieceNode = try model(piece.definition.modelName, detail ? (piece.definition.type == .loop ? blue : orange) : (i == 0 ? orange : blue))
+            let pieceNode = try model(piece.definition.modelName, orange)
             pieceNode.simdPosition = piece.modelPosition
             pieceNode.simdOrientation = simd_quatf(angle: piece.modelYaw,axis:[0,1,0])
                 * simd_quatf(angle:piece.definition.modelPitch,axis:[1,0,0])
@@ -125,15 +124,19 @@ final class Inspection {
         if detail {
             // Both fixtures use two identical lengths of straight runway
             // outside their respective ports. Fix view scale and ring center.
-            target = [-0.1,angle == "top" ? 0 : 0.52,1.6]
+            target = [pieces.contains { $0.definition.type == .loopLeft } ? 0.1 : -0.1,angle == "top" ? 0 : 0.52,1.6]
             scale = 1.13
+        }
+        if seam {
+            target = pieces[1].entryPosition + [0,0.015,0]
+            scale = 0.126
         }
         camera.camera!.orthographicScale = Double(scale)
         camera.simdPosition = target + direction*8
         camera.simdLook(at: target)
         renderer.scene = scene
         renderer.pointOfView = camera
-        let size = detail ? CGSize(width:1440,height:900) : CGSize(width:512,height:320)
+        let size = (detail || seam) ? CGSize(width:1440,height:900) : CGSize(width:512,height:320)
         let image = renderer.snapshot(atTime:0,with:size,antialiasingMode:.multisampling4X)
         let bitmap = NSBitmapImageRep(data:image.tiffRepresentation!)!
         let bytes = bitmap.representation(using:.png,properties:[:])!
@@ -144,11 +147,21 @@ final class Inspection {
 @main struct Build {
     @MainActor static func main() throws {
         let tool = try Inspection(CommandLine.arguments[1])
-        for old in [true,false] {
-            var bp = blueprint(old ? [.straight,.straight,.loop,.straight,.straight] : [.straight,.loop,.straight])
-            if old { bp.segments[2].wideLoop = nil }
+        for hill in [PieceType.hillUp, .hillDown] {
+            let path = blueprint([.straight, hill, hill, hill, .straight])
+            let parts = TrackLayoutSolver.solve(path).pieces
+            for i in 0..<4 {
+                for angle in ["side","iso"] {
+                    try tool.render(Array(parts[i...i+1]),"\(hill.rawValue)-\(i)-\(angle)",angle:angle,seam:true)
+                }
+            }
+        }
+        if CommandLine.arguments.contains("--seams-only") { return }
+        for hand in [PieceType.loopLeft, .loop] {
+            let bp = blueprint([.straight,hand,.straight])
+            let side = hand == .loopLeft ? "left" : "right"
             for angle in ["iso","top","side"] {
-                try tool.render(TrackLayoutSolver.solve(bp).pieces,"\(old ? "before" : "after")-\(angle)",angle:angle,detail:true)
+                try tool.render(TrackLayoutSolver.solve(bp).pieces,"\(side)-\(angle)",angle:angle,detail:true)
             }
         }
         try catalogue(tool)
@@ -161,7 +174,7 @@ final class Inspection {
             let names: [PieceType:String] = [
                 .startGate:"Start", .finishGate:"Finish", .curve90L:"Left 90°", .curve90R:"Right 90°",
                 .curveLarge:"Wide right", .hillUp:"Up", .hillDown:"Down", .portalIn:"Portal in",
-                .portalOut:"Portal out", .rampJump:"Jump", .loop:"Loop", .bump:"Bump", .straight:"Straight"
+                .portalOut:"Portal out", .rampJump:"Jump", .loop:"Right loop", .loopLeft:"Left loop", .bump:"Bump", .straight:"Straight"
             ]
             return names[type]! + (role.map { " \($0)" } ?? "")
         }

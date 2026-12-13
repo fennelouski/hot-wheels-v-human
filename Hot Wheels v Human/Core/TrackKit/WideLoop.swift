@@ -6,6 +6,17 @@ import simd
 nonisolated enum WideLoop {
     typealias V = SIMD3<Float>
     static let model = "track-wide-loop"
+    static let leftModel = "track-wide-loop-left"
+    static func isWide(_ name: String) -> Bool { name == model || name == leftModel }
+
+    static func stations(for name: String) -> [Frame]? {
+        switch name {
+        case model: frames
+        case leftModel: mirrored
+        default: HillMould.stations[name]
+        }
+    }
+
     static let radius: Float = 0.54
     static let run: Float = 1.6
     static let shift: Float = -0.2
@@ -60,9 +71,16 @@ nonisolated enum WideLoop {
         return result
     }()
 
+    // Reconstruct the frame after reflecting to keep handedness and winding.
+    static let mirrored: [Frame] = frames.map {
+        let mirror = V(-1,1,1)
+        return Frame($0.center * mirror, $0.forward * mirror, $0.up * mirror)
+    }
+
     /// Consecutive sections share vertices exactly. Leave both ends open:
     /// they mate with a flush connector, not a duplicate overlapping plate.
-    static let triangles: [V] = {
+    static let triangles = sweep(frames)
+    static func sweep(_ frames: [Frame]) -> [V] {
         var vertices: [V] = []
         for (a,b) in zip(frames, frames.dropFirst()) {
             for i in section.indices {
@@ -73,5 +91,50 @@ nonisolated enum WideLoop {
             }
         }
         return vertices
+    }
+}
+
+/// Same section as the flat and both loops. Every connector owns its complete
+/// frame, not just a height. Even the first/last triangle strip leaves on the
+/// exact port tangent; the tyre path and collision consume the same stations.
+nonisolated enum HillMould {
+    typealias Frame = WideLoop.Frame
+    static func key(_ up: Bool, _ role: HillRole) -> String {
+        "sweep-\(up ? "rise" : "fall")-\(role.rawValue)"
+    }
+    static let stations: [String: [Frame]] = {
+        var result: [String: [Frame]] = [:]
+        for up in [true, false] {
+            for role in HillRole.allCases { result[key(up, role)] = build(up, role) }
+        }
+        return result
     }()
+
+    private static func build(_ up: Bool, _ role: HillRole) -> [Frame] {
+        let level = RaceTuning.elevationLevelHeight
+        let pitch = RaceTuning.hillRunSlope
+        let sign: Float = up ? 1 : -1
+        let length: Float = role == .middle ? 0.8 * cos(pitch) : 0.8
+        let rise = role == .middle ? 2 * level : level
+        let d0: Float = role == .middle || role == .exit ? tan(pitch) * length : 0
+        let d1: Float = role == .middle || role == .entry ? tan(pitch) * length : 0
+        let a = d0 + d1 - 2 * rise, b = 3 * rise - 2 * d0 - d1
+        let n = role == .middle ? 8 : 20
+        return (0...n).map { i in
+            let t = Float(i) / Float(n)
+            var y: Float, dy: Float
+            if i <= 1 {
+                y = t * d0; dy = d0
+            } else if i >= n - 1 {
+                y = rise - (1 - t) * d1; dy = d1
+            } else if role == .solo {
+                y = rise * t * t * t * (t * (t * 6 - 15) + 10)
+                dy = rise * 30 * t * t * (1 - t) * (1 - t)
+            } else {
+                y = t * ((a * t + b) * t + d0)
+                dy = (3 * a * t + 2 * b) * t + d0
+            }
+            return Frame([0, sign * y, length * t], [0, sign * dy, length], [0,1,0])
+        }
+    }
 }

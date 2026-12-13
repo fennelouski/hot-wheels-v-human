@@ -159,7 +159,7 @@ struct ModelTests {
     @Test func wireRawValuesAreStable() {
         #expect(PieceType.allCases.map(\.rawValue) == [
             "startGate", "finishGate", "straight", "curve90L", "curve90R",
-            "curveLarge", "hillUp", "hillDown", "bump", "loop", "rampJump",
+            "curveLarge", "hillUp", "hillDown", "bump", "loop", "loopLeft", "rampJump",
             "portalIn", "portalOut",
         ])
         #expect(ChassisClass.allCases.map(\.rawValue) ==

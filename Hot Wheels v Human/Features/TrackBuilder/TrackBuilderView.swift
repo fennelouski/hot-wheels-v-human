@@ -440,7 +440,7 @@ struct PiecePaletteView: View {
         (.curve90L, "Left"),
         (.curve90R, "Right"),
         (.curveLarge, "Sweeper"),
-        (.loop, "Loop"),
+        (.loopLeft, "Left Loop"), (.loop, "Right Loop"),
         (.bump, "Bump"),
         (.hillUp, "Hill Up"),
         (.hillDown, "Hill Down"),
@@ -485,7 +485,7 @@ struct PiecePaletteView: View {
                             Text(name)
                                 .font(.system(size: 17, weight: .bold, design: .rounded))
                         }
-                        .frame(width: 96, height: 86)
+                        .frame(width: type.isLoop ? 118 : 96, height: 86)
                         .background(.white.opacity(allowed ? 0.12 : 0.04),
                                     in: RoundedRectangle(cornerRadius: 14))
                         .opacity(allowed ? 1 : 0.35)

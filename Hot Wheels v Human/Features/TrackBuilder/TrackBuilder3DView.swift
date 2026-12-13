@@ -281,7 +281,7 @@ struct TrackBuilder3DView: View {
             let floating = RaceTuning.groundlessThemes.contains(
                 RaceTuning.resolvedThemeName(model.worldTheme, for: nil))
             let key = "track-\(model.types.hashValue)-\(model.portalExits.hashValue)"
-                + "-\(model.ghostIndices.hashValue)-\(layout.pieces.filter { $0.definition.modelName == WideLoop.model }.map(\.index))-\(floating)-\(layout.trackFinish ?? "stock")"
+                + "-\(model.ghostIndices.hashValue)-\(layout.pieces.filter { WideLoop.isWide($0.definition.modelName) }.map(\.index))-\(floating)-\(layout.trackFinish ?? "stock")"
             if let holder = root.children.first(where: {
                     $0.name.hasPrefix("track-") || $0.name.hasPrefix("building-track-") }),
                holder.name != key, holder.name != "building-\(key)" {

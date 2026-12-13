@@ -79,21 +79,18 @@ enum TrackSpawner {
                 // gameplay, so chaos mode collides with the real hump rather
                 // than a flat slab it would sink through.
                 try await addStaticCollision(to: model)
-            case .loop:
+            case .loop, .loopLeft:
                 root.addChild(splineCollision(for: piece, index: pi,
-                                              lanes: layout.lanes, width: piece.definition.modelName == WideLoop.model ? 0.4 : 0.2))
+                                              lanes: layout.lanes, width: WideLoop.isWide(piece.definition.modelName) ? 0.4 : 0.2))
             case _ where isProfiled(piece.definition.shape):
-                // A hill's bed is a measured curve that bows up to 7 cm
-                // away from its own chord, so one pitched slab can't
-                // describe it — it follows the spline like the loop does.
-                // The pitched straights mid-run are `.line`, so they still
-                // get the cheap slab.
+                // Follow the shared swept profile through both shoulders.
                 root.addChild(splineCollision(for: piece, index: pi,
                                               lanes: layout.lanes, width: 0.4))
             default:
                 root.addChild(bedCollision(for: piece))
             }
             let next = pi + 1 < layout.pieces.count ? layout.pieces[pi+1].definition.type : nil
+            SkyweaverFinish.applyTrackMaterial(to: model)
             if layout.trackFinish == "skyweaver" {
                 try SkyweaverFinish.dress(model, pieceAt: pi, in: layout)
             }
@@ -280,7 +277,7 @@ enum TrackSpawner {
         // The common seam belongs to the preceding piece in LaneSplines.
         // Start on it, and end on the last sample still owned by this
         // piece, or collision leaves a missing span at the inbound port.
-        let wide = piece.definition.modelName == WideLoop.model
+        let wide = WideLoop.stations(for: piece.definition.modelName) != nil
         let start = max(0, lanes.pieceStartIndices[index] - (wide ? 1 : 0))
         let end = index + 1 < lanes.pieceStartIndices.count
             ? lanes.pieceStartIndices[index + 1] - (wide ? 1 : 0) : lanes.center.count - 1
@@ -304,9 +301,13 @@ enum TrackSpawner {
             let surface = wide ? RaceTuning.bedSurfaceHeight : 0
             box.position = (p0 + p1) / 2 - up * (thickness / 2 - surface)
             box.orientation = simd_quatf(simd_float3x3(columns: (right, up, forward)))
-            // 20% overlap hides the tiny angular steps between segments.
+            // Close cracks inside a mould only. No collision slab should
+            // project beyond the port and lift a car on the next piece.
+            let back: Float = wide && j == start ? 0 : length * 0.1
+            let front: Float = wide && j == end - 1 ? 0 : length * 0.1
+            box.position += forward * ((front - back) / 2)
             box.components.set(CollisionComponent(
-                shapes: [.generateBox(size: [width, thickness, length * 1.2])],
+                shapes: [.generateBox(size: [width, thickness, length + front + back])],
                 isStatic: true))
             box.components.set(PhysicsBodyComponent(
                 massProperties: .default, material: nil, mode: .static))

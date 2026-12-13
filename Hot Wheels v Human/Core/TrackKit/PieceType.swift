@@ -16,7 +16,10 @@ nonisolated enum PieceType: String, Codable, CaseIterable, Sendable {
     case hillUp
     case hillDown
     case bump
-    case loop
+    case loop   // right; preserve the saved wire value
+    case loopLeft
+
+    var isLoop: Bool { self == .loop || self == .loopLeft }
     case rampJump
     /// Portals come as a pair: drive into `portalIn`'s ring, come out of
     /// `portalOut`'s ring wherever the kid placed it (SegmentSpec.portalX/Z).

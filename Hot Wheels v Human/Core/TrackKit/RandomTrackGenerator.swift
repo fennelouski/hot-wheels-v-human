@@ -14,7 +14,7 @@ nonisolated enum RandomTrackGenerator {
     /// Pieces the generator may sprinkle between the gates.
     private static let middlePieces: [PieceType] = [
         .straight, .straight, .curve90L, .curve90R,   // straights/curves weighted up
-        .straight, .curve90L, .curve90R, .curveLarge, .loop, .bump,
+        .straight, .curve90L, .curve90R, .curveLarge, .loop, .loopLeft, .bump,
     ]
 
     static func generate(pieceCount: Int = 10) -> TrackBlueprint {
@@ -35,12 +35,12 @@ nonisolated enum RandomTrackGenerator {
         while types.count < target - 1 {
             // Force the loop in while there's room, otherwise roll the dice.
             let mustLoop = wantLoop && !hasLoop && types.count >= target - 3
-            let candidates = (mustLoop ? [.loop] : middlePieces).shuffled()
+            let candidates = (mustLoop ? [.loop, .loopLeft] : middlePieces).shuffled()
             guard let pick = candidates.first(where: { validates(types + [$0]) }) else {
                 return nil   // dead end — caller retries fresh
             }
             types.append(pick)
-            hasLoop = hasLoop || pick == .loop
+            hasLoop = hasLoop || pick.isLoop
         }
         if wantLoop && !hasLoop { return nil }
 

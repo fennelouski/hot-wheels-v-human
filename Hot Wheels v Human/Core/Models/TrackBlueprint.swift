@@ -33,7 +33,7 @@ nonisolated struct SegmentSpec: Codable, Equatable, Sendable {
         self.portalX = portalX
         self.portalZ = portalZ
         self.isGhost = isGhost
-        self.wideLoop = type == .loop ? true : nil
+        self.wideLoop = type.isLoop ? true : nil
     }
 }
 

@@ -41,7 +41,7 @@ struct TVTrackBuilderView: View {
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
     private let pieces: [(PieceType, String)] = [
         (.straight, "Straight"), (.curve90L, "Left"), (.curve90R, "Right"),
-        (.curveLarge, "Sweeper"), (.loop, "Loop"), (.bump, "Bump"),
+        (.curveLarge, "Sweeper"), (.loopLeft, "Left Loop"), (.loop, "Right Loop"), (.bump, "Bump"),
         (.hillUp, "Hill Up"), (.hillDown, "Hill Down"), (.rampJump, "Jump"),
         (.finishGate, "Finish")
     ]

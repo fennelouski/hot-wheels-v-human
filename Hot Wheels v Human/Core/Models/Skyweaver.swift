@@ -40,7 +40,7 @@ extension TrackBlueprint {
         lay(.portalIn)
         let approach = TrackBlueprint(trackId: UUID(), lanes: 2, segments: pieces)
         let runout = TrackLayoutSolver.solve(approach).exitPosition.z
-        pieces.append(.init(index: pieces.count, type: .portalOut, portalX: 2.2, portalZ: runout))
+        pieces.append(.init(index: pieces.count, type: .portalOut, portalX: 1.8, portalZ: runout))
 
         // Three clear flats beyond the launch. The second ring turns the
         // other way across the skyline; its 20 cm sidestep puts us at x=-3.2.
@@ -49,7 +49,7 @@ extension TrackBlueprint {
         lay(.straight, 3)
         lay(.curve90L)
         lay(.straight)
-        lay(.loop)
+        lay(.loopLeft)
         lay(.straight, 3)
         lay(.curve90L)
         lay(.straight, ghost: true)

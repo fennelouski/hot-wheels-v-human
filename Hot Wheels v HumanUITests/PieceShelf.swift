@@ -24,7 +24,7 @@ extension XCTestCase {
     /// Every card on the piece shelf, in the order they're laid out
     /// (`PiecePaletteView.cards`, with the sticky Ghost toggle leading).
     static let pieceShelf = ["Ghost", "Straight", "Left", "Right", "Sweeper",
-                             "Loop", "Bump", "Hill Up", "Hill Down", "Jump",
+                             "Left Loop", "Right Loop", "Bump", "Hill Up", "Hill Down", "Jump",
                              "Finish", "Portal"]
 
     /// Scrolls the piece shelf into view and taps the card whose label

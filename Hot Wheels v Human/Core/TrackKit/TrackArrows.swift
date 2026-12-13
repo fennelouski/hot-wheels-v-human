@@ -25,7 +25,7 @@ enum TrackArrows {
 
     static func stencil(for piece: PlacedPiece, before next: PieceType?) -> Entity? {
         guard piece.definition.type == .straight, !piece.isGhost, piece.entryLevel >= 0 else { return nil }
-        let stunt = next == .rampJump || next == .loop
+        let stunt = next == .rampJump || next?.isLoop == true
         guard (stunt || piece.entryLevel > 0), let mesh = stencil else { return nil }
         let color = stunt ? UIColor(red: 1, green: 0.92, blue: 0.2, alpha: 1) : .white
         let arrows = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: color)])

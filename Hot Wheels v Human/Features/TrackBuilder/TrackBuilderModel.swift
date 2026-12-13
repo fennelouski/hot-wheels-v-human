@@ -74,7 +74,7 @@ final class TrackBuilderModel {
 
     /// Spice count — loops/bumps/ramps make a track harder.
     var difficulty: Int {
-        types.filter { [.loop, .bump, .rampJump].contains($0) }.count
+        types.filter { [.loop, .loopLeft, .bump, .rampJump].contains($0) }.count
     }
 
     /// Would appending this piece keep the track buildable?

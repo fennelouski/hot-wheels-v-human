@@ -40,7 +40,7 @@ nonisolated enum AIBoostPolicy {
         case .hard:
             // Never boost into (or on) a loop — the impulse flings light cars.
             let ahead = upcoming.prefix(RaceTuning.aiLoopLookaheadPieces)
-            guard current != .loop, !ahead.contains(.loop) else { return false }
+            guard current?.isLoop != true, !ahead.contains(where: \.isLoop) else { return false }
             // Optimal: punch it coming out of a corner onto open track.
             let curves: Set<PieceType> = [.curve90L, .curve90R, .curveLarge]
             guard let previous, curves.contains(previous),

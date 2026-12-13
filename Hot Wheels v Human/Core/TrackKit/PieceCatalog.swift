@@ -32,16 +32,13 @@ nonisolated struct FootprintRect: Sendable, Equatable {
 }
 
 /// Where a hill piece sits inside a RUN of consecutive hills of the same
-/// direction. Real Hot Wheels track doesn't climb in steps: one piece bends
-/// into the slope, plain straights ride down the middle of it, and one
-/// piece flattens out at the far end. Kenney ships exactly those parts —
-/// hill-beginning and hill-end have ANGLED connectors for it — and a
-/// one-piece hill-complete that is both transitions at once.
+/// direction. The shoulders turn from level to 30° or back. A solo
+/// hill has two flat ends; a middle piece holds the pitch throughout.
 ///
 /// The role is a property of the piece's NEIGHBOURS, so it can't live in
 /// the catalog dictionary; `TrackLayoutSolver` reads the run off the
 /// blueprint and asks for `definition(for:role:)`.
-nonisolated enum HillRole: Sendable, Equatable {
+nonisolated enum HillRole: String, CaseIterable, Sendable, Equatable {
     /// A hill on its own: S-curve, level at both ends, one level gained.
     case solo
     /// First of a run — level in, sloped out.
@@ -56,16 +53,7 @@ nonisolated enum HillRole: Sendable, Equatable {
 nonisolated enum CenterlineShape: Sendable, Equatable {
     case line(length: Float, rise: Float)
     case arc(radius: Float, leftTurn: Bool)
-    /// Bed profile measured off a Kenney hill mesh and normalised to
-    /// (t, u) ∈ [0,1]², t along the run and u up the rise, linearly
-    /// interpolated between samples. `rise` carries the sign, so the same
-    /// table drives a climb and a descent.
-    ///
-    /// Sampled rather than fitted: the two transition beds are asymmetric
-    /// curves with no tidy closed form, and the nearest cheap fit (t³) sat
-    /// 8 mm off the mesh at mid-piece — the same class of defect this
-    /// replaces, just smaller. A straight chord, which is what hills used
-    /// to get, is 70 mm off.
+    /// Signed rise and normalized samples, derived from the swept bed.
     case profiled(length: Float, rise: Float, samples: [SIMD2<Float>])
     /// Symmetric hump — entry AND exit at y = 0, cresting `height` at the
     /// middle, so a crest piece stays swappable with `.straight`. The
@@ -87,15 +75,10 @@ nonisolated struct TrackPieceDefinition: Sendable {
     let overlayOffset: SIMD3<Float>
     /// Model placement inside the traversal frame.
     let modelYaw: Float               // radians about +Y
-    /// Radians about +X, applied AFTER the yaw. Only the pitched straights
-    /// in the middle of a hill run use it — a right-handed rotation about
-    /// +X carries +Z toward −Y, so a climb wants a NEGATIVE pitch.
+    /// Optional transform for an imported model. The swept kit is already
+    /// in connector axes and needs no extra rotation or scaling.
     let modelPitch: Float
     let modelOffset: SIMD3<Float>
-    /// Non-uniform scale applied to the MODEL only (never the spline, the
-    /// footprint or the collision). The hill transition meshes rise a few
-    /// millimetres off the round elevation level the layout stacks in, and
-    /// this is what stretches them onto it — see `PieceCatalog.hill`.
     let modelScale: SIMD3<Float>
     let exitOffset: SIMD3<Float>
     let headingChange: Float          // radians about +Y, + = left
@@ -141,77 +124,6 @@ nonisolated enum PieceCatalog {
     /// Track pieces have their bed surface 0.19 m below the model origin.
     private static let bedLift: SIMD3<Float> = [0, 0.19, 0]
 
-    // MARK: Hill bed geometry (measured)
-
-    /// The HILL meshes carry a 0.01 m recessed tongue at each connector, so
-    /// their drivable bed sits 0.18 m below the origin, not the flat
-    /// pieces' 0.19 m — the tongue is the part that slides under the
-    /// neighbour, and it is not what you drive on. Lifting hills by the
-    /// flat 0.19 stood every hill 1 cm proud of the straights it joined
-    /// and put the spline 1 cm under its own bed at the entry seam.
-    /// (Blender: hill-complete's bed runs −0.18 → +0.02, midpoint −0.08.)
-    private static let hillBedLift: Float = 0.18
-    /// hill-end's bed starts 0.1755 m below the origin — it is the one
-    /// transition whose entry is an ANGLED connector, so it doesn't share
-    /// the others' flat-tongue depth.
-    private static let hillEndBedLift: Float = 0.1755
-
-    /// What each hill mesh's bed ACTUALLY rises, measured. Only
-    /// hill-complete lands on a round elevation level; the two transitions
-    /// miss it by a few millimetres, and the layout uses the round number
-    /// so that heights stay whole support legs.
-    ///
-    /// Each mesh is scaled in Y by `level / meshRise` so its bed rises
-    /// EXACTLY one elevation level (`hillYScale`). Placing them at true size
-    /// made the entry seam exact and left the difference — up to 6 mm, a
-    /// third of a wheel — as a step at the far seam, on every hill on every
-    /// track. The scale is ≤ 2.7%, invisible on the bed's own faceting, and
-    /// it moves the bed offset with it, which is why `offset` multiplies.
-    private static let completeMeshRise: Float = 0.2000
-    private static let beginningMeshRise: Float = 0.2056
-    private static let endMeshRise: Float = 0.1955
-
-    private static let level = RaceTuning.elevationLevelHeight
-
-    /// Normalised bed profiles, (t, u) with t along the run and u up the
-    /// rise. Sampled off the Kenney meshes in Blender at 0.2 scale, from
-    /// the up-facing bed faces in the drivable channel, then linearly
-    /// resampled onto a t = 0, 0.1, … 1.0 grid — finer than the 0.1 m
-    /// waypoint spacing that reads them, so interpolation never invents a
-    /// bump the mesh doesn't have.
-
-    /// hill-complete: a symmetric S, level at BOTH ends. Fits smootherstep
-    /// (6t⁵ − 15t⁴ + 10t³) to within 2.5 mm, so it's generated rather than
-    /// tabulated — the two transitions below have no such luck.
-    private static let completeProfile: [SIMD2<Float>] = (0...10).map {
-        let t = Float($0) / 10
-        return SIMD2(t, t * t * t * (t * (t * 6 - 15) + 10))
-    }
-
-    /// hill-beginning: level in, ~37° out. Holds flat a long time, then
-    /// bends hard — nothing like a chord, which is why this piece could
-    /// never be swapped in under the old straight-line spline.
-    private static let beginningProfile: [SIMD2<Float>] = [
-        [0.0, 0.0000], [0.1, 0.0056], [0.2, 0.0191], [0.3, 0.0436],
-        [0.4, 0.0819], [0.5, 0.1376], [0.6, 0.2157], [0.7, 0.3236],
-        [0.8, 0.4761], [0.9, 0.6953], [1.0, 1.0000],
-    ]
-
-    /// hill-end: ~34° in, level out. NOT the mirror of hill-beginning —
-    /// its tail flattens much more gently (checked; the mirror is off by
-    /// 7% of the rise at mid-piece), so it gets its own table.
-    private static let endProfile: [SIMD2<Float>] = [
-        [0.0, 0.0000], [0.1, 0.2697], [0.2, 0.4508], [0.3, 0.5862],
-        [0.4, 0.6940], [0.5, 0.7819], [0.6, 0.8534], [0.7, 0.9107],
-        [0.8, 0.9548], [0.9, 0.9842], [1.0, 1.0000],
-    ]
-
-    /// The same bed driven the other way: reverse the samples and flip
-    /// them, so a descent reads its transition off the ascent's table.
-    private static func reversed(_ profile: [SIMD2<Float>]) -> [SIMD2<Float>] {
-        profile.reversed().map { SIMD2(1 - $0.x, 1 - $0.y) }
-    }
-
     // MARK: Role-aware lookup
 
     /// A hill's geometry depends on its neighbours (see `HillRole`), so the
@@ -225,98 +137,16 @@ nonisolated enum PieceCatalog {
         }
     }
 
-    /// Both hill directions off one builder: a descent is the same meshes
-    /// driven backwards, so every sign flips together and the two can't
-    /// drift apart the way two hand-written entries did.
     private static func hill(climbing up: Bool, role: HillRole) -> TrackPieceDefinition {
-        let type: PieceType = up ? .hillUp : .hillDown
-        let sign: Float = up ? 1 : -1
-        // A descent runs the meshes in reverse: yaw 180° and shift the
-        // model so its HIGH connector lands on the traversal entry.
-        let yaw: Float = up ? 0 : .pi
-        /// What a mesh's Y must be scaled by for its bed to rise exactly one
-        /// elevation level, so BOTH its seams land on a whole level instead
-        /// of just its entry.
-        func yScale(_ meshRise: Float) -> SIMD3<Float> { [1, level / meshRise, 1] }
-        /// Places a hill mesh so its bed meets the traversal entry at y = 0.
-        /// Climbing, that's the mesh's low end and the lift is all it takes;
-        /// descending, the entry is the mesh's high end, one true rise up.
-        /// Both are measured on the UNSCALED mesh, so both scale with it —
-        /// `yScale` stretches about the model origin, and the bed sits below
-        /// that origin, so the gap to it stretches too.
-        func offset(_ lift: Float, _ meshRise: Float) -> SIMD3<Float> {
-            let k = level / meshRise
-            return up ? [0, lift * k, 0] : [0, (lift - meshRise) * k, 0.8]
-        }
-
-        switch role {
-        case .solo:
-            // hill-complete: both transitions in one piece, level at each
-            // end, one level gained. What every hill used to be — only the
-            // spline was a straight chord across an S-curved bed, so cars
-            // floated 26 mm over the first third and sank 29 mm through
-            // the last third.
-            return TrackPieceDefinition(
-                type: type, modelName: "track-wide-straight-hill-complete",
-                modelYaw: yaw, modelOffset: offset(hillBedLift, completeMeshRise),
-                modelScale: yScale(completeMeshRise),
-                exitOffset: [0, sign * level, 0.8], elevationDelta: up ? 1 : -1,
-                footprint: straightRect,
-                shape: .profiled(length: 0.8, rise: sign * level,
-                                 samples: completeProfile))
-
-        case .entry:
-            // Level in, sloped out. Climbing that's hill-beginning;
-            // descending it's hill-end run backwards.
-            return TrackPieceDefinition(
-                type: type,
-                modelName: up ? "track-wide-straight-hill-beginning"
-                              : "track-wide-straight-hill-end",
-                modelYaw: yaw,
-                modelOffset: up ? offset(hillBedLift, beginningMeshRise)
-                               : offset(hillEndBedLift, endMeshRise),
-                modelScale: yScale(up ? beginningMeshRise : endMeshRise),
-                exitOffset: [0, sign * level, 0.8], elevationDelta: up ? 1 : -1,
-                footprint: straightRect,
-                shape: .profiled(length: 0.8, rise: sign * level,
-                                 samples: up ? beginningProfile
-                                             : reversed(endProfile)))
-
-        case .middle:
-            // A plain straight, pitched. sin 30° = ½ ⇒ two levels gained
-            // over the 0.8 m of track, advancing 0.8·cos 30°. Rotating a
-            // flat piece about its own origin swings the bed off the
-            // entry, so the offset walks it back: the bed sits `bedDepth`
-            // under the origin and the rotation carries that offset into
-            // both axes.
-            let slope = RaceTuning.hillRunSlope
-            let bedDepth = bedLift.y     // a FLAT straight's bed, not a hill's
-            let advance = 0.8 * cos(slope)
-            return TrackPieceDefinition(
-                type: type, modelName: "track-wide-straight",
-                modelPitch: -sign * slope,
-                modelOffset: [0, bedDepth * cos(slope), -sign * bedDepth * sin(slope)],
-                exitOffset: [0, sign * 2 * level, advance],
-                elevationDelta: up ? 2 : -2,
-                footprint: FootprintRect(minX: -0.2, minZ: 0, maxX: 0.2, maxZ: advance),
-                shape: .line(length: advance, rise: sign * 2 * level))
-
-        case .exit:
-            // Sloped in, level out — the mirror of `.entry`.
-            return TrackPieceDefinition(
-                type: type,
-                modelName: up ? "track-wide-straight-hill-end"
-                              : "track-wide-straight-hill-beginning",
-                modelYaw: yaw,
-                modelOffset: up ? offset(hillEndBedLift, endMeshRise)
-                               : offset(hillBedLift, beginningMeshRise),
-                modelScale: yScale(up ? endMeshRise : beginningMeshRise),
-                exitOffset: [0, sign * level, 0.8], elevationDelta: up ? 1 : -1,
-                footprint: straightRect,
-                shape: .profiled(length: 0.8, rise: sign * level,
-                                 samples: up ? endProfile
-                                             : reversed(beginningProfile)))
-        }
+        let name = HillMould.key(up, role)
+        let bed = HillMould.stations[name]!
+        let end = bed.last!.center
+        let samples = bed.map { SIMD2<Float>($0.center.z / end.z, $0.center.y / end.y) }
+        return TrackPieceDefinition(
+            type: up ? .hillUp : .hillDown, modelName: name,
+            exitOffset: end, elevationDelta: (up ? 1 : -1) * (role == .middle ? 2 : 1),
+            footprint: FootprintRect(minX: -0.2, minZ: 0, maxX: 0.2, maxZ: end.z),
+            shape: .profiled(length: end.z, rise: end.y, samples: samples))
     }
 
     /// Wide straight: 0.4 m wide, 0.8 m connect-to-connect.
@@ -414,6 +244,17 @@ nonisolated enum PieceCatalog {
                                      minZ: 0, maxX: WideLoop.flare + 0.2, maxZ: WideLoop.run),
             shape: .verticalLoop(radius: WideLoop.radius, advance: WideLoop.run,
                                  lateralShift: WideLoop.shift),
+            minEntrySpeed: RaceTuning.loopMinEntrySpeed),
+
+        // +X is driver-left when the entry points along +Z. Both rings
+        // preserve the heading; .loop keeps the pre-existing right exit.
+        TrackPieceDefinition(
+            type: .loopLeft, modelName: WideLoop.leftModel,
+            exitOffset: [-WideLoop.shift, 0, WideLoop.run],
+            footprint: FootprintRect(minX: -WideLoop.flare - 0.2,
+                                     minZ: 0, maxX: -WideLoop.shift + WideLoop.flare + 0.2, maxZ: WideLoop.run),
+            shape: .verticalLoop(radius: WideLoop.radius, advance: WideLoop.run,
+                                 lateralShift: -WideLoop.shift),
             minEntrySpeed: RaceTuning.loopMinEntrySpeed),
 
         // Portals: a straight with a ring arch over it. Drive into the IN

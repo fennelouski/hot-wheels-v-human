@@ -51,20 +51,20 @@ func sheet(_ title:String, _ subtitle:String,_ body:() -> Void) {
     ctx.endPDFPage()
 }
 
-sheet("One width through the loop","Same camera, same endpoints. Orange marks the straight. Blue marks the loop, including its shoulders.") {
-    label("BEFORE    /    20 cm • single file",54,218,27,.bold,muted)
-    label("REVISED    /    40 cm • two lanes",634,218,27,.bold,blue)
+sheet("Left loop or right loop?","A 20 cm shift from the driver’s seat. Both exits stay parallel to the incoming straight.") {
+    label("LEFT LOOP     /     +20 cm",54,218,27,.bold,muted)
+    label("RIGHT LOOP     /     −20 cm",634,218,27,.bold,blue)
     for (i,key) in ["iso","side","top"].enumerated() {
         let y = CGFloat(i)*366+268
-        image("before-"+key,52,y,556)
-        image("after-"+key,632,y,556)
+        image("left-"+key,52,y,556)
+        image("right-"+key,632,y,556)
     }
-    label("The two shoulders replace one straight on either side. The ring now spans 1.08 m vertically.",52,1380,23,.semibold)
+    label("The deck is 40 cm wide all the way around. Each loop rises 1.08 m and advances 1.6 m.",52,1380,23,.semibold)
     label("At the base, the two 40 cm beds sit 58 cm apart center to center, leaving 18 cm between their edges.",52,1418,21,.regular,muted)
 }
 
 sheet("Which pieces connect?","Read a row into a column. Numbers point to pages. Each hill shape is resolved from its neighbors.") {
-    let cell:CGFloat = 50
+    let cell:CGFloat = 47
     let left:CGFloat = 221
     for (i,key) in keys.enumerated() {
         let d = CGFloat(i)*cell
@@ -83,7 +83,7 @@ sheet("Which pieces connect?","Read a row into a column. Numbers point to pages.
         label(enabled ? String(format:"%02d",index/12+4) : code,x+12,y+12,19,.semibold,enabled ? blue : muted)
         if enabled { index += 1 }
     }
-    label("\(valid.count) joins   /   \(matrix.count-valid.count) unavailable combinations   /   \(keys.count) forms from 13 pieces",52,1246,28,.bold)
+    label("\(valid.count) joins   /   \(matrix.count-valid.count) unavailable combinations   /   \(keys.count) forms from 14 pieces",52,1246,28,.bold)
     label("H   The hill would change shape. Extend a matching run to create its entry, middle and exit.",52,1306,22)
     label("P   Portal in must be immediately followed by portal out. The editor places them together.",52,1354,22)
     label("G   A start can only open the course. A finish can only close it.",52,1402,22)
@@ -95,7 +95,7 @@ sheet("Reading a connection","Each tile shows one exit meeting the next entry, n
     label("Inline portal pair",52,572,26,.bold)
     label("Moved exit • same heading and height",632,572,26,.bold)
     let tips = [
-        ("Orientation", "Rotate both pieces together by 0°, 90°, 180° or 270°. Add the tile’s turn to that heading.", "Positive angles turn left; negative angles turn right. Only the small corner comes in both hands."),
+        ("Orientation", "Rotate both pieces together by 0°, 90°, 180° or 270°. Add the tile’s turn to that heading.", "Positive angles turn left; negative angles turn right. Small corners and loops come in both hands."),
         ("Elevation", "Add the tile’s rise to the starting level. A level is 20 cm; negative levels run underground.", "Long hills use shaped shoulders and pitched centers. An uphill followed by downhill makes a crest."),
         ("Crossings", "Decks cannot share a footprint on one level. For a bridge, leave room for the car and supports.", "Skyweaver uses six levels (1.2 m) of separation. A loop needs room above it for the full ring."),
         ("Jumps and warps", "A jump connects at bed height. Give the car a straight runout to land before a corner.", "Only portal exits can move independently. A separated pair skips the gap instead of launching."),
@@ -112,7 +112,7 @@ sheet("Reading a connection","Each tile shows one exit meeting the next entry, n
 for i in stride(from:0,to:valid.count,by:12) {
     let end = min(i+12,valid.count)
     autoreleasepool {
-        sheet("Connections  \(i+1)–\(end)","Orange goes first. Blue goes next. The turn and rise below each pair are for both pieces together.") {
+        sheet("Connections  \(i+1)–\(end)","First piece → next piece. Turn and rise are for the pair together. All decks use the same finish.") {
             for j in i..<end {
                 let item = valid[j]
                 let x = 52+CGFloat((j-i)%3)*384, y = 207+CGFloat((j-i)/3)*315
@@ -125,12 +125,27 @@ for i in stride(from:0,to:valid.count,by:12) {
         }
     }
 }
+if FileManager.default.fileExists(atPath: URL(fileURLWithPath:CommandLine.arguments[1]).appendingPathComponent("base/hillUp-0-iso.png").path) {
+    for direction in ["hillUp", "hillDown"] {
+        sheet(direction == "hillUp" ? "Climbing the hill" : "Descending the hill", "Identical camera at each joint. The new shoulders are tangent to both the flat and the slope.") {
+            label("BEFORE",207,214,24,.bold,muted)
+            label("AFTER",716,214,24,.bold,blue)
+            for (n,title) in ["Flat to entry", "Onto slope", "Off slope", "Back to flat"].enumerated() {
+                let y = CGFloat(n)*300+258
+                label(title,47,y+118,20,.semibold)
+                let name = direction+"-"+String(n)+"-iso"
+                image("base/"+name,205,y,462)
+                image(name,714,y,462)
+            }
+        }
+    }
+}
 ctx.closePDF()
 let doc = PDFDocument(url:url)!
 precondition(doc.pageCount == page)
-for i in [0,1,2,3,7,17] where i < page {
+for i in [0,1,2,3,7,17,page-2,page-1] where i < page {
     let shot = doc.page(at:i)!.thumbnail(of: CGSize(width:1488,height:1860),for:.mediaBox)
     let rep = NSBitmapImageRep(data:shot.tiffRepresentation!)!
-    let file = i == 0 ? "Loop-comparison" : "proof-\(i+1)"
+    let file = i == 0 ? "Loop-directions" : "proof-\(i+1)"
     try rep.representation(using:.png,properties:[:])!.write(to:dir.appendingPathComponent(file+".png"))
 }

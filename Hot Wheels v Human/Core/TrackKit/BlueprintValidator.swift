@@ -91,7 +91,7 @@ nonisolated enum BlueprintValidator {
             .map { piece in
                 let entry = piece.entryLevel
                 let exit = entry + piece.definition.elevationDelta
-                let wide = piece.definition.modelName == WideLoop.model
+                let wide = WideLoop.isWide(piece.definition.modelName)
                 // Include the crown and the next partially occupied level.
                 // Otherwise an upper crossing can cut through the ring.
                 let rise = wide ? Int(ceil(2 * WideLoop.radius / RaceTuning.elevationLevelHeight)) : 0

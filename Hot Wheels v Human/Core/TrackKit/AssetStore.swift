@@ -21,10 +21,11 @@ final class AssetStore {
             return cached.clone(recursive: true)
         }
         let loaded: Entity
-        if name == WideLoop.model {
+        if let frames = WideLoop.stations(for: name) {
+            let vertices = WideLoop.sweep(frames)
             var mesh = MeshDescriptor(name: name)
-            mesh.positions = .init(WideLoop.triangles)
-            mesh.primitives = .triangles(Array(0..<UInt32(WideLoop.triangles.count)))
+            mesh.positions = .init(vertices)
+            mesh.primitives = .triangles(Array(0..<UInt32(vertices.count)))
             loaded = ModelEntity(mesh: try MeshResource.generate(from: [mesh]),
                                  materials: [SimpleMaterial(color: .systemOrange, roughness: 0.4, isMetallic: false)])
         } else {

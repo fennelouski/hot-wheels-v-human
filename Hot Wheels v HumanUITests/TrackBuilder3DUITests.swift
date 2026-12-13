@@ -26,7 +26,7 @@ final class TrackBuilder3DUITests: XCTestCase {
         // run loop, so under a parallel suite the palette can still be
         // arriving and the tap misses. Then wait on the count rather than the
         // clock — each piece spawns 3D asynchronously.
-        for piece in ["Straight", "Loop", "Straight", "Right"] {
+        for piece in ["Straight", "Right Loop", "Straight", "Right"] {
             let chip = app.buttons
                 .containing(NSPredicate(format: "label CONTAINS %@", piece)).firstMatch
             XCTAssertTrue(chip.waitForExistence(timeout: 10), "No \(piece) in the palette")

@@ -235,6 +235,9 @@ nonisolated enum TrackLayoutSolver {
     /// both in the piece's traversal frame.
     private static func localCenterline(_ def: TrackPieceDefinition)
         -> (points: [SIMD3<Float>], lateral: [SIMD3<Float>]) {
+        if let frames = WideLoop.stations(for: def.modelName) {
+            return (frames.map(\.center), frames.map(\.left))
+        }
         let spacing = RaceTuning.waypointSpacing
         var points: [SIMD3<Float>] = []
         var lateral: [SIMD3<Float>] = []
@@ -289,9 +292,6 @@ nonisolated enum TrackLayoutSolver {
             }
 
         case .verticalLoop(let radius, let advance, let lateralShift):
-            if def.modelName == WideLoop.model {
-                return (WideLoop.frames.map(\.center), WideLoop.frames.map(\.left))
-            }
             let stub = advance / 2
             points.append([0, 0, 0]); lateral.append([1, 0, 0])
             let n = max(8, Int((2 * .pi * radius / spacing).rounded(.up)))
