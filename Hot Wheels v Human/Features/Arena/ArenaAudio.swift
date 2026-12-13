@@ -15,7 +15,7 @@ import RealityKit
 final class ArenaAudio {
 
     private var lastPhase: RacePhase = .lobby
-    private var heardCountdown = false
+    private var lastCountdownValue: Int?
     private struct Prev {
         var crashes = 0
         var boostMeter: Float = 0
@@ -44,19 +44,14 @@ final class ArenaAudio {
                 prev.removeAll()   // rematch: stale meters must not misfire boosts
                 SoundBank.shared.stopDriverVoices()
                 SoundBank.shared.duckMusic(seconds: RaceStartMix.duckDuration)
-                SoundBank.shared.play("race_countdown")
-                heardCountdown = true
+                lastCountdownValue = nil
             case .racing:
-                // The countdown recording already includes a GO cue. Do not
-                // stack a gate clack, rev sample, or spoken lines over it.
-                if RaceStartMix.launchesRace(from: lastPhase) {
-                    if RaceStartMix.usesGateFallback(heardCountdown: heardCountdown) {
-                        SoundBank.shared.play("start_gate_drop")
-                    }
+                if let cue = RaceStartMix.launchCue(from: lastPhase) {
+                    SoundBank.shared.play(cue)
                     if radioOn { SoundBank.shared.playMusic(station.track) }
                     startEngines(session: session)
                 }
-                heardCountdown = false
+                lastCountdownValue = nil
             case .results:
                 SoundBank.shared.duckMusic(seconds: 4)
                 SoundBank.shared.play("finish_fanfare")
@@ -67,6 +62,14 @@ final class ArenaAudio {
                 break
             }
             lastPhase = phase
+        }
+
+        // Take only the current visible number. A dropped frame must not
+        // replay older beeps in a burst, or compress all four at launch.
+        if phase == .countdown, let cue = RaceStartMix.countdownCue(
+            number: session.countdownValue, previous: lastCountdownValue) {
+            SoundBank.shared.play(cue)
+            lastCountdownValue = session.countdownValue
         }
 
         for racer in session.racers {
@@ -181,9 +184,19 @@ enum RaceStartMix {
     static let duckDuration: TimeInterval = 4
     static let boostVoiceDelay: TimeInterval = 1.25
 
-    static func launchesRace(from previous: RacePhase) -> Bool { previous != .paused }
+    static func countdownCue(number: Int, previous: Int?) -> String? {
+        guard previous != number else { return nil }
+        switch number {
+        case 3: return "launch_cue_three"
+        case 2: return "launch_cue_two"
+        case 1: return "launch_cue_one"
+        default: return nil
+        }
+    }
 
-    static func usesGateFallback(heardCountdown: Bool) -> Bool { !heardCountdown }
+    static func launchCue(from previous: RacePhase) -> String? {
+        previous == .paused || previous == .racing ? nil : "launch_cue_go"
+    }
 
     static func allowsBoostVoice(phase: RacePhase, elapsed: TimeInterval) -> Bool {
         phase == .racing && elapsed >= boostVoiceDelay

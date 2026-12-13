@@ -39,4 +39,4 @@ Implementation notes
 - Keep WAV for SFX (latency), AAC/m4a for music (size). Target < 10 MB total audio.
 - Log every downloaded file's source URL + license in this README when added (same discipline as Graphics/).
 
-At the start, the 3-2-1-GO recording is the only foreground cue. Do not overlay the old grid rev, simultaneous bot introductions or a duplicate gate clack. The radio respects the duck window even if it starts on GO. Mid-race boost quips use one dialogue lane after the launch window; pausing/resuming does not replay the start.
+At the start, four short synthesized signals are the only foreground cues, synced to the visible 3-2-1 and actual GO. Regenerate with `python3 tools/generate_launch_cues.py`. Do not overlay the old grid rev, simultaneous bot introductions or a duplicate gate clack. The radio respects the duck window even if it starts on GO. Mid-race boost quips use one dialogue lane after the launch window; pausing/resuming does not replay the start.
