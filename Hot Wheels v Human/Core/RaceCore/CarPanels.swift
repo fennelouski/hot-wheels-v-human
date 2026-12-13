@@ -86,46 +86,76 @@ extension PanelGuide {
         var result = sticker
         let xy = SIMD2<Float>(Float(aspect), 1)
         let radius = min(0.18, Float(OverlayComposer.stickerBaseSize) * sticker.scale * 0.5)
-        var point = stamp(at: sticker.uv) * xy
-        for wheel in wheels {
-            let center = wheel.center * xy
-            let clearance = wheel.radius + radius + 0.02
-            let delta = point - center
-            guard simd_length_squared(delta) < clearance * clearance else { continue }
-            // Try the nearest part of the arch, then sweep toward the door
-            // when the hood is too low for the mark.
-            let inward: Float = wheel.center.x < 0.5 ? 1 : -1
-            let angle = min(.pi / 2, max(0, atan2(max(0, delta.y), delta.x * inward)))
-            for step in 0...6 {
-                let a = angle * (1 - Float(step) / 6)
-                let direction = SIMD2<Float>(inward * cos(a), sin(a))
-                let candidate = center + direction * clearance
-                let onPanel = stamp(at: candidate / xy) * xy
-                point = onPanel
-                if simd_distance(onPanel, center) >= clearance - 0.005 { break }
+        let target = ShellGeometry.clampStickerUV(sticker.uv) * xy
+        let point = stamp(at: sticker.uv) * xy
+        // Never shift a visible mark simply to center it. If a window,
+        // arch or tire cuts into the footprint, find the nearest clear spot
+        // in physical units, on either side of the obstruction. A kart has
+        // usable bodywork ahead of its front wheel as well as behind it.
+        guard !triangles.isEmpty, radius > 0 else {
+            result.uv = point / xy
+            return result
+        }
+        var fallback: SIMD2<Float>?
+        func fits(_ p: SIMD2<Float>) -> Bool {
+            for wheel in wheels {
+                let clearance = wheel.radius + radius + 0.02
+                if simd_distance_squared(p, wheel.center * xy) < clearance * clearance { return false }
+            }
+            guard accepts(p / xy) else { return false }
+            // An oversized graphic may not fit in full. In that case keep
+            // its center on the closest visible metal, not behind a tire.
+            if fallback == nil { fallback = p }
+            return Self.ring.allSatisfy { accepts((p + $0 * (radius * 0.9)) / xy) }
+        }
+        if !fits(point) {
+            for step in 1...12 {
+                let distance = Float(step) * max(radius * 0.5, 0.045)
+                for offset in Self.ring {
+                    let candidate = target + offset * distance
+                    if fits(candidate) {
+                        result.uv = candidate / xy
+                        return result
+                    }
+                }
             }
         }
-        result.uv = point / xy
+        result.uv = (fallback ?? point) / xy
         return result
+    }
+
+    private static let ring: [SIMD2<Float>] = [
+        [0, -1], [0, 1], [-1, 0], [1, 0],
+        [-0.707, -0.707], [0.707, -0.707], [-0.707, 0.707], [0.707, 0.707]
+    ]
+
+    private func accepts(_ p: SIMD2<Float>) -> Bool {
+        guard p.x >= 0, p.x <= 1, p.y >= 0, p.y <= 1 else { return false }
+        for i in stride(from: 0, to: triangles.count - 2, by: 3) {
+            let a = triangles[i], ab = triangles[i + 1] - a, ac = triangles[i + 2] - a
+            let delta = p - a
+            let det = ab.x * ac.y - ab.y * ac.x
+            guard abs(det) > 1e-8 else { continue }
+            let s = (delta.x * ac.y - delta.y * ac.x) / det
+            let t = (ab.x * delta.y - ab.y * delta.x) / det
+            if s >= 0 && t >= 0 && s + t <= 1 { return true }
+        }
+        return false
     }
 
     /// A tap on a wheel well, windshield or above the silhouette resolves to
     /// nearby sheet metal. Use triangle edges instead of an arbitrary height cap.
     func stamp(at requested: SIMD2<Float>) -> SIMD2<Float> {
         let point = ShellGeometry.clampStickerUV(requested)
-        guard !triangles.isEmpty else { return point }
+        guard !triangles.isEmpty, !accepts(point) else { return point }
         let scale = SIMD2<Float>(Float(aspect), 1)
         let target = point * scale
         var best = target
         var shortest = Float.greatestFiniteMagnitude
         for i in stride(from: 0, to: triangles.count - 2, by: 3) {
             let a = triangles[i] * scale, b = triangles[i + 1] * scale, c = triangles[i + 2] * scale
-            let ab = b - a, ac = c - a, delta = target - a
-            let area = ab.x * ac.y - ab.y * ac.x
-            guard abs(area) > 1e-7 else { continue }
-            let s = (delta.x * ac.y - delta.y * ac.x) / area
-            let t = (ab.x * delta.y - ab.y * delta.x) / area
-            if s >= 0, t >= 0, s + t <= 1 { return point }
+            let ab = b - a, ac = c - a
+            guard abs(ab.x * ac.y - ab.y * ac.x) > 1e-7 else { continue }
             for (start, end) in [(a,b), (b,c), (c,a)] {
                 let edge = end - start
                 let amount = max(0, min(1, simd_dot(target - start, edge) / simd_length_squared(edge)))

@@ -93,6 +93,54 @@ struct ShellGeometryTests {
         }
     }
 
+    @MainActor @Test func horizontalArtworkAxisFollowsTheAxlesOnEveryPaintedPanel() async throws {
+        for name in ChassisClass.allCases.map(\.modelName) + CarDesign.bodyShop.map(\.model) {
+            var design = ModelTests.car
+            design.modelOverride = name
+            let visual = try await AssetStore.shared.entity(named: name)
+            await CarFactory.applyCustomization(to: visual, design: design)
+            let body = try #require(PaintShell.bodyEntity(of: visual))
+            let layout = try #require(body.components[PanelLayout.self])
+            let mesh = try #require(body.components[ModelComponent.self]?.mesh)
+            // Wheel labels give an independent nose/tail reference, even
+            // where the USDZ parent swaps axes or the kit faces backwards.
+            let wheels = visual.descendantsAndSelf().filter { $0.components.has(ModelComponent.self) }
+            func axle(_ suffix: String) throws -> SIMD3<Float> {
+                let wheel = try #require(wheels.first { $0.name == suffix }, "\(name) needs \(suffix)")
+                return wheel.visualBounds(relativeTo: body).center
+            }
+            let toyKit = name.hasPrefix("vehicle-")
+            let front = try (axle(toyKit ? "wheel_fl" : "wheel_front_left")
+                           + axle(toyKit ? "wheel_fr" : "wheel_front_right")) / 2
+            let rear = try (axle(toyKit ? "wheel_bl" : "wheel_back_left")
+                          + axle(toyKit ? "wheel_br" : "wheel_back_right")) / 2
+            // The tractor and dragster have taller rear tires.
+            let up = simd_normalize(body.convert(direction: [0, 1, 0], from: visual))
+            let axis = simd_normalize(rear - front - simd_dot(rear - front, up) * up)
+            let projection = layout.projection
+            for part in mesh.contents.models.flatMap({ $0.parts }) {
+                let role = layout.surfaces[part.materialIndex]
+                guard [.side, .reverseSide, .deck].contains(role) else { continue }
+                let uv = try #require(part.textureCoordinates?.elements)
+                let points = part.positions.elements
+                // Test the actual remapped mesh, not just the UV helper.
+                let maxError = zip(points, uv).reduce(Float(0)) { error, vertex in
+                    let offset = simd_dot(vertex.0 - front, axis) / projection.span.y
+                    return max(error, abs(vertex.1.x - projection.uv(front).x - offset))
+                }
+                #expect(maxError < 0.001, "\(name) \(role) must run nose-to-tail")
+            }
+            if ["vehicle-racer", "sedan", "kart-oobi"].contains(name) {
+                let fitted = [Float(0.35), 0.65].map { u in
+                    layout.guide.placed(StickerPlacement(symbol: "7.circle.fill", uv: [u, 0.43],
+                                                         scale: 1.05, rotation: 0, colorHex: "#FFFFFF")).uv
+                }
+                #expect(fitted[0].x < fitted[1].x, "\(name) swaps the front and rear marks")
+                #expect(fitted[0].x < 0.5 && fitted[1].x > 0.5, "\(name) hides a mark")
+            }
+        }
+    }
+
     @MainActor @Test func pickSelectsGlassOnTheSamePosedMeshAsTheDoors() async throws {
         var design = ModelTests.car
         design.modelOverride = "sedan"
