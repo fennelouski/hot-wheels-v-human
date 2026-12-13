@@ -34,9 +34,17 @@ final class TVDriverBoostAuraUITests: XCTestCase {
         XCTAssertTrue(eventually(5) { portrait.value as? String == "\(name), Boosting" })
         XCTAssertTrue(boost.label == "Stop boost")
         capture(app, "\(mode)-02-live-driver-boost")
-        remote.press(.playPause)
-        XCTAssertTrue(eventually(4) { portrait.value as? String == name && boost.label == "Boost" })
+        let rematch = app.buttons["race-rematch"].firstMatch
+        if !rematch.exists { remote.press(.playPause) }
+        XCTAssertTrue(eventually(12) {
+            if rematch.exists { return !portrait.exists }
+            return portrait.exists && (portrait.value as? String)?.contains("Boosting") == false
+        }, "The aura must stop when the actual boost or the race ends")
         capture(app, "\(mode)-03-driver-boost-ended")
+        if !reduceMotion, rematch.waitForExistence(timeout: 25) {
+            XCTAssertFalse(portrait.exists, "The finished race must not leave any portrait aura")
+            capture(app, "\(mode)-04-results-no-portrait")
+        }
     }
 
     private func percent(_ element: XCUIElement) -> Int {
