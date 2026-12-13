@@ -2,7 +2,7 @@
 
 `Hot_Wheels_v_HumanApp` installs the same local SwiftData schema on iPad and Apple TV. `AppModel` holds the selected player, racer, car and next track. Each platform opens the profile picker, then its workshop home.
 
-The iPad home retains its picture tiles and touch layout. `TVWorkshopHome` offers Quick Play, Build a Car, Build a Track, Race a Robot, Garage, 2-Player Build, My Racers and Race with iPad. Local network hosting starts when Race with iPad opens, rather than blocking standalone TV play behind the lobby.
+The iPad home retains its picture tiles and touch layout. `TVWorkshopHome` offers Quick Play and two rows of four choices: Race Day, Race Nearby, Race a Robot, 2-Player Build, Build a Car, Build a Track, Garage and My Racers. Local network hosting starts when Race Nearby opens, rather than blocking standalone TV play behind the lobby.
 
 `TVWorkshopButtonStyle` distinguishes persistent selection, yellow, from remote focus, a white outline. Controls have a minimum 60-point target and honor Reduce Motion. `ChipRow` keeps its touch capsule presentation on iPad and uses the same focus treatment on TV.
 

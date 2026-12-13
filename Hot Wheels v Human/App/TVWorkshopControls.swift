@@ -47,18 +47,19 @@ struct TVWorkshopHome: View {
     @FocusState private var focus: Tile?
 
     private enum Tile: String, CaseIterable, Hashable {
-        case quickPlay, car, track, robot, garage, twoPlayer, racers, iPad
+        case quickPlay, raceDay, iPad, robot, twoPlayer, car, track, garage, racers
 
         var title: String {
             switch self {
             case .quickPlay: "Quick Play"
+            case .raceDay: "Race Day"
             case .car: "Build a Car"
             case .track: "Build a Track"
             case .robot: "Race a Robot"
             case .garage: "Garage"
             case .twoPlayer: "2-Player Build"
             case .racers: "My Racers"
-            case .iPad: "Race with iPad"
+            case .iPad: "Race Nearby"
             }
         }
 
@@ -76,13 +77,14 @@ struct TVWorkshopHome: View {
         var symbol: String {
             switch self {
             case .quickPlay: "play.fill"
+            case .raceDay: "flag.checkered.2.crossed"
             case .car: "car.side.fill"
             case .track: "point.topleft.down.to.point.bottomright.curvepath"
             case .robot: "hare.fill"
             case .garage: "door.garage.closed"
             case .twoPlayer: "person.2.fill"
             case .racers: "person.crop.square.fill"
-            case .iPad: "ipad.and.arrow.forward"
+            case .iPad: "wifi"
             }
         }
     }
@@ -153,6 +155,15 @@ struct TVWorkshopHome: View {
                         }
                     }
                     .focusSection()
+
+                    HStack(spacing: 14) {
+                        Image(systemName: focus == .iPad ? "wifi" : "appletvremote.gen4.fill")
+                        Text(hint)
+                    }
+                    .font(.system(size: 25, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.86))
+                    .frame(minHeight: 36)
+                    .accessibilityIdentifier("tv-home-hint")
                 }
                 .frame(maxWidth: 1600)
                 .padding(32)
@@ -165,9 +176,24 @@ struct TVWorkshopHome: View {
         }
     }
 
+    private var hint: String {
+        switch focus {
+        case .raceDay: "Choose your car, track and rivals. Race right here on Apple TV."
+        case .iPad: "Join from an iPhone or iPad and use it as your dashboard."
+        case .car: "Paint a car and try it on the track."
+        case .track: "Build from scratch or change a world."
+        case .robot: "Take on a robot with your current car."
+        case .twoPlayer: "Take turns building, then race side by side."
+        case .garage: "Pick a saved car or a new ride."
+        case .racers: "Choose who sits behind the wheel."
+        default: "Play on this TV with the remote or a game controller."
+        }
+    }
+
     @ViewBuilder private func destination(_ tile: Tile) -> some View {
         switch tile {
         case .quickPlay: QuickPlayView()
+        case .raceDay: TVRaceDayView()
         case .car: CustomizerView()
         case .track: TrackBuilderView()
         case .robot: RobotRacePickerView()

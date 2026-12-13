@@ -23,8 +23,12 @@ struct SoloArenaView: View {
         // HUD's per-racer banner, so only the buttons come along.
         ZStack(alignment: .bottomTrailing) {
             if let rig {
+                #if os(tvOS)
+                TVLocalArena(rig: rig)
+                #else
                 ArenaView(coordinator: rig.coordinator)
                 RaceControlsView(models: rig.dashboards, coordinator: rig.coordinator)
+                #endif
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }

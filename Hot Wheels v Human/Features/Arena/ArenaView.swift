@@ -45,6 +45,16 @@ struct ArenaView: View {
         let racers = coordinator.session.racers
         return racers.first { !$0.isAI } ?? racers.first
     }
+    /// Keep the orbiting world mounted behind TV setup, not the cockpit
+    /// buttons. The results panel has its own controls too.
+    private var showsCockpit: Bool {
+        #if os(tvOS)
+        coordinator.session.phase != .lobby && coordinator.session.phase != .results
+        #else
+        true
+        #endif
+    }
+
     /// Apple TV remote camera peek, written by swipes and eased back to the
     /// auto-cam each frame in the scene update (tvOS only; iPad has no remote).
     @State private var camNudge = CameraNudge()
@@ -369,7 +379,7 @@ struct ArenaView: View {
                              && coordinator.session.phase != .results ? 110 : 0)
 
             // Driver's-seat dashboard: the radio, sitting on the hood line.
-            if coordinator.driverView || reduceMotion, coordinator.session.phase != .results {
+            if showsCockpit, coordinator.driverView || reduceMotion, coordinator.session.phase != .results {
                 VStack {
                     Spacer()
                     DriverDashboardView(
@@ -441,6 +451,9 @@ struct ArenaView: View {
             }
             .modifier(ArenaCockpit(mobileHost: mobileHost))
             .padding(24)
+            .opacity(showsCockpit ? 1 : 0)
+            .disabled(!showsCockpit)
+            .accessibilityHidden(!showsCockpit)
 
             // Reaction Cam PiPs — bottom-left for player 1, bottom-right
             // for player 2, while they hold the cam button on their iPad.

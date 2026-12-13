@@ -13,11 +13,18 @@ import SwiftUI
 
 struct ArenaLobbyView: View {
     @HWReduceMotion private var reduceMotion
+    @Environment(\.dismiss) private var dismiss
     @State private var coordinator = RaceCoordinator(transport: MultipeerTransport())
 
     private var allReady: Bool {
         !coordinator.players.isEmpty
             && coordinator.players.allSatisfy { coordinator.isReady($0.id) }
+    }
+
+    private var canStart: Bool {
+        !coordinator.players.isEmpty && coordinator.players.allSatisfy {
+            coordinator.design(for: $0.id) != nil && coordinator.pickCount($0.id) > 0
+        }
     }
 
     /// Feeds LobbyBackground: warms and quickens as connected racers join
@@ -42,6 +49,9 @@ struct ArenaLobbyView: View {
             // waiting on this view to appear first. The lobby overlay
             // below covers the (trackless) scene until the race starts.
             ArenaView(coordinator: coordinator)
+                .id(ObjectIdentifier(coordinator))
+                .disabled(coordinator.session.phase == .lobby || coordinator.session.phase == .results)
+                .accessibilityHidden(coordinator.session.phase == .lobby)
             if coordinator.session.phase == .lobby {
                 lobby
             } else if coordinator.session.phase == .results {
@@ -75,7 +85,9 @@ struct ArenaLobbyView: View {
         // wandered off, or you just want to watch). No-ops until an iPad has
         // sent a car, so a stray click on an empty lobby does nothing.
         #if os(tvOS)
-        .onPlayPauseCommand { coordinator.hostStartRace() }
+        .onPlayPauseCommand {
+            if coordinator.session.phase == .lobby && canStart { coordinator.hostStartRace() }
+        }
         #endif
         .onChange(of: coordinator.players.count) { old, new in
             if new > old { SoundBank.shared.play("player_join_horn") }
@@ -85,7 +97,7 @@ struct ArenaLobbyView: View {
     private var lobby: some View {
         VStack(spacing: 28) {
             VStack(spacing: 6) {
-                Label(AppBranding.name, systemImage: "flag.checkered")
+                Label("Race Nearby", systemImage: "wifi")
                     .font(.system(size: 64, weight: .black, design: .rounded))
                     .symbolEffect(.bounce, value: coordinator.players.count)
                 if !coordinator.players.isEmpty {
@@ -94,11 +106,27 @@ struct ArenaLobbyView: View {
                         .foregroundStyle(.yellow)
                 }
             }
+            if let code = coordinator.nearbyCode, coordinator.transportState != .dropped {
+                HStack(spacing: 30) {
+                    if let room = coordinator.nearbyRoomName {
+                        Label(room, systemImage: "tv.fill")
+                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                    }
+                    Text(verbatim: code)
+                        .font(.system(size: 62, weight: .black, design: .monospaced))
+                        .tracking(8)
+                        .foregroundStyle(.yellow)
+                        .accessibilityLabel("Room code " + code.map(String.init).joined(separator: " "))
+                        .accessibilityIdentifier("nearby-room-code")
+                }
+                .padding(.horizontal, 32).padding(.vertical, 12)
+                .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 20))
+            }
             if coordinator.players.isEmpty {
                 joinGuide
             } else {
                 Text(allReady ? "Everybody's ready — let's race!"
-                               : "Tap READY on your iPad, or press START on the TV!")
+                               : "Tap Ready on each device to race.")
                     .font(.system(size: 32, weight: .semibold, design: .rounded))
                     .foregroundStyle(allReady ? .green : .secondary)
                     .contentTransition(.opacity)
@@ -111,7 +139,7 @@ struct ArenaLobbyView: View {
                 }
             }
             .animation(.spring(response: 0.45, dampingFraction: 0.75), value: coordinator.players.count)
-            if !coordinator.players.isEmpty {
+            if canStart {
                 Button {
                     coordinator.hostStartRace()
                 } label: {
@@ -125,6 +153,15 @@ struct ArenaLobbyView: View {
                 .scaleEffect(allReady ? 1.04 : 1)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: allReady)
             }
+            Button { dismiss() } label: {
+                Label("Back to workshop", systemImage: "chevron.left")
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: 66)
+            }
+            #if os(tvOS)
+            .buttonStyle(TVWorkshopButtonStyle())
+            #endif
+            .accessibilityIdentifier("nearby-host-back")
             if let rejection = coordinator.lastRejection {
                 Label(rejection, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
@@ -186,7 +223,7 @@ struct ArenaLobbyView: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .padding(22)
-        .frame(width: 200)
+        .frame(width: 270)
         .background(.white.opacity(ready ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 20))
         .overlay {
             RoundedRectangle(cornerRadius: 20)
@@ -197,23 +234,40 @@ struct ArenaLobbyView: View {
         .animation(.easeInOut(duration: 0.3), value: ready)
     }
 
-    /// Shown on the TV while no one has joined: the exact steps to get an iPad
-    /// into the race, and the two-racer cap, so a room full of kids knows what
-    /// to do without anyone explaining it.
     private var joinGuide: some View {
         VStack(spacing: 20) {
-            Text("Grab an iPad to join — up to 2 racers!")
+            Text("Join with iPhone or iPad")
                 .font(.system(size: 34, weight: .heavy, design: .rounded))
                 .foregroundStyle(.yellow)
-            VStack(alignment: .leading, spacing: 14) {
-                joinStep(1, "Open \(AppBranding.name) on your iPad", icon: "ipad")
-                joinStep(2, "Tap “Race on TV” — then Allow Local Network", icon: "wifi")
-                joinStep(3, "Pick your car & tracks, then “To the TV!”", icon: "car.side.fill")
-                joinStep(4, "Tap READY — the race starts when everyone’s set", icon: "flag.fill")
+                .accessibilityIdentifier("nearby-host-guide")
+            if coordinator.transportState == .dropped {
+                Text("Check Local Network access, then try again.")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                Button {
+                    coordinator.stop()
+                    coordinator = RaceCoordinator(transport: MultipeerTransport())
+                    coordinator.start()
+                } label: {
+                    Label("Try again", systemImage: "arrow.clockwise")
+                        .padding(.horizontal, 20).frame(minHeight: 64)
+                }
+                #if os(tvOS)
+                .buttonStyle(TVWorkshopButtonStyle(selected: true))
+                #endif
+                .accessibilityIdentifier("nearby-host-retry")
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    joinStep(1, "Open \(AppBranding.name) on the same Wi-Fi.", icon: "wifi")
+                    joinStep(2, "Choose Race Nearby → Join. Pick this TV and enter its code.", icon: "tv")
+                    joinStep(3, "Choose a car and track, then tap Ready.", icon: "flag.checkered")
+                }
+                Text("Up to \(RaceCoordinator.maxPlayers) racers · Your device controls boost and camera.")
+                    .font(.system(size: 22, weight: .bold, design: .rounded))
             }
         }
+        .frame(maxWidth: 1010)
         .padding(28)
-        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 24))
+        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 24))
     }
 
     private func joinStep(_ number: Int, _ title: String, icon: String) -> some View {

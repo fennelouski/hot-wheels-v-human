@@ -10,11 +10,69 @@ final class TVRemoteUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testRaceDayStandaloneFromWorkshop() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        _ = try enterWorkshop(app)
+        screenshot("TV Workshop")
+        try select(app.buttons["tv-home-raceDay"], in: app)
+        let track = app.staticTexts["tv-grid-track"]
+        try expect("World Tour should open first", in: app) { track.exists && track.label == "Sugar Twist" }
+        try select(app.buttons["tv-grid-track-next"], in: app)
+        XCTAssertEqual(track.label, "Sunbeam Sprint")
+        try select(app.buttons["tv-grid-car-next"], in: app)
+        XCTAssertEqual(app.staticTexts["tv-grid-car"].label, "Banana Bolt")
+        try select(app.buttons["tv-grid-robots-3"], in: app)
+        try select(app.buttons["tv-grid-skill-hard"], in: app)
+        XCTAssertTrue(app.buttons["tv-grid-skill-hard"].isSelected)
+        screenshot("TV Race Day grid")
+        try select(app.buttons["tv-grid-robots-0"], in: app)
+        try select(app.buttons["tv-grid-start"], in: app)
+        let boost = app.buttons["race-boost"].firstMatch
+        try expect("Standalone race needs no companion", timeout: 40, in: app) {
+            boost.exists && boostPercent(boost) >= 100
+        }
+        try focus(app.buttons["race-camera"], in: app)
+        XCUIRemote.shared.press(.playPause)
+        try expect("Play Pause must boost even with the camera focused", timeout: 2, in: app) {
+            boost.label == "Stop boost"
+        }
+        XCUIRemote.shared.press(.playPause)
+        try expect("Second Play Pause releases boost", in: app) { boost.label == "Boost" }
+        screenshot("TV Race Day solo")
+        try expect("Solo can finish without a second player", timeout: 180, in: app) {
+            app.buttons["race-rematch"].exists
+        }
+        screenshot("TV Race Day result")
+        try select(app.buttons["race-rematch"], in: app)
+        try expect("Rematch returns to the starting grid", timeout: 25, in: app) { boost.exists }
+        XCUIRemote.shared.press(.menu)
+        try expect("Back preserves the grid", in: app) { track.exists && track.label == "Sunbeam Sprint" }
+        XCTAssertEqual(app.staticTexts["tv-grid-car"].label, "Banana Bolt")
+        try returnHome(app)
+    }
+
+    func testRaceDayFourCarGridFromWorkshop() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        _ = try enterWorkshop(app)
+        try select(app.buttons["tv-home-raceDay"], in: app)
+        try select(app.buttons["tv-grid-robots-3"], in: app)
+        try select(app.buttons["tv-grid-start"], in: app)
+        try expect("The selected grid must have a human and three distinct bots", timeout: 30, in: app) {
+            ["Fire Chief", "Crusher", "Zapp", "Oobi-Bot"].allSatisfy { app.staticTexts[$0].exists }
+        }
+        screenshot("TV Race Day four-car launch")
+        XCUIRemote.shared.press(.menu)
+        try expect("Back keeps the selected race size", in: app) {
+            app.buttons["tv-grid-robots-3"].exists && app.buttons["tv-grid-robots-3"].isSelected
+        }
+        try returnHome(app)
+    }
+
     func testTVLobbyShowcaseKeepsLobbyResponsive() throws {
         let app = launch(["-HWTestSession", UUID().uuidString])
         _ = try enterWorkshop(app)
         try select(app.buttons["tv-home-iPad"], in: app)
-        let guide = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Grab an iPad'")).firstMatch
+        let guide = app.staticTexts["nearby-host-guide"]
         try expect("The empty lobby must remain usable while tracks are showcased", timeout: 15, in: app) {
             guide.exists
         }
@@ -36,7 +94,7 @@ final class TVRemoteUITests: XCTestCase {
         screenshot("TV01 - Choose a local player")
         _ = try enterWorkshop(app)
         screenshot("TV02 - Apple TV workshop")
-        for tile in ["quickPlay", "car", "track", "robot", "garage", "twoPlayer", "racers", "iPad"] {
+        for tile in ["quickPlay", "raceDay", "car", "track", "robot", "garage", "twoPlayer", "racers", "iPad"] {
             XCTAssertTrue(app.buttons["tv-home-\(tile)"].exists, "The TV workshop is missing \(tile)")
         }
 
@@ -52,7 +110,7 @@ final class TVRemoteUITests: XCTestCase {
         try returnHome(app)
         try select(app.buttons["tv-home-iPad"], in: app)
         try expect("The TV must advertise its local iPad race lobby", in: app) {
-            app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Grab an iPad'")).firstMatch.exists
+            app.staticTexts["nearby-host-guide"].exists
         }
         screenshot("TV03 - Race with a nearby iPad")
         try returnHome(app)
