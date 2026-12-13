@@ -107,8 +107,9 @@ struct TrackBuilderView: View {
                     } else if model.decorating && model.movingIndex == nil && model.placingModel == nil {
                         HStack(spacing: 10) {
                             Button {
-                                let count = model.autoDecorate()
-                                decorationStatus = count > 0 ? "World dressed" : "No open spots"
+                                let previous = model.lastAutoDecorationID
+                                model.autoDecorate()
+                                decorationStatus = previous != model.lastAutoDecorationID ? "World dressed" : "No open spots"
                             } label: {
                                 Label("Auto Decorate", systemImage: "wand.and.stars")
                                     .frame(minHeight: 60)

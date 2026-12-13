@@ -280,9 +280,10 @@ struct TVTrackBuilderView: View {
             } else {
                 HStack(spacing: 16) {
                     action("Auto Decorate", symbol: "wand.and.stars", id: "tvTrackAutoDecorate") {
+                        let previous = model.lastAutoDecorationID
                         let count = draft.autoDecorate(model)
                         switch count {
-                        case 0: message = "No open spots"
+                        case 0: message = previous == model.lastAutoDecorationID ? "No open spots" : "Terrain sculpted"
                         case 1: message = "Added 1 decoration"
                         default: message = "Added \(count) decorations"
                         }

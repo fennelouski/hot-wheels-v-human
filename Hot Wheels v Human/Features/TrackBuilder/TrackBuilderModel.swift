@@ -94,6 +94,8 @@ final class TrackBuilderModel {
     private(set) var scenery: [SceneryItem] = []
     private var sceneryIDs: [UUID] = []
     private struct DecorationBatch {
+        let id: UUID
+        let replacedFlatTerrain: Bool
         let ids: [UUID]
         let items: [SceneryItem]
     }
@@ -120,6 +122,7 @@ final class TrackBuilderModel {
     var decorating = false
     /// Empty world — theme look only, the kid places everything.
     private(set) var worldEmpty = false
+    private(set) var terrainDressed = false
 
     var blueprint: TrackBlueprint {
         var bp = makeBlueprint(types)
@@ -128,6 +131,7 @@ final class TrackBuilderModel {
         bp.worldTheme = worldTheme
         bp.scenery = scenery.isEmpty ? nil : scenery
         bp.worldEmpty = worldEmpty ? true : nil
+        bp.terrainDressed = terrainDressed ? true : nil
         return bp
     }
 
@@ -206,6 +210,7 @@ final class TrackBuilderModel {
         scenery = []
         sceneryIDs = []
         decorationBatches = []
+        terrainDressed = false
         placingModel = nil
         movingIndex = nil
         portalExits = [:]
@@ -232,6 +237,7 @@ final class TrackBuilderModel {
         sceneryIDs = scenery.map { _ in UUID() }
         decorationBatches = []
         worldEmpty = preset.worldEmpty ?? false
+        terrainDressed = preset.terrainDressed == true
         placingModel = nil
         movingIndex = nil
         SoundBank.shared.play("confirm_sparkle")
@@ -333,6 +339,8 @@ final class TrackBuilderModel {
 
     /// These remain ordinary editable items. Never undo over a moved,
     /// repainted or newly placed object, even if it looks like a generated one.
+    var lastAutoDecorationID: UUID? { decorationBatches.last?.id }
+
     var canUndoAutoDecoration: Bool {
         guard let batch = decorationBatches.last else { return false }
         return sceneryIDs.suffix(batch.ids.count).elementsEqual(batch.ids)
@@ -342,10 +350,14 @@ final class TrackBuilderModel {
     @discardableResult
     func autoDecorate() -> Int {
         guard placingPortalIndex == nil, movingIndex == nil else { return 0 }
-        let additions = TrackDecorator.additions(for: blueprint)
-        guard !additions.isEmpty else { return 0 }
+        let draft = blueprint
+        let additions = TrackDecorator.additions(for: draft)
+        let theme = ArenaEnvironment.theme(named: draft.worldTheme, for: draft.trackId).name
+        let sculpt = !terrainDressed && !RaceTuning.groundlessThemes.contains(theme)
+        guard sculpt || !additions.isEmpty else { return 0 }
         let ids = additions.map { _ in UUID() }
-        decorationBatches.append(DecorationBatch(ids: ids, items: additions))
+        decorationBatches.append(DecorationBatch(id: UUID(), replacedFlatTerrain: sculpt, ids: ids, items: additions))
+        if sculpt { terrainDressed = true }
         if decorationBatches.count > 32 { decorationBatches.removeFirst() }
         scenery += additions
         sceneryIDs += ids
@@ -359,6 +371,7 @@ final class TrackBuilderModel {
         guard canUndoAutoDecoration, let batch = decorationBatches.popLast() else { return false }
         scenery.removeLast(batch.items.count)
         sceneryIDs.removeLast(batch.ids.count)
+        if batch.replacedFlatTerrain { terrainDressed = false }
         movingIndex = nil
         SoundBank.shared.play("piece_delete_pop")
         return true
@@ -493,6 +506,9 @@ final class TrackBuilderModel {
         // Save keeps the previous version available in the library. A
         // new record identity avoids overwriting a preset or loaded track.
         var bp = blueprint
+        if bp.terrainDressed == true {
+            bp.worldTheme = RaceTuning.resolvedThemeName(bp.worldTheme, for: bp.trackId)
+        }
         bp.trackId = UUID()
         do {
             let record = try TrackBlueprintRecord(name: name, blueprint: bp)
@@ -507,6 +523,7 @@ final class TrackBuilderModel {
             return false
         }
         trackID = bp.trackId
+        worldTheme = bp.worldTheme
         appModel.selectedBlueprint = bp
         SoundBank.shared.play("track_save_stamp")
         return true

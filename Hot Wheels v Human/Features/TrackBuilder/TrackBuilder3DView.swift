@@ -425,11 +425,14 @@ struct TrackBuilder3DView: View {
                 }
             }
 
-            let courseID = model.worldTheme == nil ? nil : model.blueprint.trackId
-            let sculpt = !model.worldEmpty && WorldRelief.applies(to: layout, theme: model.worldTheme)
+            let dressed = model.terrainDressed
+            let courseID = model.worldTheme == nil && !dressed ? nil : model.blueprint.trackId
+            let resolvedTheme = ArenaEnvironment.theme(named: model.worldTheme, for: courseID).name
+            let sculpt = (dressed || !model.worldEmpty)
+                && WorldRelief.applies(to: layout, theme: resolvedTheme, dressed: dressed)
             let shapeKey = !sculpt ? ""
                 : "-\(model.types.hashValue)-\(model.portalExits.hashValue)-\(model.scenery.hashValue)"
-            let worldKey = "world-\(shapeKey)\(courseID?.uuidString ?? "")-\(model.worldTheme ?? "auto")\(model.worldEmpty ? "-empty" : "")"
+            let worldKey = "world-\(dressed)-\(shapeKey)\(courseID?.uuidString ?? "")-\(model.worldTheme ?? "auto")\(model.worldEmpty ? "-empty" : "")"
             if let world = root.children.first(where: {
                     $0.name.hasPrefix("world-") || $0.name.hasPrefix("building-world-") }),
                world.name != worldKey, world.name != "building-\(worldKey)" {
@@ -447,11 +450,12 @@ struct TrackBuilder3DView: View {
                     // places pieces rapidly; the road itself updates immediately.
                     if sculpt { try? await Task.sleep(for: .milliseconds(110)) }
                     guard world.name == "building-\(worldKey)" else { return }
-                    let relief = theme.flatMap { WorldRelief(theme: $0, bounds: footprint, layout: layout, props: items) }
+                    let relief = sculpt ? WorldRelief(theme: resolvedTheme, bounds: footprint,
+                                                       layout: layout, props: items, dressed: dressed) : nil
                     let env = await ArenaEnvironment.make(
                         for: courseID, theme: theme, empty: empty,
                         tunnels: sculpt ? TunnelPlan.moundFootprints(in: layout) : [], relief: relief,
-                        around: theme == nil ? nil : footprint)
+                        around: theme == nil && !dressed ? nil : footprint)
                     guard world.name == "building-\(worldKey)" else { return }
                     world.children.removeAll()
                     // The whole starter can arrive in one frame. Its terrain

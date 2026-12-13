@@ -101,6 +101,8 @@ nonisolated struct TrackBlueprint: Codable, Equatable, Sendable {
     /// Empty world: keep the theme's sky/ground/terrain, skip all the
     /// auto-placed stuff — the kid designs everything. Additive optional.
     var worldEmpty: Bool?
+    /// Explicit terrain dressing is stored separately from theme and scenery.
+    var terrainDressed: Bool? = nil
     /// Optional molded parts and printed markings on a starter. This follows
     /// Save a copy independently of its ID; unknown finishes use stock pieces.
     var trackFinish: String?

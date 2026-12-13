@@ -32,6 +32,21 @@ struct TVTrackDraftTests {
         #expect(draft.undoAddition(model) == false)
     }
 
+    @Test func fullSceneryBoxCanStillSculptAndUndoTerrainOnBack() {
+        let model = TrackBuilderModel()
+        var preset = TrackBlueprint.demo
+        preset.worldTheme = "candy"
+        preset.scenery = Array(repeating: .init(model: "food-cake", x: -10, z: -10, yaw: 0),
+                               count: RaceTuning.maxSceneryItems)
+        model.load(preset: preset)
+        var draft = TVTrackDraft()
+        draft.begin(model)
+        #expect(draft.autoDecorate(model) == 0)
+        #expect(model.terrainDressed && draft.lastIsBatch(model))
+        #expect(draft.undoAddition(model))
+        #expect(model.blueprint == preset)
+    }
+
     @Test func backUndoesInterleavedPlacementsNotOtherEdits() {
         let model = TrackBuilderModel()
         var draft = TVTrackDraft()

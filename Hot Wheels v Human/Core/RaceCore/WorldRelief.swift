@@ -23,13 +23,22 @@ nonisolated struct WorldRelief: Sendable {
 
     private var palette: Palette {
         switch theme {
+        case "candy" where dressed, "snacks" where dressed: .init(0x87BC9D, 0xAED49D, 0xD5DD9B, 0xFFE2AF, 0x64DBD4, 0x4076A3)
+        case "city" where dressed, "town" where dressed, "speedway" where dressed, "construction" where dressed:
+            .init(0x6D895F, 0x9BA779, 0xB6BF83, 0xDECCA0, 0x6DC0C3, 0x327990)
+        case "sunset" where dressed: .init(0xAD754F, 0xD69D64, 0xF5C779, 0xFFDB93, 0x6DAFB9, 0x3F749A)
+        case "spooky" where dressed: .init(0x424E50, 0x677B62, 0x769371, 0xB8B69B, 0x76B6B5, 0x395E76)
         case "winter": .init(0x8DAFCD, 0xACCDE5, 0xD2E2E8, 0xDBEAF1, 0x6DC5D9, 0x4489C1)
         case "pirate": .init(0xD9A954, 0xF4CC75, 0xAED16C, 0xFFE8AD, 0x51D5C8, 0x167FAD)
         case "camp": .init(0x397C60, 0x549855, 0x8ABB69, 0xD8BF77, 0x65CABB, 0x287F9F)
-        default: .init(0x903C2F, 0xCA5E36, 0xEB9451, 0xF4BD66, 0x48B6B0, 0x206D89)
+        case "canyon": .init(0x903C2F, 0xCA5E36, 0xEB9451, 0xF4BD66, 0x48B6B0, 0x206D89)
+        default:
+            dressed ? .init(0x538B66, 0x79AA69, 0xB2C57B, 0xE4CA88, 0x67BEBF, 0x287FA4)
+                : .init(0x903C2F, 0xCA5E36, 0xEB9451, 0xF4BD66, 0x48B6B0, 0x206D89)
         }
     }
 
+    let dressed: Bool
     private let theme: String
     private let bounds: FootprintRect
     private let center, half: Point
@@ -41,14 +50,17 @@ nonisolated struct WorldRelief: Sendable {
     private var terraces: Bool { theme == "canyon" }
     private var lagoon: Bool { theme == "pirate" }
 
-    static func applies(to layout: TrackLayout, theme: String?) -> Bool {
-        layout.trackFinish == WorldCourses.finish
+    static func applies(to layout: TrackLayout, theme: String?, dressed: Bool = false) -> Bool {
+        if dressed, theme != "space" { return !layout.pieces.isEmpty }
+        return layout.trackFinish == WorldCourses.finish
             && ["space", "winter", "pirate", "camp", "canyon"].contains(theme ?? "")
     }
 
-    init?(theme: String, bounds: FootprintRect, layout: TrackLayout, props: [SceneryItem]) {
-        guard Self.applies(to: layout, theme: theme) else { return nil }
+    init?(theme: String, bounds: FootprintRect, layout: TrackLayout,
+          props: [SceneryItem], dressed: Bool = false) {
+        guard Self.applies(to: layout, theme: theme, dressed: dressed) else { return nil }
         self.theme = theme
+        self.dressed = dressed && theme != "space"
         self.bounds = bounds
         self.props = props
         route = layout.lanes
@@ -80,6 +92,13 @@ nonisolated struct WorldRelief: Sendable {
     // A river runs through the infield. A ship or canoe is the anchor of
     // the channel rather than a decoration stranded beside a random stream.
     private var channel: Point {
+        if dressed {
+            // Reserve the longer open shoreline and leave the manufactured
+            // route intact. This also works for tracks that extend off-centre.
+            let east = 45 - bounds.maxX, west = bounds.minX + 45
+            let x = east >= west ? bounds.maxX + 2.5 : bounds.minX - 2.5
+            return Point(simd_clamp(x, -41, 41), center.y)
+        }
         if let item = props.first(where: { $0.model.hasPrefix("pirate-ship") || $0.model == "camp-canoe" }) {
             return Point(item.x, item.z)
         }
@@ -91,6 +110,25 @@ nonisolated struct WorldRelief: Sendable {
     private func riverX(_ z: Float, _ anchor: Point) -> Float {
         let u = z - anchor.y
         return anchor.x + sin(u * 0.83) * 0.84 + u * (theme == "winter" ? -0.34 : 0.26)
+    }
+
+    private var lake: Landform {
+        let z = simd_clamp(center.y + half.y * 0.34, -40, 40)
+        let anchor = channel
+        let x = simd_clamp(riverX(z, anchor) + (anchor.x >= center.x ? 0.85 : -0.85), -41, 41)
+        return Landform(center: [x, z],
+                        radii: [min(3.2, max(1.55, half.x * 0.31)),
+                                min(4.6, max(2.1, half.y * 0.34))],
+                        rise: 0, phase: 0.8)
+    }
+
+    private func naturalDepth(_ p: Point, anchor: Point, basin: Landform) -> Float {
+        let cross = abs(p.x - riverX(p.y, anchor))
+        let bend = simd_length((p - basin.center) / basin.radii)
+        let valley = 0.28 * (1 - simd_smoothstep(0.65, 3.1, cross))
+        let riverbed = 0.21 * (1 - simd_smoothstep(0.24, 0.69, cross))
+        let lakebed = 0.62 * (1 - simd_smoothstep(0.65, 1.10, bend))
+        return max(valley + riverbed, lakebed)
     }
 
     private static func contour(_ theta: Float, _ phase: Float) -> Float {
@@ -184,11 +222,13 @@ nonisolated struct WorldRelief: Sendable {
         }
         for bed in beds { protect(bed, pad: 0.14) }
         for p in props {
-            protect(FootprintRect(minX: p.x, minZ: p.z, maxX: p.x, maxZ: p.z), pad: 0.62)
+            let pad: Float = dressed ? min(1.8, p.visualScale * 0.52) : 0.62
+            protect(FootprintRect(minX: p.x, minZ: p.z, maxX: p.x, maxZ: p.z), pad: pad)
         }
         let stepped = terraces
         let island = lagoon
         let channelOrigin = channel
+        let basin = lake
         let profile: Float =
             switch theme {
             case "canyon", "winter": 1.15
@@ -229,7 +269,9 @@ nonisolated struct WorldRelief: Sendable {
                     let rail =
                         theme == "winter"
                         ? simd_smoothstep(0.07, 0.16, abs(simd_length((p - center) / trainRadius) - 1)) : 1
-                    y += rise * profile * bed * rail * mask[id] * (1 - simd_smoothstep(4.5, 6, gap))
+                    let blend = mask[id] * (1 - simd_smoothstep(4.5, 6, gap))
+                    y += rise * profile * (dressed ? 1.2 : 1) * bed * rail * blend
+                    if dressed { y -= naturalDepth(p, anchor: channelOrigin, basin: basin) * blend }
                 }
                 field.points.append([x, y, z])
                 let v = simd_clamp((p - origin) / extent, Point(repeating: 0.001), Point(repeating: 0.999))
@@ -335,6 +377,14 @@ nonisolated struct WorldRelief: Sendable {
             let p = dot([riverX(z, anchor), z])
             if j == 0 { stream.move(to: p) } else { stream.addLine(to: p) }
         }
+        if dressed {
+            let basin = lake
+            fill(contour(basin, 1.13), ink.shore)
+            fill(contour(basin, 1.04), ink.shallows)
+            fill(contour(basin, 0.87), ink.deep)
+            stroke(contour(basin, 0.99), 0.045, 0xE7FFFF, 0.55)
+            stroke(stream, 4.6, ink.slope, 0.30)
+        }
         let width: Float = isle ? 1.75 : (theme == "winter" ? 1.23 : 0.83)
         stroke(stream, width + 0.65, ink.shore)
         stroke(stream, width + 0.35, 0xFFFADC, 0.70)
@@ -346,6 +396,7 @@ nonisolated struct WorldRelief: Sendable {
 
         // Reproducible surface details: ripple pairs, glints, chips of rock,
         // or meadow tufts. Not extra scene nodes.
+        let basin = lake
         var seed: UInt32 = 31337
         func random() -> Float {
             seed = seed &* 1_664_525 &+ 1_013_904_223
@@ -356,7 +407,8 @@ nonisolated struct WorldRelief: Sendable {
             let length: Float = 0.05 + random() * 0.17
             let path = CGMutablePath()
             path.move(to: dot(p))
-            if isle || abs(p.x - riverX(p.y, anchor)) < 0.41 || stepped || theme == "winter" {
+            let inLake = dressed && simd_length((p - basin.center) / basin.radii) < 0.91
+            if isle || inLake || abs(p.x - riverX(p.y, anchor)) < 0.41 || stepped || theme == "winter" {
                 path.addLine(to: dot(p + [length, 0]))
                 if length > 0.16 {
                     path.move(to: dot(p + [0.1, 0.066]))

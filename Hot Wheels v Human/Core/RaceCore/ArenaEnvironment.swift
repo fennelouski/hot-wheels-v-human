@@ -989,7 +989,7 @@ enum ArenaEnvironment {
         var field: WorldRelief.Surface?
         if !groundless {
             let ground: ModelEntity
-            if let relief, !empty {
+            if let relief, !empty || relief.dressed {
                 field = await Task.detached(priority: .userInitiated) {
                     relief.bake(flat: flatZone, mounds: mounds)
                 }.value

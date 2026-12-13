@@ -245,7 +245,10 @@ final class RaceSession {
         scenery = blueprint.scenery ?? []
         worldEmpty = blueprint.worldEmpty ?? false
         let layout = TrackLayoutSolver.solve(blueprint)
-        landscapeStart = !worldEmpty && WorldRelief.applies(to: layout, theme: worldTheme)
+        let dressed = blueprint.terrainDressed == true
+        let resolvedTheme = ArenaEnvironment.theme(named: blueprint.worldTheme, for: blueprint.trackId).name
+        landscapeStart = (dressed || !worldEmpty)
+            && WorldRelief.applies(to: layout, theme: resolvedTheme, dressed: dressed)
         // Truss legs are intentionally non-colliding. The usual raycast
         // cannot see them between the default chase position and the flag.
         let flag = layout.exitPosition
@@ -280,8 +283,7 @@ final class RaceSession {
                 scenery: scenery, empty: blueprint.worldEmpty ?? false,
                 tunnels: tunnels,
                 relief: trackFootprint.flatMap { WorldRelief(
-                    theme: ArenaEnvironment.theme(named: blueprint.worldTheme, for: blueprint.trackId).name,
-                    bounds: $0, layout: layout, props: scenery) },
+                    theme: resolvedTheme, bounds: $0, layout: layout, props: scenery, dressed: dressed) },
                 around: trackFootprint)
             try checkRun(runID)
             holder.children.removeAll()

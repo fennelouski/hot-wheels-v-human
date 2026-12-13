@@ -9,7 +9,7 @@ struct TVTrackDraft {
     private enum Addition: Equatable {
         case road(endingAtCount: Int)
         case decoration(UUID)
-        case generated(lastID: UUID)
+        case generated(batchID: UUID)
     }
 
     private var additions: [Addition] = []
@@ -62,22 +62,23 @@ struct TVTrackDraft {
     }
 
     mutating func autoDecorate(_ model: TrackBuilderModel) -> Int {
+        let prior = model.lastAutoDecorationID
         let count = model.autoDecorate()
-        if count > 0, let last = model.decorationChoices.last {
-            additions.append(.generated(lastID: last.id))
+        if let batch = model.lastAutoDecorationID, batch != prior {
+            additions.append(.generated(batchID: batch))
         }
         return count
     }
 
     func lastIsBatch(_ model: TrackBuilderModel) -> Bool {
         guard case .generated(let lastID) = additions.last,
-              model.decorationChoices.last?.id == lastID else { return false }
+              model.lastAutoDecorationID == lastID else { return false }
         return model.canUndoAutoDecoration
     }
 
     mutating func undoBatch(_ model: TrackBuilderModel) {
-        guard let id = model.decorationChoices.last?.id, model.undoAutoDecoration() else { return }
-        additions.removeAll { $0 == .generated(lastID: id) }
+        guard let id = model.lastAutoDecorationID, model.undoAutoDecoration() else { return }
+        additions.removeAll { $0 == .generated(batchID: id) }
     }
 
     // Manual removals remain available for editing an existing track. Retire
@@ -102,7 +103,7 @@ struct TVTrackDraft {
         case .generated(let lastID):
             // Never undo across a subsequent hand edit to a generated item.
             // Retire the stale action instead of silently deleting another.
-            if model.decorationChoices.last?.id == lastID { model.undoAutoDecoration() }
+            if model.lastAutoDecorationID == lastID { model.undoAutoDecoration() }
         case .road(let count):
             guard model.types.count == count else { return false }
             model.removeLast() // A portal pair is a single edit.

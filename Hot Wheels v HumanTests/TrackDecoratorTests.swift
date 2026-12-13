@@ -101,6 +101,41 @@ struct TrackDecoratorTests {
         #expect(!model.canUndoAutoDecoration)
     }
 
+    @Test func sculptedTerrainRisesAndFallsWithoutChangingTheRoadway() throws {
+        let model = TrackBuilderModel()
+        let candy = try #require(WorldCourses.starter(for: "candy")?.blueprint)
+        model.load(preset: candy)
+        model.toggleWorldEmpty() // no ambient scenery, but the explicit terrain still applies
+        let before = model.blueprint
+        #expect(model.autoDecorate() > 0)
+        let after = model.blueprint
+        #expect(after.terrainDressed == true && after.worldEmpty == true)
+        #expect(after.segments == before.segments)
+        let saved = try JSONDecoder().decode(TrackBlueprint.self, from: JSONEncoder().encode(after))
+        #expect(saved == after)
+        let layout = TrackLayoutSolver.solve(saved)
+        let rects = layout.pieces.map(\.worldFootprint)
+        let bounds = try #require(rects.first.map { _ in FootprintRect(
+            minX: rects.map(\.minX).min()!, minZ: rects.map(\.minZ).min()!,
+            maxX: rects.map(\.maxX).max()!, maxZ: rects.map(\.maxZ).max()!) })
+        let relief = try #require(WorldRelief(theme: "candy", bounds: bounds,
+                                            layout: layout, props: saved.scenery ?? [], dressed: true))
+        let flat = FootprintRect(minX: bounds.minX - 6, minZ: bounds.minZ - 6,
+                                 maxX: bounds.maxX + 6, maxZ: bounds.maxZ + 6)
+        let field = relief.bake(flat: flat, mounds: [])
+        #expect(field.ink != nil)
+        #expect(field.points.contains { $0.y < -0.18 })
+        #expect(field.points.contains {
+            $0.y > 0.35 && $0.x > flat.minX && $0.x < flat.maxX && $0.z > flat.minZ && $0.z < flat.maxZ
+        })
+        #expect((layout.lanes.left + layout.lanes.right).allSatisfy { abs(field.height($0.x, $0.z)) < 0.001 })
+        #expect((saved.scenery ?? []).allSatisfy { abs(field.height($0.x, $0.z)) < 0.001 })
+        #expect(model.autoDecorate() == 0)
+        #expect(model.undoAutoDecoration() && model.blueprint == before)
+        model.load(preset: saved)
+        #expect(model.autoDecorate() == 0 && model.blueprint == after)
+    }
+
     @Test func legacyPropsDecodeUnscaledAndDressedPropsRenderAtTheirSavedSize() async throws {
         let legacy = Data(#"{"model":"food-cake","x":0,"z":0,"yaw":0}"#.utf8)
         let decoded = try JSONDecoder().decode(SceneryItem.self, from: legacy)
