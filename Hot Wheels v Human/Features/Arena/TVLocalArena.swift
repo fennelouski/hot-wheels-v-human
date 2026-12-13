@@ -212,7 +212,8 @@ struct TVLocalArena: View {
                 .font(.system(size: 21, weight: .bold, design: .rounded))
                 HStack(spacing: 8) {
                     Image(systemName: firing ? "flame.fill" : "bolt.fill")
-                    Text(firing ? "Stop boost" : meter > 0 ? "Boost" : "Charging")
+                    Text(firing ? "Stop" : meter > 0 ? "Boost" : "Charging")
+                        .minimumScaleFactor(0.85)
                     Spacer(minLength: 4)
                     Text("\(BoostButtonView.percent(meter))%").monospacedDigit()
                 }
