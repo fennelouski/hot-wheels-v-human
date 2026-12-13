@@ -2,6 +2,12 @@ import Foundation
 import Observation
 import SwiftUI
 
+#if os(tvOS)
+nonisolated enum TVChaseFraming: String, CaseIterable, Sendable {
+    case followMyCar, allRacers
+}
+#endif
+
 @MainActor @Observable
 final class GamePreferences {
     static let shared = GamePreferences(defaults: HWTestSession.defaults)
@@ -9,8 +15,22 @@ final class GamePreferences {
     var animationsEnabled: Bool { didSet { defaults.set(animationsEnabled, forKey: "game.animations") } }
     var hapticsEnabled: Bool { didSet { defaults.set(hapticsEnabled, forKey: "game.haptics") } }
 
+    #if os(tvOS)
+    var tvChaseFraming: TVChaseFraming {
+        didSet { defaults.set(tvChaseFraming.rawValue, forKey: "game.tv.chaseFraming") }
+    }
+    var tvWideRaceMarkers: Bool {
+        didSet { defaults.set(tvWideRaceMarkers, forKey: "game.tv.wideRaceMarkers") }
+    }
+    #endif
+
     init(defaults: UserDefaults) {
         self.defaults = defaults
+        #if os(tvOS)
+        tvChaseFraming = defaults.string(forKey: "game.tv.chaseFraming")
+            .flatMap(TVChaseFraming.init(rawValue:)) ?? .followMyCar
+        tvWideRaceMarkers = Self.savedBool("game.tv.wideRaceMarkers", in: defaults, fallback: true)
+        #endif
         animationsEnabled = Self.savedBool("game.animations", in: defaults, fallback: true)
         hapticsEnabled = Self.savedBool("game.haptics", in: defaults, fallback: true)
     }
