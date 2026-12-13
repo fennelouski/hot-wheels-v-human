@@ -60,7 +60,7 @@ final class TVRaceInput {
     func command(_ source: TVBoostState.Source, seat: Int, pressed: Bool = true) {
         guard players.indices.contains(seat) else { return }
         let player = players[seat]
-        let armed = player.phase == .racing && (player.myCar?.boostMeter ?? 0) >= 1
+        let armed = player.canBoost
         guard let start = boost.change(source, seat: seat, pressed: pressed, armed: armed) else { return }
         if start { player.beginBoost() } else { player.endBoost() }
     }
@@ -174,7 +174,7 @@ struct TVLocalArena: View {
 
     private func boostButton(_ seat: Int, meter: Float) -> some View {
         let firing = input.boost.seats[seat] != nil
-        let percentage = Int(min(max(meter, 0), 2) * 100)
+        let percentage = BoostButtonView.percent(meter)
         let pad = input.pads[seat] != nil
         return Button {
             input.command(.remote, seat: seat)
@@ -182,7 +182,7 @@ struct TVLocalArena: View {
             VStack(spacing: 5) {
                 HStack(spacing: 10) {
                     Image(systemName: firing ? "flame.fill" : "bolt.fill")
-                    Text(firing ? "Stop boost" : meter >= 1 ? "Boost!" : "Charging")
+                    Text(firing ? "Stop boost" : meter > 0 ? "Boost!" : "Charging")
                     Spacer(minLength: 4)
                     Text("\(percentage)%").monospacedDigit()
                 }

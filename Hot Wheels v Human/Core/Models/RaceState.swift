@@ -23,7 +23,7 @@ nonisolated struct CarSnapshot: Codable, Equatable, Sendable {
     var playerID: UUID
     var progress: Float        // 0…1 along the whole race distance
     var speed: Float           // m/s
-    var boostMeter: Float      // 0…2 (1 = armed, above = overcharged)
+    var boostMeter: Float      // 0…2 (1 = full power, above = longer burn)
     var livesLeft: Int
     var lane: Int              // 0 = left, 1 = right
     /// Host seconds since crossing the timing beam; nil while staging.

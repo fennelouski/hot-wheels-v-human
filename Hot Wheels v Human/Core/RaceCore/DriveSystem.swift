@@ -79,6 +79,23 @@ struct DriveSystem: System {
 
     // MARK: Boost
 
+    /// A controller heartbeat refreshes a hold; only the first packet
+    /// chooses the power. A full bottle is maximum thrust, not a minimum.
+    @discardableResult
+    static func requestBoost(_ state: inout CarComponent, phase: RacePhase,
+                             computer: Bool = false) -> Bool {
+        guard phase == .racing, state.livesLeft > 0, !state.finished,
+              AIRoster.playerIDs.contains(state.playerID) == computer,
+              state.boostMeter.isFinite, state.boostMeter > 0 else { return false }
+        if !state.boosting {
+            state.boostPower = min(1, state.boostMeter)
+            state.boostSeconds = 0
+            state.boosting = true
+        }
+        state.boostHoldGrace = RaceTuning.boostHoldGrace
+        return true
+    }
+
     /// Charge / burn / release, one frame. Returns the boost acceleration
     /// to add this frame, m/s² (0 when not boosting). Pure — both drive
     /// modes call it, so the meter behaves identically on rails and in chaos.
@@ -86,6 +103,9 @@ struct DriveSystem: System {
         state.boostHoldGrace = max(0, state.boostHoldGrace - dt)
 
         guard state.boosting else {
+            // Make exhaustion visible to the 10 Hz controller and let its
+            // last held packets expire before we begin charging again.
+            if state.boostMeter == 0, state.boostHoldGrace > 0 { return 0 }
             // Overcharge past 1 at half rate — waiting is the trade.
             let rate = state.boostMeter < 1 ? 1 : RaceTuning.boostOverchargeRate
             state.boostMeter = min(RaceTuning.boostMaxCharge,
@@ -93,11 +113,14 @@ struct DriveSystem: System {
             return 0
         }
 
-        state.boostMeter = max(0, state.boostMeter - dt / RaceTuning.boostDrainTime)
-        state.boostSeconds += dt
+        // A near-empty bottle must not buy a whole slow frame of thrust.
+        let burn = min(dt, state.boostMeter * RaceTuning.boostDrainTime)
+        state.boostMeter = burn < dt ? 0 : max(0, state.boostMeter - burn / RaceTuning.boostDrainTime)
+        state.boostSeconds += burn
         // Thrust builds over the hold: a stab kicks, a long hold pulls.
         let ramp = 0.5 + 0.5 * min(1, state.boostSeconds / RaceTuning.boostRampTime)
-        let accel = (RaceTuning.boostAccel[state.design.chassis] ?? 0) * ramp
+        let fraction = dt > 0 ? burn / dt : 0
+        let accel = (RaceTuning.boostAccel[state.design.chassis] ?? 0) * ramp * state.boostPower * fraction
 
         let owed = state.boostSeconds < RaceTuning.boostMinDuration
         if state.boostMeter <= 0 || (state.boostHoldGrace <= 0 && !owed) {
@@ -170,7 +193,11 @@ struct DriveSystem: System {
         accel -= chassis.dragCoefficient * follow.speed * follow.speed / chassis.mass
         // Boost pushes even in the air and inside a loop — it's the one
         // thing the kid controls, so it always does something.
-        accel += Self.stepBoost(&state, dt: dt)
+        // Rolling rows cannot accelerate until their timing beam. Start
+        // charging there too so no usable boost is wasted on the grid.
+        if follow.traffic == nil || follow.traffic?.timing.start != nil {
+            accel += Self.stepBoost(&state, dt: dt)
+        }
         follow.speed += accel * dt
         if follow.airborne {
             // Never negative: a steep climb's drag can out-pull the drive

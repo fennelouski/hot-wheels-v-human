@@ -143,7 +143,7 @@ struct SpatialRaceTable: View {
                                 model.beginBoost()
                                 boostTask = Task { try? await Task.sleep(for: .milliseconds(350)); model.endBoost() }
                             }.buttonStyle(.borderedProminent).tint(.orange)
-                                .disabled(rig.coordinator.session.phase != .racing || car.boostMeter < 1)
+                                .disabled(!model.canBoost)
                                 .accessibilityIdentifier("race-boost")
                             ProgressView(value: Double(min(max(car.boostMeter, 0), 2)), total: 2).frame(width: 140)
                         }

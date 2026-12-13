@@ -531,13 +531,13 @@ final class TVRemoteUITests: XCTestCase {
     }
 
     func testTV08BoostChargesAndTogglesWithSelectAndPlayPause() throws {
-        let app = launch(["--stress-track"])
+        let app = launch(["--preset-track", "6"])
         let boost = app.buttons["race-boost"].firstMatch
         try focus(boost, in: app)
-        try expect("The real boost meter must charge to at least 100 percent during the race", timeout: 25, in: app) {
-            boost.exists && boostPercent(boost) >= 100
+        try expect("Partial boost must be available before a full charge", timeout: 25, in: app) {
+            boost.exists && (25...85).contains(boostPercent(boost))
         }
-        try focus(boost, in: app)
+        XCTAssertTrue((25...85).contains(boostPercent(boost)))
         XCUIRemote.shared.press(.select)
         try expect("Select must start a held remote boost", in: app) { boost.exists && boost.label == "Stop boost" }
         let charged = boostPercent(boost)

@@ -371,7 +371,7 @@ nonisolated enum RaceTuning {
 
     // MARK: Boost
 
-    /// Boost is HELD, not tapped: the meter charges to 1 (armed), keeps
+    /// Boost is HELD, not tapped: the meter charges to 1 (full power), keeps
     /// charging to 2 at half rate (overcharge — waiting pays), and burns
     /// down while the button is down. Sustained thrust, not an impulse, so
     /// the length of the hold is the skill.
@@ -387,7 +387,7 @@ nonisolated enum RaceTuning {
         .balancedFormula: 5.5,
         .superlightDrift: 3.5,
     ]
-    /// Seconds for the meter to charge 0 → 1 (armed).
+    /// Seconds for the meter to charge 0 → 1 (full power).
     static let boostChargeTime: Float = 8
     /// Overcharge ceiling — 2 = two full bottles' worth of burn time.
     static let boostMaxCharge: Float = 2
@@ -396,7 +396,7 @@ nonisolated enum RaceTuning {
     static let boostOverchargeRate: Float = 0.5
     /// Seconds of burn one full meter buys — the depletion rate.
     static let boostDrainTime: Float = 2.5
-    /// A tap always burns at least this long, so a stab of the button is
+    /// A tap burns this long if enough charge remains, so a stab of the button is
     /// still a real (small) boost rather than a single-frame nothing.
     static let boostMinDuration: Float = 0.5
     /// Thrust ramps from half to full over this long: hold longer,

@@ -291,7 +291,7 @@ struct ReactionCamButton: View {
     }
 }
 
-/// The NOS bottle gauge: a 270° dial reading 0–200%, armed at 100%, red
+/// The NOS bottle gauge: a 270° dial reading 0–200%, full power at 100%, red
 /// overcharge zone above it. THE button — press and HOLD to burn, the
 /// needle drops while you hold, the dial shakes and thumps as it fires.
 struct BoostButtonView: View {
@@ -312,7 +312,13 @@ struct BoostButtonView: View {
     private static let sweep: CGFloat = 0.75          // 270° of dial
     private static let ring: CGFloat = 14
 
-    private var armed: Bool { meter >= 1 }
+    /// Never show “0%” while a small positive charge is usable.
+    static func percent(_ charge: Float) -> Int {
+        guard charge.isFinite, charge > 0 else { return 0 }
+        return max(1, Int(min(charge, RaceTuning.boostMaxCharge) * 100))
+    }
+
+    private var armed: Bool { meter > 0 }
     private var firing: Bool { pressed && armedAtPress && meter > 0 }
     /// 0…1 across the whole 0–200% dial.
     private var dial: CGFloat { CGFloat(min(max(meter, 0), 2) / 2) }
@@ -328,7 +334,7 @@ struct BoostButtonView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(pressed ? "STOP BOOST" : armed ? "BOOST!" : "CHARGING")
                         .font(.system(size: 25, weight: .black, design: .rounded))
-                    Text("\(Int(min(max(meter, 0), 2) * 100))%")
+                    Text("\(Self.percent(meter))%")
                         .font(.system(size: 22, weight: .bold, design: .monospaced))
                 }
             }
@@ -336,7 +342,7 @@ struct BoostButtonView: View {
         }
         .buttonStyle(TVWorkshopButtonStyle(selected: pressed))
         .accessibilityLabel(pressed ? "Stop boost" : "Boost")
-        .accessibilityValue("\(Int(min(max(meter, 0), 2) * 100)) percent")
+        .accessibilityValue("\(Self.percent(meter)) percent")
         .accessibilityHint("Press Select or Play Pause to start. Press again to stop.")
         .accessibilityIdentifier("race-boost")
         .onPlayPauseCommand { toggleRemoteBoost() }
@@ -365,7 +371,7 @@ struct BoostButtonView: View {
                     guard !pressed else { return }
                     pressed = true
                     armedAtPress = armed
-                    begin()
+                    if armedAtPress { begin() }
                 }
                 .onEnded { _ in
                     pressed = false
@@ -373,6 +379,12 @@ struct BoostButtonView: View {
                 }
         )
         #endif
+        .onChange(of: meter) { _, value in
+            if value <= 0 && armedAtPress {
+                armedAtPress = false
+                end()
+            }
+        }
         // A cancelled gesture (view swapped out mid-hold, phase change) never
         // delivers onEnded — without this the heartbeat runs forever.
         .onDisappear {
@@ -387,10 +399,9 @@ struct BoostButtonView: View {
             }
         }
         #if !os(tvOS)
-        // A thump per tick while it burns, plus one clunk the moment it arms
-        // (rising edge only — the meter crosses 1 downward on every burn).
+        // Keep the special full-power haptic distinct from early availability.
         .sensoryFeedback(.impact(weight: .medium, intensity: 0.8), trigger: bump) { _, _ in preferences.permitsHaptics }
-        .sensoryFeedback(trigger: armed) { was, now in
+        .sensoryFeedback(trigger: meter >= 1) { was, now in
             preferences.permitsHaptics && was == false && now ? .impact(weight: .heavy) : nil
         }
         #endif
@@ -436,7 +447,7 @@ struct BoostButtonView: View {
                                ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true)
                                : .default,
                                value: armed)
-                Text("\(Int(min(max(meter, 0), 2) * 100))%")
+                Text("\(Self.percent(meter))%")
                     .font(.system(size: 22, weight: .black, design: .monospaced))
                     .foregroundStyle(meter > 1 ? .red : .white.opacity(0.85))
                     .contentTransition(.numericText())

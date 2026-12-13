@@ -21,11 +21,13 @@ struct CarComponent: Component {
     let playerID: UUID
     let design: CarDesign
     var livesLeft: Int
-    /// 0…`RaceTuning.boostMaxCharge`; 1 = armed, above 1 = overcharged.
+    /// 0…`RaceTuning.boostMaxCharge`; 1 = full power, above 1 = longer burn.
     var boostMeter: Float = 0
     /// Is the boost currently burning? (Started by `RaceSession.requestBoost`,
     /// run down by `DriveSystem.stepBoost`.)
     var boosting: Bool = false
+    /// Starting charge caps the whole burn. Heartbeats only extend the hold.
+    var boostPower: Float = 1
     /// How long the current burn has run — drives the thrust ramp.
     var boostSeconds: Float = 0
     /// Counts down from `RaceTuning.boostHoldGrace` on every boost packet;

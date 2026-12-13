@@ -546,11 +546,11 @@ final class RaceSession {
                 car.components.set(paced)
             }
 
-            // AI boost decision — same meter rules as humans, fair by design.
+            // Bots deliberately save for full power; people can spend early.
             // Once it commits, it holds the button down until the bottle
             // runs dry, exactly like a kid who found the fun part.
             if racers[i].isAI, racers[i].boosting {
-                requestBoost(playerID: racers[i].id)
+                requestBoost(playerID: racers[i].id, computer: true)
             } else if racers[i].isAI, racers[i].boostMeter >= 1,
                let difficulty = config.aiDifficulty {
                 let upcoming = Array(pieceTypes[min(piece + 1, pieceTypes.count)...])
@@ -559,7 +559,7 @@ final class RaceSession {
                     previous: piece > 0 ? pieceTypes[piece - 1] : nil,
                     current: piece < pieceTypes.count ? pieceTypes[piece] : nil,
                     upcoming: upcoming, dt: Float(dt), rng: &aiRNG) {
-                    requestBoost(playerID: racers[i].id)
+                    requestBoost(playerID: racers[i].id, computer: true)
                 }
             }
         }
@@ -659,19 +659,16 @@ final class RaceSession {
         return false
     }
 
-    /// "The boost button is down." The controller repeats this ~15 Hz while
-    /// held; each call refreshes the hold window, and the first one with an
-    /// armed meter starts the burn (server-side validation lives here so the
-    /// networked path can reuse it). Idempotent on purpose — repeats are the
-    /// hold signal, and a lost release packet just times the burn out.
+    /// Network and local player controls must never operate a CPU car.
     func requestBoost(playerID: UUID) {
-        guard let car = racers.first(where: { $0.id == playerID })?.entity,
-              var state = car.components[CarComponent.self] else { return }
-        state.boostHoldGrace = RaceTuning.boostHoldGrace
-        if !state.boosting, state.boostMeter >= 1 {
-            state.boosting = true
-            state.boostSeconds = 0
-        }
+        requestBoost(playerID: playerID, computer: false)
+    }
+
+    private func requestBoost(playerID: UUID, computer: Bool) {
+        guard let racer = racers.first(where: { $0.id == playerID }),
+              !racer.isOut, racer.finishTime == nil, let car = racer.entity,
+              var state = car.components[CarComponent.self],
+              DriveSystem.requestBoost(&state, phase: phase, computer: computer) else { return }
         car.components.set(state)
     }
 

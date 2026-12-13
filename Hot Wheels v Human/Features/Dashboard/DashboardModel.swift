@@ -35,6 +35,11 @@ final class DashboardModel {
     }
     var phase: RacePhase { snapshot?.phase ?? .lobby }
 
+    var canBoost: Bool {
+        guard started, phase == .racing, let car = myCar else { return false }
+        return car.livesLeft > 0 && car.finishTime == nil && car.boostMeter.isFinite && car.boostMeter > 0
+    }
+
     func start() {
         guard !started else { return }
         started = true
@@ -129,14 +134,16 @@ final class DashboardModel {
     /// "still holding" over the unreliable channel. The host burns the meter
     /// for `RaceTuning.boostHoldGrace` past the last packet, so drops cost a
     /// few milliseconds of thrust and a lost release can't strand the burn.
-    /// The host also owns the "is the meter armed?" call — we just report the
-    /// finger.
+    /// The host revalidates charge and owns actual thrust. Send the first
+    /// packet synchronously so even a tap shorter than one heartbeat works.
     func beginBoost() {
-        guard boostHold == nil else { return }
+        guard boostHold == nil, canBoost else { return }
+        transport.send(.boost(playerID: player.id, token: UUID()), reliably: false)
         boostHold = Task { @MainActor [weak self] in
-            while !Task.isCancelled, let self {
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(66)) } catch { return }
+                guard let self, canBoost else { return }
                 transport.send(.boost(playerID: player.id, token: UUID()), reliably: false)
-                try? await Task.sleep(for: .milliseconds(66))
             }
         }
     }
@@ -154,6 +161,7 @@ final class DashboardModel {
         case .message(.raceSnapshot(let snap)):
             if snap.phase != .results { sharedRace = nil }
             snapshot = snap
+            if !canBoost { endBoost() }
             if let mode = snap.trackVisibility { trackVisibility = mode }
         case .message(.raceEvent(let raceEvent)):
             lastEvent = raceEvent
