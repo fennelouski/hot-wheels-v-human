@@ -43,7 +43,7 @@ struct TVTrackDraftTests {
         draft.begin(model)
         #expect(draft.autoDecorate(model) == 0)
         #expect(model.terrainDressed && draft.lastIsBatch(model))
-        #expect(draft.undoAddition(model))
+        #expect(draft.undoAddition(model) == true)
         #expect(model.blueprint == preset)
     }
 
