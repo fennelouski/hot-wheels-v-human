@@ -68,6 +68,7 @@ struct ArenaView: View {
     @State private var camNudge = CameraNudge()
     @State private var cameraPeekEnabled = false
     #if os(tvOS)
+    @State private var markers = TVWideRaceMarkers()
     @FocusState private var cameraPeekFocused: Bool
     @FocusState private var radioFocused: Bool
     @Environment(\.raceRadioExpanded) private var radioExpanded
@@ -114,6 +115,10 @@ struct ArenaView: View {
                 let feed = reactionFeed
                 let audio = arenaAudio
                 let nudge = camNudge
+                #if os(tvOS)
+                let pins = markers
+                let preferences = GamePreferences.shared
+                #endif
                 let coord = coordinator
                 var smoothed = SIMD3<Float>(0, 2.2, -3)
                 var loopBias: Float = 0   // 0 = chase from behind, 1 = 3/4 side (loops)
@@ -146,6 +151,11 @@ struct ArenaView: View {
                     // cars, because the finish is where the loser falls apart
                     // and the cockpit points the other way.
                     let atTheFlag = session.phase == .results
+                    #if os(tvOS)
+                    if !GameEffectsPolicy.shared.motionEnabled || coordinator.driverView || session.phase != .racing {
+                        pins.hide()
+                    }
+                    #endif
                     if !GameEffectsPolicy.shared.motionEnabled {
                         session.revealCar()
                         if cameraEntity.parent !== root { root.addChild(cameraEntity) }
@@ -204,6 +214,9 @@ struct ArenaView: View {
                         $0.entity.flatMap { $0.isEnabled ? $0.position(relativeTo: nil) : nil }
                     }
                     guard !positions.isEmpty else {
+                        #if os(tvOS)
+                        pins.hide()
+                        #endif
                         // No car yet: slowly circle the current showcase track
                         // (or the default box) so the lobby has a living backdrop.
                         idleAngle += Float(event.deltaTime) * RaceTuning.lobbyCamSpin
@@ -221,9 +234,23 @@ struct ArenaView: View {
                                           relativeTo: nil)
                         return
                     }
-                    let mid = positions.reduce(SIMD3<Float>.zero, +) / Float(positions.count)
-                    let spread = positions.map { simd_length($0 - mid) }.max() ?? 0
+                    let pack = positions.reduce(SIMD3<Float>.zero, +) / Float(positions.count)
+                    let spread = positions.map { simd_length($0 - pack) }.max() ?? 0
                     var distance = max(1.6, spread * 2.2)
+                    #if os(tvOS)
+                    // Never quietly designate an AI car as the player's car.
+                    let subjectToFollow = session.racers.first(where: { !$0.isAI }).flatMap { racer -> SIMD3<Float>? in
+                        guard !racer.isOut, racer.finishTime == nil, !atTheFlag, let car = racer.entity,
+                              car.isEnabled else { return nil }
+                        return car.position(relativeTo: nil)
+                    }
+                    let shot = TVChaseFrame(pack: pack, distance: distance, subject: subjectToFollow,
+                                            framing: preferences.tvChaseFraming)
+                    let mid = shot.center
+                    distance = shot.distance
+                    #else
+                    let mid = pack
+                    #endif
                     if atTheFlag { distance *= RaceTuning.finishCamZoom }
                     // 0.4 keeps the horizon + sky dome in the top of the
                     // frame (0.65 looked straight down at the play mat).
@@ -239,6 +266,11 @@ struct ArenaView: View {
                     var nearLoop = false
                     var focus = mid
                     for racer in session.racers {
+                        #if os(tvOS)
+                        // A distant opponent entering a loop must not drag the
+                        // shot off the player (or off the pack in wide mode).
+                        if shot.wide >= 1 && (shot.follow == 0 || racer.id != hero?.id) { continue }
+                        #endif
                         guard let e = racer.entity, e.isEnabled,
                               let f = e.components[LaneFollowComponent.self],
                               let ring = f.loopRanges.first(where: {
@@ -248,6 +280,11 @@ struct ArenaView: View {
                         let entry = max(0, ring.lowerBound - 1)
                         if f.laterals.indices.contains(entry) { loopSide = f.laterals[entry] }
                         focus = RaceTuning.loopFocus(f.waypoints, range: ring, index: f.nextIndex, pack: mid)
+                        #if os(tvOS)
+                        if shot.follow == 0 || racer.id != hero?.id {
+                            focus += (mid - focus) * shot.wide
+                        }
+                        #endif
                         nearLoop = true
                         break
                     }
@@ -346,8 +383,24 @@ struct ArenaView: View {
                             aim -= right / length * distance * RaceTuning.finishCamSideBias
                         }
                     }
+                    #if os(tvOS)
+                    // A rapidly stretching field can outrun the eased camera,
+                    // especially while pulling out of the cockpit.
+                    if preferences.tvChaseFraming == .allRacers && shot.wide > 0 && !atTheFlag {
+                        smoothed = TVChaseFrame.fittingField(positions, eye: smoothed, aim: aim,
+                            tanHalfFov: tan(cameraEntity.camera.fieldOfViewInDegrees * .pi / 360))
+                    }
+                    #endif
                     session.revealCar(from: smoothed, at: subject)
                     cameraEntity.look(at: aim, from: smoothed, relativeTo: nil)
+                    #if os(tvOS)
+                    let strength = TVChaseFrame.markerStrength(
+                        framing: preferences.tvChaseFraming,
+                        markers: preferences.tvWideRaceMarkers && !coordinator.driverView,
+                        phase: session.phase, count: positions.count, distance: distance,
+                        eye: simd_distance(smoothed, mid))
+                    pins.update(session.racers, camera: cameraEntity, strength: strength)
+                    #endif
                 }
 
                 coordinator.attach(root: root)
@@ -389,6 +442,9 @@ struct ArenaView: View {
             // The scene runs edge to edge (under the status bar, out to the
             // TV's overscan); everything below stays inside the safe area.
             .ignoresSafeArea()
+            #if os(tvOS)
+            TVRacePinOverlay(markers: markers)
+            #endif
             ArenaHUDView(session: coordinator.session,
                          mobileHost: mobileHost,
                          seriesLabel: coordinator.raceCount > 1
@@ -397,6 +453,9 @@ struct ArenaView: View {
                          // Lift the race clock over the dash when it's up.
                          bottomInset: showsRaceRadio
                              && coordinator.session.phase != .results ? 110 : 0)
+            #if os(tvOS)
+                .environment(markers)
+            #endif
 
             #if os(tvOS)
             if [.countdown, .racing, .paused].contains(coordinator.session.phase), let hero {

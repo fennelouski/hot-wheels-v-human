@@ -54,7 +54,16 @@ struct ArenaHUDView: View {
                             .font(.system(.caption, design: .rounded, weight: .bold))
                             .padding(8).frame(maxWidth: 148)
                             .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 12))
-                        } else { racerBanner(racer) }
+                        } else {
+                            racerBanner(racer)
+                            #if os(tvOS)
+                                .overlay(alignment: .topLeading) {
+                                    if let seat = session.racers.firstIndex(where: { $0.id == racer.id }) {
+                                        TVRacerKey(seat: seat)
+                                    }
+                                }
+                            #endif
+                        }
                     }
                 }
                 #if os(tvOS)

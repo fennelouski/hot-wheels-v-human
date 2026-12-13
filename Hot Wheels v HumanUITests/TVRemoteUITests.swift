@@ -1049,6 +1049,64 @@ final class TVRemoteUITests: XCTestCase {
         return app
     }
 
+    private func startTVFourCarGrid(_ app: XCUIApplication) throws {
+        try select(app.buttons["launch-race-day"], in: app)
+        try select(app.buttons["tv-grid-track-next"], in: app)
+        try select(app.buttons["tv-grid-robots-3"], in: app)
+        try select(app.buttons["tv-grid-skill-hard"], in: app)
+        try select(app.buttons["tv-grid-start"], in: app)
+        let boost = app.buttons["race-boost"].firstMatch
+        try require(boost.waitForExistence(timeout: 45), "Start the four-car race", in: app)
+    }
+
+    func testTVDefaultFollowMyCarIsUnclutteredOnTheSameFourCarGrid() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        try startTVFourCarGrid(app)
+        let boost = app.buttons["race-boost"].firstMatch
+        try focus(boost, in: app)
+        settle(11)
+        XCTAssertTrue(boost.hasFocus)
+        XCTAssertFalse(app.descendants(matching: .any)["race-field-markers"].firstMatch.exists)
+        screenshot("TV default chase - follow")
+        try leaveRace(in: app)
+        XCTAssertTrue(app.buttons["tv-grid-start"].waitForExistence(timeout: 8))
+    }
+
+    func testTVWideFieldMarkersFollowTheActualRaceAndNeverTakeFocus() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        try select(app.buttons["launch-settings"], in: app)
+        XCTAssertTrue(app.buttons["game-setting-followMyCar"].isSelected)
+        try select(app.buttons["game-setting-allRacers"], in: app)
+        XCTAssertEqual(app.buttons["game-setting-wide-markers"].value as? String, "On")
+        XCUIRemote.shared.press(.menu)
+        try startTVFourCarGrid(app)
+        let pins = app.descendants(matching: .any)["race-field-markers"].firstMatch
+        let camera = app.buttons["race-camera"]
+        XCTAssertFalse(pins.exists)
+        try focus(camera, in: app)
+        try expect("All four get markers on a wide shot", timeout: 80, in: app) {
+            pins.exists && pins.value as? String == "4"
+        }
+        XCTAssertTrue(camera.hasFocus)
+        settle(2)
+        screenshot("TV wide chase - field")
+        XCUIRemote.shared.press(.select)
+        try expect("The driver should see the road, not field pins", in: app) {
+            camera.value as? String == "Driver View" && !pins.exists
+        }
+        screenshot("TV wide chase - driver")
+        XCUIRemote.shared.press(.menu)
+        try expect("Back restores the field camera and live markers", timeout: 40, in: app) {
+            camera.value as? String == "Chase Cam" && pins.exists
+        }
+        settle(2)
+        screenshot("TV wide chase - restored")
+        try leaveRace(in: app)
+        XCTAssertTrue(app.buttons["tv-grid-start"].waitForExistence(timeout: 8))
+    }
+
     func testTVBackClosesRadioThenDriverViewThenConfirms() throws {
         let app = launch(["-HWTestSession", UUID().uuidString])
         defer { app.terminate() }
