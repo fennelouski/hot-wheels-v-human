@@ -295,7 +295,7 @@ struct TrackBuilderView: View {
                                 }
                         }
                     }
-                    ForEach(TrackBuilderModel.starters, id: \.blueprint.trackId) { preset in
+                    ForEach(TrackBlueprint.starters, id: \.blueprint.trackId) { preset in
                         trackChip(name: preset.name, blueprint: preset.blueprint, saved: false)
                     }
                 }

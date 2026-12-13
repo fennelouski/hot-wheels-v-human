@@ -44,44 +44,59 @@ struct TrackCanvasView: View {
                                    + (size.height - spanZ * scale) / 2))
             }
 
-            for piece in layout.pieces {
-                let f = piece.worldFootprint
-                let a = point(f.minX, f.minZ)
-                let b = point(f.maxX, f.maxZ)
-                let rect = CGRect(x: min(a.x, b.x), y: min(a.y, b.y),
-                                  width: abs(b.x - a.x), height: abs(b.y - a.y))
-                let shape = Path(roundedRect: rect.insetBy(dx: 1, dy: 1), cornerRadius: 6)
-                // Ghost pieces read as an outline — the map has to admit
-                // there's track there that nobody will see.
-                if piece.isGhost {
-                    context.stroke(shape, with: .color(color(piece.definition.type)),
-                                   style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
-                } else {
-                    context.fill(shape, with: .color(color(piece.definition.type)))
-                }
-            }
-
-            var path = Path()
+            // Follow the actual racing line instead of filling rectangular
+            // footprints. A portal is two rings, never a road across the gap.
+            // Paint lower decks first, with a dark cutout under each bridge.
             let center = layout.lanes.center
-            if let first = center.first {
-                path.move(to: point(first.x, first.z))
-                for p in center.dropFirst() {
-                    path.addLine(to: point(p.x, p.z))
-                }
+            let starts = layout.lanes.pieceStartIndices
+            let width = min(isThumbnail ? 9 : 22, max(2, 0.39 * scale))
+            guard starts.count == layout.pieces.count else { return }
+            let order = layout.pieces.indices.sorted {
+                let a = layout.pieces[$0].entryLevel, b = layout.pieces[$1].entryLevel
+                return a == b ? $0 < $1 : a < b
             }
-            context.stroke(path, with: .color(.white.opacity(0.85)),
-                           style: isThumbnail
-                               ? StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 3])
-                               : StrokeStyle(lineWidth: 3, lineCap: .round, dash: [7, 5]))
-
-            guard !isThumbnail else { return }
-            for piece in layout.pieces {
-                let f = piece.worldFootprint
-                let mid = point((f.minX + f.maxX) / 2, (f.minZ + f.maxZ) / 2)
-                if let badge = piece.definition.type.symbolName {
+            for i in order {
+                let piece = layout.pieces[i]
+                let type = piece.definition.type
+                let from = type == .portalOut ? starts[i] : max(0, starts[i] - 1)
+                let to = i+1 < starts.count ? starts[i+1]-1 : center.count-1
+                guard from < to else { continue }
+                var road = Path()
+                road.move(to: point(center[from].x, center[from].z))
+                for p in center[(from+1)...to] { road.addLine(to: point(p.x, p.z)) }
+                if piece.entryLevel > 0 {
+                    context.stroke(road, with: .color(.black.opacity(0.85)),
+                                   style: StrokeStyle(lineWidth: width + 3, lineJoin: .round))
+                }
+                let paint = color(type)
+                context.stroke(road, with: .color(paint), style: StrokeStyle(
+                    lineWidth: width, lineJoin: .round, dash: piece.isGhost ? [3, 3] : []))
+                let v = center[(from + to) / 2]
+                let mid = point(v.x, v.z)
+                if type == .portalIn || type == .portalOut {
+                    let p = center[type == .portalIn ? to : from]
+                    let at = point(p.x, p.z)
+                    let r = width * 0.72
+                    let ring = Path(ellipseIn: CGRect(x: at.x-r, y: at.y-r, width: r*2, height: r*2))
+                    context.fill(ring, with: .color(.indigo))
+                    context.stroke(ring, with: .color(.cyan), lineWidth: 1.5)
+                }
+                if !isThumbnail, scale >= 22, let badge = type.symbolName, type != .straight {
                     context.draw(Text("\(Image(systemName: badge))")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(.white), at: mid)
+                        .font(.system(size: min(18, scale * 0.46), weight: .bold))
+                        .foregroundStyle(type == .finishGate ? .black : .white), at: mid)
+                } else if type == .straight && !piece.isGhost && width >= 3.5 {
+                    let direction = rotated([0, 0, 1], by: piece.entryYaw)
+                    let ahead = point(v.x + direction.x, v.z + direction.z)
+                    var arrow = context
+                    arrow.translateBy(x: mid.x, y: mid.y)
+                    arrow.rotate(by: .radians(atan2(ahead.y-mid.y, ahead.x-mid.x)))
+                    let r = width * 0.30
+                    var chevron = Path()
+                    chevron.move(to: CGPoint(x: -r, y: -r))
+                    chevron.addLine(to: CGPoint(x: r * 0.5, y: 0))
+                    chevron.addLine(to: CGPoint(x: -r, y: r))
+                    arrow.stroke(chevron, with: .color(.white), lineWidth: max(1, width * 0.14))
                 }
             }
         }
@@ -94,8 +109,9 @@ struct TrackCanvasView: View {
         case .finishGate: .white.opacity(0.75)
         case .loop: .red.opacity(0.7)
         case .bump, .rampJump: .purple.opacity(0.65)
-        case .hillUp, .hillDown: .brown.opacity(0.7)
-        default: .orange.opacity(0.7)
+        case .hillUp, .hillDown: .yellow
+        case .portalIn, .portalOut: .indigo
+        default: .orange
         }
     }
 

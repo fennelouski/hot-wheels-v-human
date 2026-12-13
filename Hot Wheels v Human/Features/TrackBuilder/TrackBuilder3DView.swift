@@ -157,16 +157,39 @@ struct TrackBuilder3DView: View {
         let maxZ = rects.map(\.maxZ).max() ?? 0
         let maxY = layout.lanes.center.map(\.y).max() ?? 0
         let span = max(maxX - minX, maxZ - minZ, maxY * 2)
-        let target = SIMD3<Float>((minX + maxX) / 2, maxY * 0.35,
-                                  (minZ + maxZ) / 2) + pan
-        // The near corner of a square layout projects beyond the longest
-        // single side. Include that diagonal in both the camera and tap ray.
+        // For high bridges, raise the eye to separate the lower routes and
+        // aim closer to the near deck. Allow the player's full tilt range.
+        let tall = layout.pieces.contains { $0.entryLevel >= 4 }
+        let pitch = elevation + (tall ? 0.15 * (1.4 - elevation) : 0)
         let diagonal = simd_length(SIMD2(maxX - minX, maxZ - minZ))
-        let distance = max(1.2, span, 0.93 * diagonal) * zoom
-        let offset = SIMD3<Float>(sin(azimuth) * cos(elevation),
-                                  sin(elevation),
-                                  cos(azimuth) * cos(elevation)) * distance
+        let direction = SIMD3<Float>(sin(azimuth) * cos(pitch), sin(pitch), cos(azimuth) * cos(pitch))
+        let center = SIMD3<Float>((minX + maxX) / 2, maxY * 0.35, (minZ + maxZ) / 2)
+        var focus = center
+        var distance = max(1.2, span, 0.93 * diagonal)
+        if tall {
+            // Fit to the actual circuit instead of phantom corners of its
+            // bounding box. Project every waypoint into our 60° view, allowing
+            // one track width plus breathing room. Same transform for picking.
+            let side = SIMD3<Float>(cos(azimuth), 0, -sin(azimuth))
+            let up = simd_cross(direction, side)
+            focus -= up * diagonal * 0.064
+            distance = 1.2
+            for waypoint in layout.lanes.center {
+                let local = waypoint - focus
+                let radius = max(abs(simd_dot(local, side)) / 1.28, abs(simd_dot(local, up)))
+                distance = max(distance, simd_dot(local, direction) + (radius + 0.41) * 2.05)
+            }
+        }
+        let target = focus + pan
+        let offset = direction * distance * zoom
         return (target, offset)
+    }
+
+    private static func setCutaway(on world: Entity, digging: Bool) {
+        guard let terrain = world.findEntity(named: "terrain"),
+              var fade = terrain.components[GroundFadeComponent.self] else { return }
+        fade.forced = digging ? GroundFadeSystem.fadedOpacity : nil
+        terrain.components.set(fade)
     }
 
     private var realityView: some View {
@@ -351,6 +374,9 @@ struct TrackBuilder3DView: View {
                         around: theme == nil ? nil : footprint)
                     guard world.name == "building-\(worldKey)" else { return }
                     world.children.removeAll()
+                    // The whole starter can arrive in one frame. Its terrain
+                    // doesn't exist during the initial update below.
+                    Self.setCutaway(on: env, digging: model.isDigging)
                     world.addChild(env)
                     world.name = worldKey
                 }
@@ -359,16 +385,10 @@ struct TrackBuilder3DView: View {
             // faded opacity while the track has underground pieces, so
             // the kid never has to fight the ground while building.
             // (No cars here — GroundFadeSystem's own trigger never fires.)
-            if let terrain = root.children
-                .first(where: { $0.name.hasPrefix("world-") })?
-                .findEntity(named: "terrain"),
-               var fade = terrain.components[GroundFadeComponent.self] {
-                fade.forced = model.isDigging ? GroundFadeSystem.fadedOpacity : nil
-                terrain.components.set(fade)
+            if let world = root.children.first(where: { $0.name.hasPrefix("world-") }) {
+                Self.setCutaway(on: world, digging: model.isDigging)
             }
 
-            // Aim near bed level (0.35·maxY inside cameraPose) — a target
-            // hovering over the track pushes it into the bottom of the frame.
             let (target, offset) = Self.cameraPose(
                 layout: layout, azimuth: remote?.azimuth ?? azimuth,
                 elevation: remote?.elevation ?? elevation,

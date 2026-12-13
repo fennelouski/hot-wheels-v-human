@@ -48,6 +48,14 @@ UX guardrails (kid-first): no free placement/rotation for TRACK pieces — they 
 
 ## Midway Dash
 
-Start from **Midway Dash** on the fresh iPad canvas or under **Library → Starter tracks** on TV. This workshop-only horseshoe is fully editable and does not renumber the seven original races. Choose **Decorate → Midway** in any world to add rides, booths, path tiles and trims. Major pieces snap to the 0.7 m grid, smaller pieces to 0.35 m. Select a placed Midway piece to turn or paint it in Carnival, Lagoon or Twilight colors. On iPad, Done puts it down without moving it. Each placement stores its own finish, including when saving a copy and reopening it.
+Start from **Midway Dash** on the fresh iPad canvas or under **Library → Starter tracks** on TV. This horseshoe is fully editable and does not renumber the seven original races. Choose **Decorate → Midway** in any world to add rides, booths, path tiles and trims. Major pieces snap to the 0.7 m grid, smaller pieces to 0.35 m. Select a placed Midway piece to turn or paint it in Carnival, Lagoon or Twilight colors. On iPad, Done puts it down without moving it. Each placement stores its own finish, including when saving a copy and reopening it.
 
 The Midway tests cover the shared geometry and shelf, independently moving parts, hit targets, paint, legacy decoding and the connected promenade. Native UI cases are in `WorkshopTryItUITests.testMidwayWorkshopAndRace` and `TVRemoteUITests.testMidwayRemotePlacementAndRace`.
+
+## Skyweaver
+
+Choose **Skyweaver** on the iPad starter shelf, or **Library → Skyweaver** on Apple TV, and press **Race it!** No placement is required. It is a normal editable two-lane blueprint, also available as a race draft. Midway Dash is still the short introductory alternative.
+
+All 13 piece types appear in one sprint. Go under the viaduct, over the small bump and through the first loop. Climb four levels and cross above both lower straights, descend, dive into the tunnel, take the portal and jump. There are three flat landing tiles before the next turn. The second inversion feeds back under the viaduct and through the ghost straight into the final bends. Crossings are at deck seams, between stacks of supports. The workshop fades the ground when the world loads with a buried track.
+
+`SkyweaverTests` checks editing and persistence, deck clearance, and the actual rail step for both demo cars on each lane. `WorkshopTryItUITests.testSkyweaverRace` and `TVRemoteUITests.testSkyweaverRace` open the starter, run to results and return to the editor.

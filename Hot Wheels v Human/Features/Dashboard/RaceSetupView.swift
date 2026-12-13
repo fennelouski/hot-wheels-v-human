@@ -209,7 +209,7 @@ struct RaceSetupView: View {
     private var tracks: [(name: String, blueprint: TrackBlueprint)] {
         trackRecords.compactMap { record in
             record.blueprint.map { (record.name, $0) }
-        } + TrackBlueprint.presets
+        } + TrackBlueprint.starters
     }
 
     // MARK: Track drafting + 3D preview

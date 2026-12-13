@@ -183,6 +183,31 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertEqual(app.buttons["tvTrackSelectedGhost"].label, "Make solid", "The saved ghost flag must load on its original piece")
     }
 
+    func testSkyweaverRace() throws {
+        let app = launch(["--trackbuilder"])
+        try select(button("Library", in: app), in: app)
+        try select(app.buttons["tvTrackPreset-534B5957-4541-4000-8000-000000000001"], in: app)
+        XCTAssertTrue(app.staticTexts["59 pieces"].exists)
+        settle(4)
+        screenshot("Skyweaver TV overview")
+        try select(button("Race it!", in: app), in: app)
+        try expect("Race is moving", timeout: 25, in: app) {
+            let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'")).firstMatch
+            return speed.exists && (Double(speed.label.prefix { $0.isNumber || $0 == "." }) ?? 0) > 0.2
+        }
+        let camera = app.buttons["race-camera"]
+        if camera.value as? String == "Driver View" { try select(camera, in: app) }
+        for shot in 1...10 {
+            settle(2)
+            screenshot("Skyweaver TV race \(shot)")
+        }
+        try expect("Finish the whole race", timeout: 135, in: app) { app.buttons["race-rematch"].exists }
+        XCTAssertTrue(app.staticTexts["Top speed"].exists)
+        screenshot("Skyweaver TV finish")
+        try select(app.buttons["race-preview-close"], in: app)
+        XCTAssertTrue(app.staticTexts["59 pieces"].waitForExistence(timeout: 10))
+    }
+
     func testMidwayRemotePlacementAndRace() throws {
         let app = launch(["--trackbuilder"])
         try select(button("Library", in: app), in: app)

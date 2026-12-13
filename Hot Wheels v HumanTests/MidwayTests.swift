@@ -50,7 +50,7 @@ struct MidwayTests {
     }
 
     @Test func editSnapRotateAndReloadDoNotChangeTheTrackOrOtherItems() throws {
-        let start = TrackBuilderModel.midwayDash.blueprint
+        let start = TrackBlueprint.midwayDash.blueprint
         let model = TrackBuilderModel()
         model.load(preset: start)
         #expect(model.isRaceable)
@@ -77,7 +77,7 @@ struct MidwayTests {
         #expect(restored.blueprint.segments == start.segments)
         restored.removeLastScenery()
         #expect(restored.scenery == otherItems)
-        #expect(TrackBuilderModel.starters.dropFirst().map(\.blueprint) == TrackBlueprint.presets.map(\.blueprint))
+        #expect(TrackBlueprint.starters.dropFirst(2).map(\.blueprint) == TrackBlueprint.presets.map(\.blueprint))
     }
 
     @Test func oldSavesDefaultToCarnivalAndRepaintingIsLocalAndReversible() throws {

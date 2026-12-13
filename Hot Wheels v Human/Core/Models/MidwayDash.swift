@@ -1,9 +1,9 @@
 import Foundation
 
-extension TrackBuilderModel {
-    /// First in the workshop, not in the numbered race progression. Kids can
-    /// pick up every piece, join the promenade to a town, or swap the sky.
-    static let starters = [midwayDash] + TrackBlueprint.presets
+extension TrackBlueprint {
+    /// Showcase courses lead the editable and draftable library. The seven
+    /// numbered races keep their original IDs, order and progression.
+    static let starters = [skyweaver, midwayDash] + presets
 
     static let midwayDash: (name: String, blueprint: TrackBlueprint) = {
         // Open horseshoe, 3.2 m wide. The skyline sits on the far side

@@ -16,5 +16,6 @@ C-series additions (character creation — `Documents/CHARACTER-SPEC.md`)
 - `DriverPalette.swift` — every editor swatch, the rig's 32×32 stripe-row ranges, and `nearest(hex:in:)` snapping (shared by the editor and the camera lookalike).
 - `KidProfile.swift` — the local "Who's playing?" profile {id, name, colorHex}.
 - `StarterPresets.swift` — the ready-on-first-launch lineup: 7 preset tracks (serpentine sprints, 20/27/35/42/50/60/75 pieces, loop or jump in every track from #3 on), 10 preset cars, 5 preset characters. Fixed UUIDs (`90000000-…` tracks, `CA90…` cars, `DA90…` characters) keep selection identity stable. Lengths + thrill rule asserted in `StarterPresetTests`.
+- `TrackBlueprint.starters` puts the Skyweaver and Midway Dash showcases ahead of `presets` in the builder and race draft. Keep numbered races on `presets` to retain their original IDs and order.
 
 Tests (`Hot Wheels v HumanTests/ModelTests.swift`): Codable round-trips for every message case; blueprint JSON matches PRD §4 sample; enum raw-value stability (wire compat).

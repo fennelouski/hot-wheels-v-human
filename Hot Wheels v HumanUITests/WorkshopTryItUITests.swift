@@ -47,6 +47,31 @@ final class WorkshopTryItUITests: XCTestCase {
     }
 
     @MainActor
+    func testSkyweaverRace() throws {
+        let app = launch("--trackbuilder")
+        tap(app, "Skyweaver")
+        XCTAssertTrue(app.staticTexts["59 pieces"].waitForExistence(timeout: 8))
+        settle(seconds: 4)
+        snap(app, "Skyweaver iPad overview")
+        let race = button(app, "Race it")
+        XCTAssertTrue(race.isEnabled)
+        race.tap()
+        let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'")).firstMatch
+        XCTAssertTrue(speed.waitForExistence(timeout: 25))
+        let camera = app.buttons["race-camera"]
+        if camera.value as? String == "Driver View" { camera.tap() }
+        for shot in 1...10 {
+            settle(seconds: shot == 1 ? 5 : 2)
+            snap(app, "Skyweaver iPad race \(shot)")
+        }
+        XCTAssertTrue(app.buttons["race-rematch"].waitForExistence(timeout: 135))
+        XCTAssertTrue(app.staticTexts["Top speed"].exists)
+        snap(app, "Skyweaver iPad finish")
+        closeCover(app)
+        XCTAssertTrue(app.staticTexts["59 pieces"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     func testMidwayWorkshopAndRace() throws {
         let app = launch("--trackbuilder")
         tap(app, "Midway Dash")

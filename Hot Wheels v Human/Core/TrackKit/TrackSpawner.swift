@@ -93,6 +93,8 @@ enum TrackSpawner {
             default:
                 root.addChild(bedCollision(for: piece))
             }
+            let next = pi + 1 < layout.pieces.count ? layout.pieces[pi+1].definition.type : nil
+            if let arrows = TrackArrows.stencil(for: piece, before: next) { model.addChild(arrows) }
             root.addChild(model)
 
             if let overlayName = piece.definition.overlayModelName {

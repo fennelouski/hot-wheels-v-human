@@ -144,7 +144,7 @@ final class RaceSession {
         botMayWin = Float.random(in: 0..<1, using: &aiRNG)
             < (config.aiDifficulty.flatMap { RaceTuning.aiWinChance[$0] } ?? 0)
         trackID = blueprint.trackId
-        trackName = TrackBlueprint.presets.first { $0.blueprint.trackId == blueprint.trackId }?.name ?? "My Track"
+        trackName = TrackBlueprint.starters.first { $0.blueprint.trackId == blueprint.trackId }?.name ?? "My Track"
         worldTheme = blueprint.worldTheme
         scenery = blueprint.scenery ?? []
         worldEmpty = blueprint.worldEmpty ?? false
@@ -199,47 +199,16 @@ final class RaceSession {
         let lives = config.mode == .test ? Int.max : config.lives
         racers = []
         lastPoses = [:]   // stale poses must not survive into a new track
-        // Waypoint ranges covering loop pieces, for the loop motor.
-        let starts = layout.lanes.pieceStartIndices
-        let loopRanges: [ClosedRange<Int>] = layout.pieces.enumerated().compactMap { pi, piece in
-            guard case .verticalLoop = piece.definition.shape else { return nil }
-            let end = pi + 1 < starts.count ? starts[pi + 1] : layout.lanes.center.count - 1
-            return starts[pi]...end
-        }
-        // Jump pieces: boost + big air, landing in the next piece when it's
-        // flat-ish (a straight or a hill); otherwise touch down at the seam.
-        let pieceEnd = { (pi: Int) in
-            pi + 1 < starts.count ? starts[pi + 1] : layout.lanes.center.count - 1
-        }
-        let jumps: [JumpZone] = layout.pieces.enumerated().compactMap { pi, piece in
-            guard piece.definition.type == .rampJump else { return nil }
-            var landBy = pieceEnd(pi)
-            if pi + 1 < layout.pieces.count {
-                switch layout.pieces[pi + 1].definition.shape {
-                case .line, .profiled: landBy = pieceEnd(pi + 1)
-                default: break
-                }
-            }
-            return JumpZone(launch: starts[pi]...pieceEnd(pi), landBy: landBy)
-        }
-        // Downhill tiles each kick the speed up on entry, every consecutive
-        // one a bit less than the last (geometric — converges, never caps).
-        var speedKicks: [Int: Float] = [:]
-        var run = 0
-        for (pi, piece) in layout.pieces.enumerated() {
-            guard piece.definition.type == .hillDown else { run = 0; continue }
-            speedKicks[starts[pi]] = RaceTuning.downhillKick * pow(RaceTuning.downhillKickDecay, Float(run))
-            run += 1
-        }
+        let course = RailCourse(layout: layout)
         for (i, entry) in entries.enumerated() {
             let (playerID, design) = entry
             let lane = i % 2 == 0 ? layout.lanes.left : layout.lanes.right
             let car = try await CarFactory.makeCar(
                 design: design, playerID: playerID, lane: lane,
-                lives: lives, loopRanges: loopRanges,
+                lives: lives, loopRanges: course.loopRanges,
                 laterals: layout.lanes.laterals,
-                teleports: layout.lanes.teleports, jumps: jumps,
-                speedKicks: speedKicks)
+                teleports: layout.lanes.teleports, jumps: course.jumps,
+                speedKicks: course.speedKicks)
             try checkRun(runID)
             // Staggered grid on the gate bed. Waypoint 1 (0.1 m in) is
             // proven solid; the gate's raised ramp geometry (~z 0.25–0.45)

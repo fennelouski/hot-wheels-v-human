@@ -397,7 +397,7 @@ struct TVTrackBuilderView: View {
                 }
             }
             title("Starter tracks")
-            ForEach(TrackBuilderModel.starters, id: \.blueprint.trackId) { preset in
+            ForEach(TrackBlueprint.starters, id: \.blueprint.trackId) { preset in
                 Button { loadTrack(preset.blueprint, name: preset.name) } label: {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(preset.name).font(.system(size: 25, weight: .bold, design: .rounded))
