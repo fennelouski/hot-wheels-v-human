@@ -271,6 +271,10 @@ final class RaceSession {
         // physics in a single step, and a moving car teleports metres off
         // its lane. Static cars shrug stalls off; the green flag drops on
         // the first proven-fast frame.
+        // Finishers park as static bodies BEFORE posting the finish event;
+        // sampling their mode in tick would switch this race back to the
+        // free-physics hitch gate just as the queue needs to drain.
+        railClock = !racers.isEmpty && racers.allSatisfy { $0.entity?.physicsBody?.mode == .kinematic }
         awaitingGreenFlag = true
         guard let scene = root.scene else { return }
         updateSubscription = scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
@@ -278,6 +282,7 @@ final class RaceSession {
         }
     }
 
+    private var railClock = false
     private var awaitingGreenFlag = false
 
     private func dropGreenFlag() {
@@ -303,10 +308,9 @@ final class RaceSession {
         // Rail cars advance even on a slow frame. Dropping all those ticks
         // froze the HUD, camera target and finish-event queue while their
         // actual followers drove on. Free physics still needs rollback.
-        let pinned = !racers.isEmpty && racers.allSatisfy { $0.entity?.physicsBody?.mode == .kinematic }
-        let dt = RaceTuning.raceDelta(frame, pinned: pinned)
+        let dt = RaceTuning.raceDelta(frame, pinned: railClock)
         if awaitingGreenFlag {
-            if pinned || dt < RaceTuning.maximumRailStep { dropGreenFlag() }
+            if railClock || dt < RaceTuning.maximumRailStep { dropGreenFlag() }
             return
         }
 
