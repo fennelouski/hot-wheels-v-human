@@ -252,6 +252,13 @@ nonisolated struct WorldRelief: Sendable {
                 let p = Point(x, z)
                 let id = j * (n + 1) + i
                 var y = ArenaEnvironment.terrainHeight(x: x, z: z, flat: yBase, mounds: mounds)
+                if dressed, mask[id] < 1 {
+                    // Level the actual terrain beneath oversized props, even
+                    // just beyond the usual flat rectangle. Keep tunnel roof
+                    // height independent of the decorative relief.
+                    let ground = ArenaEnvironment.terrainHeight(x: x, z: z, flat: yBase)
+                    y -= ground * (1 - mask[id])
+                }
                 let q = simd_abs(p - center) - half
                 let gap = max(q.x, q.y)
                 if gap < 6 && mask[id] > 0 {
