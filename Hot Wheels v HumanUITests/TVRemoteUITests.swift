@@ -799,6 +799,8 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Top speed"].exists, "Results must include the actual race statistics")
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Select' AND label CONTAINS 'REMATCH'")).firstMatch.exists)
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'REMATCH on your iPad'")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["race-share"].exists)
+        XCTAssertTrue(rematch.hasFocus)
         screenshot("TV22 - Robot race results")
         try select(rematch, in: app)
         try expect("Rematch must leave results and start another race", timeout: 25, in: app) {

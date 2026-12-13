@@ -31,6 +31,11 @@ import XCTest
         XCTAssertTrue(rematch.waitForExistence(timeout: 120), "The normal physics/rules path must finish")
         XCTAssertTrue(app.staticTexts["Top speed"].exists)
         capture("03 - Actual finish and race statistics")
+        #if os(tvOS)
+        XCTAssertFalse(app.buttons["race-share"].exists)
+        XCTAssertFalse(app.staticTexts["race-share-handoff"].exists)
+        XCTAssertTrue(rematch.hasFocus)
+        #else
         try wait("The real arena must prepare a valid finish frame before presentation", timeout: 15, in: app) {
             app.buttons["race-share"].value as? String == "Ready"
         }
@@ -80,6 +85,7 @@ import XCTest
         XCTAssertTrue(app.staticTexts["race-share-handoff"].exists)
         #endif
         try select(app.buttons["race-share-close"], in: app)
+        #endif
         try select(rematch, in: app)
         try wait("Rematch must start a fresh real race", timeout: 30, in: app) {
             !rematch.exists && self.raceControl(in: app).exists

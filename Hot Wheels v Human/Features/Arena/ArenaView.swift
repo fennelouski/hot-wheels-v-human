@@ -498,6 +498,11 @@ struct ArenaView: View {
         .background(Color(red: 0.09, green: 0.10, blue: 0.16).ignoresSafeArea())
         .task(id: coordinator.session.completedResult?.id) {
             guard coordinator.session.completedResult != nil else { coordinator.clearShare(); return }
+            #if os(tvOS)
+            // Only an actual nearby device needs a finish image. Local TV
+            // results have no Share action or transfer to prepare.
+            guard !coordinator.needsNearbyShareHost else { return }
+            #endif
             // Let the real finish camera settle; this doesn't delay race input
             // or any computer move. The copied frame remains immutable.
             try? await Task.sleep(for: .milliseconds(600))

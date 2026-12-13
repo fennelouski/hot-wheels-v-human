@@ -98,19 +98,16 @@ struct TVLocalArena: View {
             ArenaView(coordinator: rig.coordinator)
                 .disabled(phase == .results)
             if phase == .results {
-                HStack(spacing: 24) {
-                    Button {
-                        for model in rig.dashboards { model.requestRematch() }
-                    } label: {
-                        Label("Rematch", systemImage: "arrow.clockwise")
-                            .font(.system(size: 28, weight: .black, design: .rounded))
-                            .frame(minWidth: 230, minHeight: 78)
-                    }
-                    .buttonStyle(TVWorkshopButtonStyle(selected: true))
-                    .accessibilityIdentifier("race-rematch")
-                    .focused($focus, equals: .rematch)
-                    RaceResultShareButton(coordinator: rig.coordinator)
+                Button {
+                    for model in rig.dashboards { model.requestRematch() }
+                } label: {
+                    Label("Rematch", systemImage: "arrow.clockwise")
+                        .font(.system(size: 28, weight: .black, design: .rounded))
+                        .frame(minWidth: 230, minHeight: 78)
                 }
+                .buttonStyle(TVWorkshopButtonStyle(selected: true))
+                .accessibilityIdentifier("race-rematch")
+                .focused($focus, equals: .rematch)
                 .padding(24)
             } else {
                 VStack(alignment: .trailing, spacing: 14) {

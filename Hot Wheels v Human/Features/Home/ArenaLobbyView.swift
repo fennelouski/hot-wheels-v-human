@@ -71,7 +71,9 @@ struct ArenaLobbyView: View {
                             .buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black)
                             #endif
                             .accessibilityIdentifier("race-rematch")
+                            #if !os(tvOS)
                             RaceResultShareButton(coordinator: coordinator)
+                            #endif
                         }
                     }
                 }.padding(24)
