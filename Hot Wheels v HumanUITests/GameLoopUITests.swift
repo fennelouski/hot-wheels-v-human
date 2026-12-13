@@ -124,6 +124,12 @@ import XCTest
         XCTAssertEqual(camera.value as? String, "Calm Cam")
         XCTAssertFalse(camera.isEnabled, "Saved driver view cannot override the calm camera policy")
         XCTAssertTrue(raceControl(in: app).waitForExistence(timeout: 8), "Calm play retains the real boost control after the first telemetry tick")
+        #if os(tvOS)
+        let driver = app.descendants(matching: .any)["race-driver-inset"].firstMatch
+        XCTAssertTrue(driver.waitForExistence(timeout: 10))
+        XCTAssertFalse(driver.hasFocus)
+        _ = XCTWaiter.wait(for: [expectation(description: "Cold-load the dressed driver")], timeout: 3)
+        #endif
         capture("09 - Calm camera with live race controls")
     }
 

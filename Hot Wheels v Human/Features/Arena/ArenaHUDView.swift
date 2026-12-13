@@ -24,6 +24,14 @@ struct ArenaHUDView: View {
     /// parks along the bottom edge and the clock would land behind it.
     var bottomInset: CGFloat = 0
 
+    private var bannerSpacing: CGFloat? {
+        #if os(tvOS)
+        16
+        #else
+        nil
+        #endif
+    }
+
     var body: some View {
         ZStack {
             if session.phase == .countdown {
@@ -35,7 +43,7 @@ struct ArenaHUDView: View {
             }
 
             VStack {
-                HStack {
+                HStack(spacing: bannerSpacing) {
                     ForEach(session.racers) { racer in
                         if mobileHost {
                             VStack(spacing: 4) {
@@ -49,6 +57,12 @@ struct ArenaHUDView: View {
                         } else { racerBanner(racer) }
                     }
                 }
+                #if os(tvOS)
+                // Leave the inset and the full-width camera actions clear
+                // even with four long custom car names at the starting line.
+                .padding(.leading, session.racers.count > 2 ? 268 : 0)
+                .padding(.trailing, session.racers.count > 2 ? 560 : 0)
+                #endif
                 .padding(.top, 8)
                 .padding(.horizontal, mobileHost ? 10 : 0)
                 Spacer()
@@ -126,6 +140,7 @@ struct ArenaHUDView: View {
                     .foregroundStyle(.yellow)
                     .accessibilityIdentifier(racer.isAI ? "race-ai-boosting" : "race-player-boosting")
             }
+            #if !os(tvOS)
             HStack(spacing: 2) {
                 if racer.livesLeft > 20 {
                     Text("∞").font(.title2)      // test mode
@@ -135,6 +150,7 @@ struct ArenaHUDView: View {
                     }
                 }
             }
+            #endif
             ProgressView(value: min(max(racer.progress, 0), 1))
                 .tint(.yellow)
                 .frame(width: 140)

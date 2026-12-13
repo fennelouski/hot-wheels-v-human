@@ -119,7 +119,9 @@ struct TVLocalArena: View {
                                     Text(model.player.name)
                                         .font(.system(size: 23, weight: .heavy, design: .rounded))
                                 }
-                                if !reduceMotion {
+                                // The lead driver is already visible. A second
+                                // local driver can still call up their own feed.
+                                if !reduceMotion, model.player.id != rig.coordinator.session.racers.first(where: { !$0.isAI })?.id {
                                     ReactionCamButton { model.setReactionCam(on: $0) }
                                         .focused($focus, equals: .camera(seat))
                                 }

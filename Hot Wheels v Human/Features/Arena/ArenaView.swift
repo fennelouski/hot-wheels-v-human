@@ -69,7 +69,6 @@ struct ArenaView: View {
     @State private var cameraPeekEnabled = false
     #if os(tvOS)
     @FocusState private var cameraPeekFocused: Bool
-    @State private var driverProjection = TVDriverProjection()
     @State private var tvRadioExpanded = false
     #endif
 
@@ -84,12 +83,6 @@ struct ArenaView: View {
 
                 let root = Entity()
                 content.add(root)
-                #if os(tvOS)
-                driverProjection.sourceRoot = root
-                let supportsFullScreenDriverView = false
-                #else
-                let supportsFullScreenDriverView = true
-                #endif
 
                 // Never rename this holder: RaceSession looks it up by name
                 // even while the lobby is preparing an asynchronous preview.
@@ -143,7 +136,7 @@ struct ArenaView: View {
                         ?? session.racers.first { $0.entity?.isEnabled == true }
                     // The listener rides with the camera, so the cockpit's own
                     // engine has to duck — ArenaAudio needs to know whose.
-                    let inCar = supportsFullScreenDriverView && GameEffectsPolicy.shared.motionEnabled && coordinator.driverView && session.phase != .results
+                    let inCar = GameEffectsPolicy.shared.motionEnabled && coordinator.driverView && session.phase != .results
                         ? hero?.id : nil
                     audio.tick(session: session, station: coordinator.radioStation,
                                radioOn: coordinator.radioOn, driverCarID: inCar)
@@ -162,7 +155,7 @@ struct ArenaView: View {
                         cameraEntity.look(at: center, from: center + SIMD3<Float>(span * 0.65, span * 0.85, -span * 0.9), relativeTo: nil)
                         return
                     }
-                    if supportsFullScreenDriverView, coordinator.driverView, !atTheFlag, let car = hero?.entity,
+                    if coordinator.driverView, !atTheFlag, let car = hero?.entity,
                        let ride = car.components[CarComponent.self]?.rideHeight {
                         // BOLTED to the car, not re-aimed at it every frame:
                         // a world-space look() reads the car's transform one
@@ -178,15 +171,24 @@ struct ArenaView: View {
                             // include the driver, whose head clears the roof.
                             let height = (ride - RaceTuning.bedSurfaceHeight) * 2
                             let length = car.visualBounds(relativeTo: car).extents.z
+                            #if os(tvOS)
+                            // Clear the windscreen crossbar and the driver's head
+                            // even on low open-wheel builds (e.g. Banana Bolt).
+                            let eye = SIMD3<Float>(0, height * 0.84, length * 0.32)
+                            let pitch: Float = 0.31
+                            #else
+                            let eye = SIMD3<Float>(0, height * RaceTuning.driverCamEyeRatio,
+                                                  length * RaceTuning.driverCamNoseRatio)
+                            let pitch = RaceTuning.driverCamPitch
+                            #endif
                             cameraEntity.transform = Transform(
                                 // A camera looks down its own −Z and the car's
                                 // forward is +Z, hence the half turn; then nose
                                 // down onto the hood.
                                 rotation: simd_quatf(angle: .pi, axis: [0, 1, 0])
-                                    * simd_quatf(angle: -RaceTuning.driverCamPitch,
+                                    * simd_quatf(angle: -pitch,
                                                  axis: [1, 0, 0]),
-                                translation: [0, height * RaceTuning.driverCamEyeRatio,
-                                              length * RaceTuning.driverCamNoseRatio])
+                                translation: eye)
                         }
                         session.revealCar()
                         smoothed = cameraEntity.position(relativeTo: nil)
@@ -395,8 +397,9 @@ struct ArenaView: View {
                              && coordinator.session.phase != .results ? 110 : 0)
 
             #if os(tvOS)
-            if [.countdown, .racing, .paused].contains(coordinator.session.phase) {
-                TVDriverInset(projection: driverProjection, session: coordinator.session)
+            if showsCockpit, let seat = coordinator.tvDriverSeat {
+                TVDriverInset(design: seat.design, director: reactionFeed.directors[seat.id])
+                    .id(seat.id)
             }
             #endif
 
@@ -440,8 +443,9 @@ struct ArenaView: View {
                 HStack {
                     Spacer()
                     #if os(tvOS)
+                    tvCameraControl
                     tvRadioControl
-                    cameraPeekControl
+                    cameraPeekControl.disabled(coordinator.driverView)
                     #else
                     Button {
                         coordinator.driverView.toggle()
@@ -478,7 +482,7 @@ struct ArenaView: View {
                 HStack {
                     ForEach(Array(coordinator.session.racers.enumerated()), id: \.element.id) { index, racer in
                         // `--show-cams`: sim/dev arg — PiPs on without a held button.
-                        if !reduceMotion && (coordinator.reactionCamsOn.contains(racer.id)
+                        if !isPinned(racer.id), !reduceMotion && (coordinator.reactionCamsOn.contains(racer.id)
                             || ProcessInfo.processInfo.arguments.contains("--show-cams")),
                            let director = reactionFeed.directors[racer.id] {
                             ReactionCamView(director: director, design: racer.design)
@@ -514,7 +518,32 @@ struct ArenaView: View {
         }
     }
 
+    private func isPinned(_ id: UUID) -> Bool {
+        #if os(tvOS)
+        return hero?.id == id
+        #else
+        return false
+        #endif
+    }
+
     #if os(tvOS)
+    private var tvCameraControl: some View {
+        let current = reduceMotion ? "Calm Cam" : coordinator.driverView ? "Driver View" : "Chase Cam"
+        let action = reduceMotion ? "Calm Cam" : coordinator.driverView ? "Chase Cam" : "Driver View"
+        return Button {
+            coordinator.driverView.toggle()
+        } label: {
+            Label(action, systemImage: reduceMotion ? "camera.fill" : coordinator.driverView ? "video.fill" : "steeringwheel")
+                .frame(width: 188, height: 60)
+        }
+        .buttonStyle(TVWorkshopButtonStyle())
+        .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityIdentifier("race-camera")
+        .accessibilityLabel(reduceMotion ? current : "Switch to \(action)")
+        .accessibilityValue(current)
+        .disabled(reduceMotion)
+    }
+
     private var tvRadioControl: some View {
         Button { tvRadioExpanded.toggle() } label: {
             Label("Radio controls", systemImage: tvRadioExpanded ? "radio.fill" : "radio")

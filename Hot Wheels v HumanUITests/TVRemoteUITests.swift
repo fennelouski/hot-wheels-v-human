@@ -104,6 +104,10 @@ final class TVRemoteUITests: XCTestCase {
         try expect("The selected grid must have a human and three distinct bots", timeout: 30, in: app) {
             ["Fire Chief", "Crusher", "Zapp", "Oobi-Bot"].allSatisfy { app.staticTexts[$0].exists }
         }
+        let camera = app.buttons["race-camera"]
+        try assertDriverInset(in: app)
+        let carEdges = ["Fire Chief", "Crusher", "Zapp", "Oobi-Bot"].map { app.staticTexts[$0].frame.maxX }
+        XCTAssertLessThan((carEdges.max() ?? 0) + 16, camera.frame.minX)
         screenshot("TV Race Day four-car launch")
         XCUIRemote.shared.press(.menu)
         try expect("Back keeps the selected race size", in: app) {
@@ -745,11 +749,8 @@ final class TVRemoteUITests: XCTestCase {
         try expect("Play Pause must stop the boost while the control remains focused", in: app) {
             boost.exists && boost.label == "Boost"
         }
-        let reaction = app.buttons["race-reaction-cam"].firstMatch
-        try select(reaction, in: app)
-        XCTAssertEqual(reaction.value as? String, "On")
-        try select(reaction, in: app)
-        XCTAssertEqual(reaction.value as? String, "Off")
+        try assertDriverInset(in: app)
+        XCTAssertFalse(app.buttons["race-reaction-cam"].exists, "There must not be a second toggle for the pinned driver.")
     }
 
     func testTV09CameraRadioAndVolumeWithRemoteFocus() throws {
@@ -870,6 +871,58 @@ final class TVRemoteUITests: XCTestCase {
         return app
     }
 
+    func testTVChosenDriverStaysPinnedWhenSwitchingFullScreenCamera() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        try select(app.buttons["launch-race-day"], in: app)
+        try select(app.buttons["tv-grid-driver-next"], in: app)
+        try select(app.buttons["tv-grid-car-next"], in: app)
+        try select(app.buttons["tv-grid-track-next"], in: app)
+        XCTAssertEqual(app.staticTexts["tv-grid-driver"].label, "Nova")
+        try select(app.buttons["tv-grid-start"], in: app)
+        try assertDriverInset(in: app)
+        let portrait = app.descendants(matching: .any)["race-driver-inset"].firstMatch
+        XCTAssertEqual(portrait.value as? String, "Nova")
+        let origin = portrait.frame
+        XCTAssertLessThan(origin.maxX, app.frame.width / 3)
+        XCTAssertLessThan(origin.maxY, app.frame.height / 2)
+        let camera = app.buttons["race-camera"]
+        let boost = app.buttons["race-boost"].firstMatch
+        try expect("Wait for a moving car and charged boost", timeout: 30, in: app) {
+            boost.exists && self.boostPercent(boost) >= 85
+        }
+        try focus(camera, in: app)
+        XCTAssertEqual(camera.value as? String, "Chase Cam")
+        screenshot("TV selected driver - chase")
+        XCUIRemote.shared.press(.select)
+        try expect("Select must switch the full screen to the driving position", in: app) {
+            camera.value as? String == "Driver View"
+        }
+        settle(1)
+        XCTAssertTrue(camera.hasFocus)
+        XCTAssertEqual(portrait.value as? String, "Nova")
+        XCTAssertEqual(portrait.frame, origin)
+        screenshot("TV selected driver - cockpit")
+        settle(1.6)
+        screenshot("TV selected driver - road")
+        XCUIRemote.shared.press(.playPause)
+        try expect("Camera focus must not intercept boost", timeout: 2, in: app) {
+            boost.label == "Stop boost"
+        }
+        screenshot("TV selected driver - boost")
+        XCUIRemote.shared.press(.playPause)
+        XCUIRemote.shared.press(.select)
+        try expect("Select switches back without hiding the portrait", in: app) {
+            camera.value as? String == "Chase Cam" && portrait.value as? String == "Nova"
+        }
+        settle(1)
+        screenshot("TV selected driver - back to chase")
+        XCUIRemote.shared.press(.menu)
+        try expect("Back must return directly to the same setup", in: app) {
+            app.buttons["tv-grid-start"].exists && app.staticTexts["tv-grid-driver"].label == "Nova"
+        }
+    }
+
     func testTVLiveDriverInsetDoesNotTakeRemoteFocus() throws {
         let app = launch(["--preset-track", "6", "-HWTestSession", UUID().uuidString])
         try assertDriverInset(in: app)
@@ -884,9 +937,9 @@ final class TVRemoteUITests: XCTestCase {
 
     private func assertDriverInset(in app: XCUIApplication) throws {
         let driver = app.descendants(matching: .any)["race-driver-inset"].firstMatch
-        try require(driver.waitForExistence(timeout: 15), "The driver perspective must appear automatically", in: app)
+        try require(driver.waitForExistence(timeout: 15), "The selected driver must appear automatically", in: app)
         XCTAssertFalse(driver.hasFocus)
-        XCTAssertFalse(app.buttons["race-camera"].exists)
+        XCTAssertTrue(app.buttons["race-camera"].exists)
         XCTAssertFalse(app.buttons["race-preview-close"].exists)
     }
 

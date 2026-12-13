@@ -9,8 +9,8 @@
 //  front, which counter-turns with the live yaw rate. One
 //  `daylight` colour drives the sky, the cabin bounce AND the 3D key
 //  light, so a boost warms the driver's face the same frame it warms
-//  the glass. Face-decal badge, player-colored ring. Shown on the TV
-//  arena (and Solo Arena) while a player holds their camera button.
+//  the glass. The lead driver is pinned on TV; additional drivers can
+//  still opt into the pop-up reaction view.
 //
 
 import SwiftUI
@@ -63,6 +63,9 @@ struct ReactionCamView: View {
     /// nil in the real PiP → the shipped constants for this driver's body
     /// type (`effectiveTuning`). The PiP tuner passes explicit live values.
     var tuning: CockpitTuning? = nil
+    /// TV's permanent portrait keeps a fixed rim and names the person.
+    /// Transient reaction cameras still pop and show the car as before.
+    var pinnedDriver = false
 
     /// What the view actually draws with: the caller's override, or the
     /// per-body shipped defaults keyed on the driver's body type.
@@ -79,6 +82,7 @@ struct ReactionCamView: View {
     @State private var keyLight: DirectionalLight?
     /// Retains the per-render-frame framing tick; dropping it stops the chase.
     @State private var frameTick: EventSubscription?
+    @State private var driverLoaded = false
 
     private var poser: DriverPoser? { busts.poser }
 
@@ -100,6 +104,9 @@ struct ReactionCamView: View {
 
                 guard let poser = try? await DriverPoser.make(
                     profile: design.driver ?? DriverProfile.presets[0]) else { return }
+                if pinnedDriver {
+                    poser.applyFraming(scale: effectiveTuning.bustScale, lift: effectiveTuning.bustLift)
+                }
                 content.add(poser.bust)
                 if reduceMotion { poser.bust.stopAllAnimations(recursive: true) }
 
@@ -137,6 +144,7 @@ struct ReactionCamView: View {
 
                 busts.poser = poser
                 self.keyLight = key
+                if pinnedDriver { driverLoaded = true }
             } update: { _ in
                 if reduceMotion { poser?.bust.stopAllAnimations(recursive: true) }
                 else { poser?.apply(director.state) }
@@ -160,7 +168,8 @@ struct ReactionCamView: View {
                 // shipped constants did nothing at all.)
                 poser?.applyFraming(scale: effectiveTuning.bustScale,
                                     lift: effectiveTuning.bustLift)
-                rebuildIfDriverChanged()
+                // A pinned driver never changes costumes mid-race.
+                if !pinnedDriver { rebuildIfDriverChanged() }
             }
 
             // The car's own wheel, in front of the driver. Counter-turns:
@@ -174,23 +183,26 @@ struct ReactionCamView: View {
                 .allowsHitTesting(false)
 
         }
-        .frame(width: 180, height: 180)
+        .frame(width: pinnedDriver ? 222 : 180, height: pinnedDriver ? 222 : 180)
         .clipShape(Circle())
         .overlay(Circle().stroke(Color(hex: design.paint.colorHex), lineWidth: 5))
         .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 1).padding(4))
         .overlay(alignment: .bottom) {
-            Text(design.name)
-                .font(.system(size: 16, weight: .heavy, design: .rounded))
+            Text(pinnedDriver ? (design.driver ?? DriverProfile.presets[0]).name : design.name)
+                .font(.system(size: pinnedDriver ? 22 : 16, weight: .heavy, design: .rounded))
+                .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 10).padding(.vertical, 3)
                 .background(.black.opacity(0.6), in: Capsule())
                 .offset(y: 12)
         }
         // Event pops: swell on boost/celebrate, knock askew on crash.
-        .scaleEffect(!reduceMotion && (director.state == .boosted || director.state == .celebrating) ? 1.08 : 1)
-        .rotationEffect(.degrees(!reduceMotion && director.state == .crashed ? -7 : 0))
-        .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.5), value: director.state)
+        .scaleEffect(!pinnedDriver && !reduceMotion && (director.state == .boosted || director.state == .celebrating) ? 1.08 : 1)
+        .rotationEffect(.degrees(!pinnedDriver && !reduceMotion && director.state == .crashed ? -7 : 0))
+        .animation(pinnedDriver || reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.5), value: director.state)
         .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+        // Never flash an empty steering wheel while the avatar loads.
+        .opacity(!pinnedDriver || driverLoaded ? 1 : 0)
     }
 
     /// Swap the bust when the character it's wearing changes. A race never

@@ -27,9 +27,29 @@ final class RaceCoordinator {
     private(set) var reactionCamsOn: Set<UUID> = []
     /// Ride in the driver's seat instead of the chase camera (ArenaView).
     /// Lives here so the same toggle works on the TV and in Solo Arena.
+    #if os(tvOS)
+    /// Begin loading the actual local avatar in parallel with the track.
+    /// The cars themselves don't exist until the end of track construction.
+    var tvDriverSeat: (id: UUID, design: CarDesign)? {
+        if let lead = session.racers.first(where: { !$0.isAI }) ?? session.racers.first {
+            return (lead.id, lead.design)
+        }
+        guard session.phase == .buildingTrack, let first = players.first,
+              let car = design(for: first.id) ?? designs.first(where: { $0.owner == nil })?.design
+        else { return nil }
+        return (first.id, car)
+    }
+
+    // The TV starts with a course overview. An old iPad-style driver
+    // preference must not silently switch it to the cockpit at launch.
+    var driverView = GamePreferences.shared.bool("tv.race.driverView", fallback: false) {
+        didSet { GamePreferences.shared.set(driverView, for: "tv.race.driverView") }
+    }
+    #else
     var driverView = GamePreferences.shared.bool("race.driverView", fallback: true) {
         didSet { GamePreferences.shared.set(driverView, for: "race.driverView") }
     }
+    #endif
     /// Which track pieces are drawn (ArenaView's three-way switch). Ghosts
     /// hidden by default — a ghost piece you can see isn't a ghost.
     var trackVisibility: TrackVisibility = TrackVisibility(rawValue: GamePreferences.shared.string("race.trackVisibility") ?? "") ?? .hideGhosts {
@@ -56,7 +76,7 @@ final class RaceCoordinator {
     }
 
     private(set) var sharePayload: RaceSharePayload?
-    /// tvOS can disappear the presenting arena while a sheet is above it.
+    /// A share sheet can disappear the presenting arena on mobile.
     /// Keep its completed session alive until the result panel is dismissed.
     var isPresentingResultShare = false
     let frameCapture = ArenaFrameCapture()
