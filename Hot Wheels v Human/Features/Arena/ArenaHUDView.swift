@@ -101,7 +101,7 @@ struct ArenaHUDView: View {
         filedRace = resultID
         previousBest = modelContext.bestTime(onTrack: trackID)
         for racer in session.racers {
-            guard let seconds = racer.finishTime else { continue }
+            guard let seconds = RaceShareResult.validTime(racer.finishTime) else { continue }
             modelContext.recordFinish(trackID: trackID,
                                       carName: racer.design.name,
                                       seconds: seconds)
@@ -113,14 +113,14 @@ struct ArenaHUDView: View {
     /// beat. Nothing at all in Test Mode, which files nothing.
     @ViewBuilder private var recordLine: some View {
         if session.config.mode != .test,
-           let winning = ranked.first(where: { $0.finishTime != nil })?.finishTime {
+           let winning = ranked.first(where: { RaceShareResult.validTime($0.finishTime) != nil })?.finishTime {
             if let previousBest, previousBest <= winning {
-                Label(String(format: "Track best %.1f s", previousBest),
+                Label("Track best " + RaceReadout.elapsed(previousBest),
                       systemImage: "stopwatch")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.85))
             } else {
-                Label(String(format: "NEW TRACK RECORD! %.1f s", winning),
+                Label("NEW TRACK RECORD! " + RaceReadout.elapsed(winning),
                       systemImage: "star.fill")
                     .font(.system(size: 26, weight: .black, design: .rounded))
                     .foregroundStyle(.yellow)
@@ -134,7 +134,7 @@ struct ArenaHUDView: View {
                 .font(.system(size: 24, weight: .heavy, design: .rounded))
                 .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 240)
-            if racer.boosting {
+            if racer.boosting, racer.finishTime == nil, !racer.isOut {
                 Label("Boosting", systemImage: "flame.fill")
                     .font(.system(size: 16, weight: .heavy, design: .rounded))
                     .foregroundStyle(.yellow)
@@ -154,7 +154,7 @@ struct ArenaHUDView: View {
             ProgressView(value: min(max(racer.progress, 0), 1))
                 .tint(.yellow)
                 .frame(width: 140)
-            Text(String(format: "%.1f m/s", racer.speed))
+            Text(racer.speedLabel)
                 .font(.system(size: 16, weight: .semibold, design: .monospaced))
         }
         .padding(12)
@@ -176,7 +176,8 @@ struct ArenaHUDView: View {
 
     private var resultsPanel: some View {
         let ranked = ranked
-        let winner = ranked.first(where: { $0.finishTime != nil })
+        let showSplits = ranked.contains { $0.bestThird != nil }
+        let winner = ranked.first(where: { RaceShareResult.validTime($0.finishTime) != nil })
         return VStack(spacing: 12) {
             if let seriesLabel {
                 Text(seriesLabel)
@@ -198,7 +199,7 @@ struct ArenaHUDView: View {
                     Text("Elapsed").bold()
                     Text("Top speed").bold()
                     if anyCrashes { Text("Crashes").bold() }
-                    Text("Best segment").bold()
+                    if showSplits { Text("Best third").bold() }
                 }
                 ForEach(ranked) { racer in
                     GridRow {
@@ -210,12 +211,10 @@ struct ArenaHUDView: View {
                                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 180)
                         }
                         .fixedSize(horizontal: false, vertical: true)
-                        Text(racer.finishTime.map { String(format: "%.3f s", $0) } ?? "OUT")
-                        Text(String(format: "%.1f m/s", racer.topSpeed))
+                        Text(RaceReadout.elapsed(racer.finishTime))
+                        Text(RaceReadout.peak(racer.topSpeed))
                         if anyCrashes { Text("\(racer.crashes)") }
-                        Text(racer.bestSegment.map {
-                            String(format: "#%d · %.2f s", $0.piece + 1, $0.seconds)
-                        } ?? "—")
+                        if showSplits { Text(racer.bestThird?.label ?? "—") }
                     }
                 }
             }

@@ -69,14 +69,44 @@ nonisolated struct TimingBeams: Sendable {
     private(set) var finish: TimeInterval?
     var elapsed: TimeInterval? { start.map { (finish ?? clock) - $0 } }
 
-    mutating func advance(from a: Float, to b: Float, dt: Float, end: Float) {
-        guard finish == nil else { return }
+    // Measure on the integrator, not from the HUD, which can skip samples.
+    // Sectors cover equal distances on the shared route, excluding staging,
+    // portal gaps and the runout. Only a crossed beam completes a sector.
+    private(set) var peakSpeed: Float = 0
+    private(set) var bestThird: RaceThird?
+    private(set) var thirdsCompleted = 0
+    private var previousSplit: TimeInterval?
+
+    mutating func advance(from a: Float, to b: Float, dt: Float, end: Float,
+                          speed: Float? = nil) {
+        guard finish == nil, dt.isFinite, dt > 0, a.isFinite, b.isFinite,
+              end.isFinite, end > RaceTuning.startBeam else { return }
         func crossing(_ distance: Float) -> Double {
             clock + Double(dt) * Double(max(0, min(1, (distance-a)/(b-a))))
         }
-        if b > a {
-            if start == nil, b >= RaceTuning.startBeam { start = crossing(RaceTuning.startBeam) }
-            if b >= end, start != nil { finish = crossing(end) }
+        if b > a, start == nil, b >= RaceTuning.startBeam {
+            start = crossing(RaceTuning.startBeam)
+            previousSplit = a <= RaceTuning.startBeam ? start : nil
+        }
+        if b > a, start != nil, a < end {
+            if let speed, speed.isFinite { peakSpeed = max(peakSpeed, speed) }
+            // Even the shortest legal track can cross multiple beams per step.
+            while thirdsCompleted < 3 {
+                let number = thirdsCompleted + 1
+                let mark = number == 3 ? end
+                    : RaceTuning.startBeam + (end - RaceTuning.startBeam) * Float(number) / 3
+                guard b >= mark else { break }
+                let time = crossing(mark)
+                if a <= mark, let last = previousSplit {
+                    let duration = time - last
+                    if duration > 0, duration < (bestThird?.seconds ?? .infinity) {
+                        bestThird = RaceThird(number: number, seconds: duration)
+                    }
+                }
+                previousSplit = a <= mark ? time : nil
+                thirdsCompleted = number
+                if number == 3 { finish = time }
+            }
         }
         clock += Double(dt)
     }
@@ -106,8 +136,8 @@ nonisolated struct RacingLineState: Sendable {
         offset = side * RaceTuning.sideLine
     }
 
-    mutating func advance(to next: Float, dt: Float, cut: Float, steer: Float) -> Float {
-        timing.advance(from: station, to: next, dt: dt, end: road.finish)
+    mutating func advance(to next: Float, dt: Float, speed: Float, cut: Float, steer: Float) -> Float {
+        timing.advance(from: station, to: next, dt: dt, end: road.finish, speed: speed)
         station = next
         // The pass is one continuous quintic in metres. Neither a new
         // piece's seeded cut nor a late frame can restart the manoeuvre.

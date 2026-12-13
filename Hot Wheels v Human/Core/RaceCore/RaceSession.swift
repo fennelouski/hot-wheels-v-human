@@ -30,12 +30,39 @@ final class RaceSession {
         var crashes = 0
         var finishTime: TimeInterval?
         var isOut = false
-        /// Fastest single-piece traversal (piece index, seconds).
-        var bestSegment: (piece: Int, seconds: Float)?
-        var segmentStartClock: TimeInterval = 0
+        var bestThird: RaceThird?
         var lastPieceIndex = 0
         var elapsedTime: TimeInterval?
         var lateralOffset: Float?
+        var speedLabel: String {
+            RaceReadout.speed(current: speed, peak: topSpeed, ended: finishTime != nil || isOut)
+        }
+
+        // Prefer the rail integrator even when RealityKit has attached a
+        // motion component to a kinematic/parked entity. Its velocity is
+        // not the car's speed on the course.
+        mutating func sample(_ follow: LaneFollowComponent, bodySpeed: Float?) {
+            if let line = follow.traffic {
+                topSpeed = line.timing.peakSpeed
+                bestThird = line.timing.bestThird
+                speed = line.timing.finish == nil ? follow.speed : 0
+                lateralOffset = -line.offset
+                elapsedTime = line.timing.elapsed
+                progress = min(1, max(0, (line.station - RaceTuning.startBeam)
+                    / (line.road.finish - RaceTuning.startBeam)))
+            } else {
+                // Free physics has no comparable station clock after rescues.
+                // Don't invent splits or turn a parked body's velocity into a peak.
+                speed = 0
+                if !isOut, finishTime == nil, let bodySpeed, bodySpeed.isFinite, bodySpeed >= 0 {
+                    speed = bodySpeed
+                    topSpeed = max(topSpeed, speed)
+                }
+                progress = follow.waypoints.count < 2 ? 0
+                    : Float(follow.nextIndex) / Float(follow.waypoints.count - 1)
+            }
+        }
+
         var isAI: Bool { AIRoster.playerIDs.contains(id) }
     }
 
@@ -73,7 +100,10 @@ final class RaceSession {
     /// Stable sort: equal times keep the original grid order, like
     /// RaceShareResult. DNFs can't win even if they led at retirement.
     var rankedRacers: [Racer] {
-        racers.sorted { ($0.finishTime ?? .infinity) < ($1.finishTime ?? .infinity) }
+        racers.sorted {
+            (RaceShareResult.validTime($0.finishTime) ?? .infinity)
+                < (RaceShareResult.validTime($1.finishTime) ?? .infinity)
+        }
     }
 
     private var updateSubscription: (any Cancellable)?
@@ -118,7 +148,7 @@ final class RaceSession {
     private(set) var config = MatchConfig(mode: .solo)
     private(set) var lineSeed: UInt64 = 0
     /// Piece types in track order + where each starts on the spline —
-    /// the AI policy and best-segment stat both read these.
+    /// the AI policy and reaction camera read these.
     private var pieceTypes: [PieceType] = []
     private var pieceStartIndices: [Int] = []
     private struct BotRandom: RandomNumberGenerator {
@@ -504,37 +534,14 @@ final class RaceSession {
             guard let car = racers[i].entity,
                   let state = car.components[CarComponent.self],
                   let follow = car.components[LaneFollowComponent.self] else { continue }
-            // Rail cars carry their speed on the follower; chaos cars on the body.
-            let speed = car.physicsMotion.map { simd_length($0.linearVelocity) }
-                ?? follow.speed
-            racers[i].speed = speed
-            racers[i].topSpeed = max(racers[i].topSpeed, speed)
             racers[i].livesLeft = state.livesLeft
             racers[i].boostMeter = state.boostMeter
             racers[i].boosting = state.boosting
             racers[i].isOut = state.livesLeft <= 0
-            if let line = follow.traffic {
-                racers[i].lateralOffset = -line.offset
-                racers[i].elapsedTime = line.timing.elapsed
-                racers[i].progress = min(1, max(0, (line.station - RaceTuning.startBeam)
-                    / (line.road.finish - RaceTuning.startBeam)))
-            } else {
-                racers[i].progress = follow.waypoints.isEmpty ? 0
-                    : Float(follow.nextIndex) / Float(follow.waypoints.count - 1)
-            }
+            racers[i].sample(follow, bodySpeed: car.physicsMotion.map { simd_length($0.linearVelocity) })
 
-            // Best-segment stat: time each piece-to-piece traversal.
             let piece = pieceStartIndices.lastIndex { $0 <= follow.nextIndex } ?? 0
-            if piece != racers[i].lastPieceIndex {
-                let elapsed = racers[i].elapsedTime ?? raceClock
-                let seconds = Float(elapsed - racers[i].segmentStartClock)
-                if piece == racers[i].lastPieceIndex + 1,   // skip respawn jumps
-                   seconds < (racers[i].bestSegment?.seconds ?? .infinity) {
-                    racers[i].bestSegment = (racers[i].lastPieceIndex, seconds)
-                }
-                racers[i].lastPieceIndex = piece
-                racers[i].segmentStartClock = elapsed
-            }
+            racers[i].lastPieceIndex = piece
 
             // Rubber band: hover just behind the kid (or just ahead on the
             // races the roll gave the bot). Written before the boost block
@@ -578,8 +585,8 @@ final class RaceSession {
                 }
             }
             for r in racers {
-                let time = r.finishTime.map { String(format: "%.1fs", $0) } ?? "OUT"
-                Self.drillLog("[race] result \(r.design.name): \(time), top \(String(format: "%.1f", r.topSpeed)) m/s, crashes \(r.crashes)")
+                let time = RaceReadout.elapsed(r.finishTime)
+                Self.drillLog("[race] result \(r.design.name): \(time), top \(RaceReadout.peak(r.topSpeed)), best third \(r.bestThird?.label ?? "—"), crashes \(r.crashes)")
             }
             updateSubscription?.cancel()
             updateSubscription = nil
@@ -605,7 +612,9 @@ final class RaceSession {
                              racers: [Racer]) -> RaceShareResult {
         RaceShareResult(id: id, trackID: trackID, trackName: name, raceClock: clock,
             entries: racers.map { .init(id: $0.id, carName: $0.design.name,
-                finishTime: $0.finishTime, topSpeed: $0.topSpeed, crashes: $0.crashes) })
+                finishTime: RaceShareResult.validTime($0.finishTime),
+                topSpeed: $0.topSpeed.isFinite ? max(0, $0.topSpeed) : 0, crashes: $0.crashes,
+                bestThird: $0.bestThird) })
     }
 
     func reset() {

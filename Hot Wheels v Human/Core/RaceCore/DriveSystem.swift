@@ -353,7 +353,7 @@ struct DriveSystem: System {
             let marks = traffic.road.stations
             let i = follow.nextIndex
             let distance = marks[i-1] + (marks[i] - marks[i-1]) * follow.fraction
-            steering = traffic.advance(to: distance, dt: dt, cut: offset, steer: steering)
+            steering = traffic.advance(to: distance, dt: dt, speed: follow.speed, cut: offset, steer: steering)
             offset = traffic.offset
             follow.traffic = traffic
         }

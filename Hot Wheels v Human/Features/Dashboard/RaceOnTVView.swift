@@ -248,7 +248,7 @@ private struct NearbyRaceScreen: View {
                     Text(String(format: "%.2f s", car.finishTime ?? car.elapsedTime ?? 0))
                         .accessibilityIdentifier("nearby-clock")
                         .font(.system(.title3, design: .monospaced, weight: .bold))
-                    Text(String(format: "%.1f m/s", car.speed)).font(.subheadline.monospacedDigit())
+                    Text(car.speedLabel).font(.subheadline.monospacedDigit())
                 }
                 .padding(12).background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 16))
                 Spacer()
@@ -393,7 +393,7 @@ private struct NearbyRaceScreen: View {
                 if case .countdownTick(let tick) = pad.lastEvent, pad.phase == .countdown {
                     Text(tick == 0 ? "GO!" : "\(tick)").font(.largeTitle).foregroundStyle(.yellow)
                 } else {
-                    Text(String(format: "%.1f s  ·  %.1f m/s", car.finishTime ?? car.elapsedTime ?? 0, car.speed))
+                    Text(String(format: "%.2f s  ·  ", car.finishTime ?? car.elapsedTime ?? 0) + car.speedLabel)
                         .monospacedDigit()
                 }
                 ForEach(grid.seats) { seat in
@@ -419,7 +419,13 @@ private struct NearbyRaceScreen: View {
                 if result.winner?.id == entry.id { Image(systemName: "trophy.fill").foregroundStyle(.yellow) }
                 Text((entry.id == pad.player.id ? "You · " : "") + entry.carName)
                 Spacer()
-                Text(entry.finishTime.map { String(format: "%.2f s", $0) } ?? "Out").monospacedDigit()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(RaceReadout.elapsed(entry.finishTime))
+                    Text("Peak " + RaceReadout.peak(entry.topSpeed)).font(.caption)
+                    if let third = entry.bestThird, third.isValid {
+                        Text("Best third " + third.label).font(.caption)
+                    }
+                }.monospacedDigit()
             }
         }
         if grid.seats.contains(where: { !$0.connected }) { Text("Waiting for a racer to reconnect…") }

@@ -20,18 +20,19 @@ struct RaceShareCard: View {
                 .font(.system(size: 64, weight: .black, design: .rounded))
                 .foregroundStyle(.yellow)
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(Array(payload.result.rankedEntries.enumerated()), id: \.element.id) { index, racer in
+            ForEach(payload.result.rankedEntries) { racer in
+                let won = racer.id == payload.result.winner?.id
                 HStack(alignment: .firstTextBaseline, spacing: 18) {
-                    Image(systemName: index == 0 && racer.finishTime != nil ? "trophy.fill" : "car.side.fill")
-                        .foregroundStyle(index == 0 ? .yellow : .white)
+                    Image(systemName: won ? "trophy.fill" : "car.side.fill")
+                        .foregroundStyle(won ? .yellow : .white)
                         .frame(width: 48)
                     Text(racer.carName).font(.system(size: 36, weight: .heavy, design: .rounded))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 24)
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text(racer.finishTime.map { String(format: "%.1f s", $0) } ?? "Out")
+                        Text(RaceReadout.elapsed(racer.finishTime))
                             .font(.system(size: 36, weight: .bold, design: .monospaced))
-                        Text(String(format: "Top speed %.1f m/s · %d crashes", racer.topSpeed, racer.crashes))
+                        Text("Top speed \(RaceReadout.peak(racer.topSpeed)) · \(racer.crashes) crashes")
                             .font(.system(size: 23, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.75))
                     }

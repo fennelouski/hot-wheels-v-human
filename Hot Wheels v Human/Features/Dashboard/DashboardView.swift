@@ -37,7 +37,7 @@ struct DashboardView: View {
                         model.setTrackVisibility($0)
                     }
                     Spacer()
-                    speedometer(speed: car.speed)
+                    speedometer(car)
                 }
                 .padding(.horizontal)
 
@@ -133,15 +133,11 @@ struct DashboardView: View {
         }
     }
 
-    private func speedometer(speed: Float) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 4) {
-            Text(String(format: "%.1f", speed))
-                .font(.system(size: 44, weight: .black, design: .monospaced))
-                .foregroundStyle(.white)
-            Text("m/s")
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.6))
-        }
+    private func speedometer(_ car: CarSnapshot) -> some View {
+        Text(car.speedLabel)
+            .font(.system(size: 30, weight: .bold, design: .monospaced))
+            .lineLimit(1).minimumScaleFactor(0.72)
+            .foregroundStyle(.white)
     }
 }
 

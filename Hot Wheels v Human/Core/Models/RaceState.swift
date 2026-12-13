@@ -31,6 +31,12 @@ nonisolated struct CarSnapshot: Codable, Equatable, Sendable {
     var finishTime: TimeInterval?
     /// Metres right of the centreline, including the current pass.
     var lateralOffset: Float?
+    /// Authoritative peak between timing beams; never infer this from 10 Hz snapshots.
+    var topSpeed: Float?
+
+    var speedLabel: String {
+        RaceReadout.speed(current: speed, peak: topSpeed, ended: finishTime != nil || livesLeft <= 0)
+    }
 }
 
 nonisolated struct RaceSnapshot: Codable, Equatable, Sendable {

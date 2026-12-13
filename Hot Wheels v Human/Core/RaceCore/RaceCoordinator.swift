@@ -572,7 +572,7 @@ final class RaceCoordinator {
                             speed: racer.speed, boostMeter: racer.boostMeter,
                             livesLeft: racer.livesLeft, lane: racer.lateralOffset.map { $0 > 0 ? 1 : 0 } ?? i % 2,
                             elapsedTime: racer.elapsedTime, finishTime: racer.finishTime,
-                            lateralOffset: racer.lateralOffset)
+                            lateralOffset: racer.lateralOffset, topSpeed: racer.topSpeed)
             },
             trackVisibility: trackVisibility)
     }
