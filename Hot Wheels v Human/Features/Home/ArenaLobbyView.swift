@@ -258,8 +258,8 @@ struct ArenaLobbyView: View {
             } else {
                 VStack(alignment: .leading, spacing: 14) {
                     joinStep(1, "Open \(AppBranding.name) on the same Wi-Fi.", icon: "wifi")
-                    joinStep(2, "Choose Race Nearby → Join. Pick this TV and enter its code.", icon: "tv")
-                    joinStep(3, "Choose a car and track, then tap Ready.", icon: "flag.checkered")
+                    joinStep(2, "In Race Nearby, pick a car and track. Tap Join.", icon: "car.side.fill")
+                    joinStep(3, "Choose this TV, enter its code and tap Ready.", icon: "flag.checkered")
                 }
                 Text("Up to \(RaceCoordinator.maxPlayers) racers · Your device controls boost and camera.")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
