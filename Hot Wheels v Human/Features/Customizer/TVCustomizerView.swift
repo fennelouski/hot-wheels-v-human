@@ -99,7 +99,8 @@ struct TVCustomizerView: View {
         case .paint: TVPaintShopView(design: $model.design, slot: $paintSlot)
         case .livery: TVLiveryShopView(livery: $model.design.livery)
         case .stickers:
-            TVStickerEditor(stickers: $model.design.stickers, preview: $stickerPreview, guide: guide)
+            TVStickerEditor(stickers: $model.design.stickers, preview: $stickerPreview,
+                            guide: guide, initialColor: TVStickerEditor.initialColor(for: model.design))
         case .driver:
             VStack(alignment: .leading, spacing: 24) {
                 Text(appModel.raceDriver.name)

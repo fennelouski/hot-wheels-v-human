@@ -104,10 +104,21 @@ struct TVStickerEditor: View {
     @Binding var stickers: [StickerPlacement]?
     @Binding var preview: [StickerPlacement]?
     let guide: PanelGuide
+    let initialColor: String
     @FocusState private var focusedSymbol: String?
     @State private var adding = false
-    @State private var newColor = "#F2F2F7"
     @State private var selectedIndex = 0
+    @State private var pickedColor: String?
+    private var newColor: String { pickedColor ?? initialColor }
+
+    /// The standard white flame pattern otherwise hides a first white decal.
+    /// Only suggest an ink; never recolor an existing placement.
+    static func initialColor(for design: CarDesign) -> String {
+        let panel = design.livery?.colorHex ?? design.paint.colorHex
+        let rgb = Color(hex: panel).resolve(in: EnvironmentValues())
+        let brightness = 0.2126 * rgb.red + 0.7152 * rgb.green + 0.0722 * rgb.blue
+        return brightness > 0.6 ? "#1C1C1E" : "#F2F2F7"
+    }
 
     private var count: Int { stickers?.count ?? 0 }
     private var current: StickerPlacement? {
@@ -207,7 +218,7 @@ struct TVStickerEditor: View {
             }
             TVColorPalette(title: "Sticker Color", options: PaintShopView.swatches,
                            selection: Binding(get: { current?.colorHex ?? newColor }, set: { value in
-                               newColor = value
+                               pickedColor = value
                                edit { $0.colorHex = value }
                            }))
         }

@@ -169,7 +169,8 @@ final class TVRemoteUITests: XCTestCase {
     }
 
     func testTV02CarToolsSaveAndColdGarageReopen() throws {
-        let app = launch()
+        let session = ["-HWTestSession", UUID().uuidString, "-game.animations", "NO"]
+        let app = launch(session)
         _ = try enterWorkshop(app)
         try select(app.buttons["tv-home-garage"], in: app)
         let oldCars = identifiers(prefix: "tv-garage-car-", in: app)
@@ -193,6 +194,7 @@ final class TVRemoteUITests: XCTestCase {
         screenshot("TV05 - Flame livery and its inspector")
 
         try select(app.buttons["tv-car-tab-stickers"], in: app)
+        XCTAssertTrue(button("Sticker Color, Black", in: app).isSelected, "The first decal should contrast with white flames")
         try select(button("Star", in: app), in: app)
         XCTAssertTrue(app.staticTexts["Sticker, 1 / 1"].exists, "Select must place the sticker without a second Add step")
         try select(button("Increase Position Across", in: app), in: app)
@@ -216,7 +218,7 @@ final class TVRemoteUITests: XCTestCase {
         screenshot("TV08 - Saved car in the garage")
 
         app.terminate()
-        app.launchArguments = ["--garage"]
+        app.launchArguments = ["--garage"] + session
         app.launch()
         try select(app.buttons[savedID], in: app)
         try select(app.buttons["tv-garage-edit-car"], in: app)
@@ -246,7 +248,7 @@ final class TVRemoteUITests: XCTestCase {
     }
 
     func testTVStickerFocus() throws {
-        let app = launch(["--customizer"])
+        let app = launch(["--customizer", "-HWTestSession", UUID().uuidString])
         defer { app.terminate() }
         let tab = app.buttons["tv-car-tab-stickers"]
         let none = app.buttons["tv-no-sticker"]
