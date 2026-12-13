@@ -2,8 +2,8 @@ import Foundation
 import simd
 
 /// Compose a few trackside scenes from the workshop's own toy sets.
-/// The route alone determines the seats. Filter hand-placed items *after*
-/// planning, never deal a new set of seats around the previous batch.
+/// The route determines a fixed set of seats. Respect existing occupants
+/// so a second tap (even after saving and reopening) never duplicates a set.
 @MainActor
 enum TrackDecorator {
     private struct Kit {
@@ -43,9 +43,10 @@ enum TrackDecorator {
     /// Conservatively enclose the rotated base, including animated turns.
     /// The default also protects unknown handmade pieces and large rides.
     static func radius(_ name: String) -> Float {
-        if name.hasPrefix("race-grandstand") || name.hasPrefix("race-pits") ||
-            name.hasPrefix("canyon-cliff") || name == "canyon-mesa" { return 0.94 }
-        if name == "space-planet-rings" || name == "castle-fountain" { return 0.55 }
+        if name.hasPrefix("race-grandstand") || name.hasPrefix("race-pits") { return 1.10 }
+        if name.hasPrefix("canyon-cliff") || name == "canyon-mesa" { return 0.94 }
+        if name == "space-planet-rings" { return 0.71 }
+        if name.hasPrefix("space-") || name.hasPrefix("race-") || name == "castle-fountain" { return 0.55 }
         if models.contains(name) { return 0.38 }
         if name.hasPrefix("street-") { return 0.51 }
         return 1
@@ -92,15 +93,17 @@ enum TrackDecorator {
             let width = abs(normal.x) * (rect.maxX - rect.minX) + abs(normal.y) * (rect.maxZ - rect.minZ)
             let hero = kit.landmarks[scene % kit.landmarks.count]
             let footprint = radius(hero)
-            let side = max(0.76, footprint + 0.42)
+            let accent = kit.accents[scene % 3], companion = kit.accents[(scene + 1) % 3]
+            let side = footprint + max(radius(accent), radius(companion)) + 0.10
             let candidates: [(String, Float, Float)] = [
                 (hero, footprint + 0.75, 0),
-                (kit.accents[scene % 3], 0.69, -side),
-                (kit.accents[(scene + 1) % 3], 0.82, side)
+                (accent, radius(accent) + 0.31, -side),
+                (companion, radius(companion) + 0.44, side)
             ]
             // If a switchback occupies this side, try the other side or a
-            // deeper tier. Only consider previously planned positions here.
-            for tier: Float in [1, -1, 1.85, -1.85] {
+            // deeper tier. An exact seat match counts as occupied, not an
+            // obstacle to work around. This also respects repainted props.
+            for tier: Float in [1, -1, 1.85, -1.85, 3, -3, 4.25, -4.25] {
                 let outward = normal * (tier > 0 ? 1 : -1)
                 var group: [SceneryItem] = []
                 for (model, depth, offset) in candidates {
@@ -111,6 +114,8 @@ enum TrackDecorator {
                     let item = SceneryItem(model: model, x: point.x, z: point.y,
                                            yaw: atan2(-outward.x, -outward.y))
                     guard separate(item, from: plan), separate(item, from: group) else { continue }
+                    let occupied = original.contains { $0.x == item.x && $0.z == item.z && $0.model == item.model }
+                    guard occupied || separate(item, from: original) else { continue }
                     group.append(item)
                 }
                 if group.isEmpty { continue }
