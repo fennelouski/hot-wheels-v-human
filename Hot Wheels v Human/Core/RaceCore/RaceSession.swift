@@ -42,6 +42,12 @@ final class RaceSession {
     /// environment from this, so a TV series re-themes per race.
     private(set) var trackID: UUID?
     private(set) var bridgeAtFinish = false
+    /// Blend to a high oblique view for the climb and descent. The default
+    /// 0.4 camera slope is shallower than the deck on the steepest grades.
+    private var hillShot: [Float] = []
+    func hillWeight(at index: Int) -> Float {
+        hillShot.indices.contains(index) ? hillShot[index] : 0
+    }
     /// The blueprint's picked world, if the kid chose one in the builder.
     private(set) var worldTheme: String?
     /// Hand-placed decorations riding the same blueprint.
@@ -167,6 +173,7 @@ final class RaceSession {
             maxX: rects.map(\.maxX).max() ?? 0, maxZ: rects.map(\.maxZ).max() ?? 0)
         pieceTypes = layout.pieces.map(\.definition.type)
         pieceStartIndices = layout.lanes.pieceStartIndices
+        hillShot = RaceTuning.hillCameraWeights(layout)
         // The world must be IN PLACE before the countdown starts.
         // ArenaView's async re-theme used to handle this, but a full world
         // build (20+ cold USDZ loads, terrain, horizon ring) lags behind

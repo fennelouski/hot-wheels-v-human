@@ -218,6 +218,12 @@ struct ArenaView: View {
                     let behind = SIMD3<Float>(0, distance * 0.4, -distance)
                     let side = RaceTuning.loopCameraOffset(entryLeft: loopSide, distance: distance)
                     var offset = simd_mix(behind, side, SIMD3<Float>(repeating: loopBias))
+                    let hillWeight = hero?.entity?.components[LaneFollowComponent.self].map {
+                        session.hillWeight(at:$0.nextIndex)
+                    } ?? 0
+                    let highSide = SIMD3<Float>(-0.86, 0.82, -0.61) * distance
+                    let lift = atTheFlag ? 0 : hillWeight * (1 - loopBias)
+                    offset = simd_mix(offset,highSide,SIMD3<Float>(repeating:lift))
                     // Begin the sideline shot on approach, not behind the
                     // non-colliding truss legs when the results already cover it.
                     let sideline = session.bridgeAtFinish && (atTheFlag || hero?.entity.flatMap {
@@ -251,7 +257,7 @@ struct ArenaView: View {
                     }
                     blockedFor = clear(goal) ? 0 : blockedFor + event.deltaTime
                     let follow = RaceTuning.loopEase(dt: event.deltaTime, rate: RaceTuning.loopFollowRate)
-                    var ease = sideline ? follow : simd_mix(Float(0.04), follow, loopBias)
+                    var ease = sideline ? follow : simd_mix(Float(0.04), follow, max(loopBias,lift))
                     if blockedFor > RaceTuning.camBlockedGrace {
                         let offset = goal - mid
                         let flat = SIMD3<Float>(offset.x, 0, offset.z)
@@ -314,7 +320,7 @@ struct ArenaView: View {
                     holder.name = "environment"
                 }
             }
-            #if os(iOS) && targetEnvironment(simulator)
+            #if (os(iOS) || os(tvOS)) && targetEnvironment(simulator)
             .overlay { SimulatorArenaDisplay(presenter: coordinator.frameCapture.presenter)
                 .allowsHitTesting(false).accessibilityHidden(true) }
             #endif

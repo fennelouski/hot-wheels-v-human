@@ -5,10 +5,10 @@ import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 
-#if os(iOS) && targetEnvironment(simulator)
+#if (os(iOS) || os(tvOS)) && targetEnvironment(simulator)
 import SwiftUI
 
-/// On the iPad simulator the Metal pass completes while the hosted
+/// On iPad and TV simulators the Metal pass completes while the hosted
 /// RealityView can present seconds-old buffers behind a live HUD. Hand
 /// completed frames to Core Animation directly. Never queue a backlog;
 /// a busy display simply takes the next available frame. Device rendering
@@ -63,7 +63,7 @@ nonisolated final class ArenaFrameCapture: @unchecked Sendable {
     typealias Completion = @Sendable (Data?) -> Void
     private let lock = NSLock()
     private var pending: Completion?
-    #if os(iOS) && targetEnvironment(simulator)
+    #if (os(iOS) || os(tvOS)) && targetEnvironment(simulator)
     let presenter = SimulatorArenaPresenter()
     #endif
 
@@ -123,7 +123,7 @@ nonisolated struct ArenaSnapshotEffect: PostProcessEffect, @unchecked Sendable {
             completion?(nil)
             return
         }
-        #if os(iOS) && targetEnvironment(simulator)
+        #if (os(iOS) || os(tvOS)) && targetEnvironment(simulator)
         let display = capture.presenter.acquire() ? capture.presenter : nil
         guard completion != nil || display != nil else { return }
         #else
@@ -135,7 +135,7 @@ nonisolated struct ArenaSnapshotEffect: PostProcessEffect, @unchecked Sendable {
         descriptor.usage = [.shaderRead, .shaderWrite]
         guard let copy = context.device.makeTexture(descriptor: descriptor),
               let blit = context.commandBuffer.makeBlitCommandEncoder() else {
-            #if os(iOS) && targetEnvironment(simulator)
+            #if (os(iOS) || os(tvOS)) && targetEnvironment(simulator)
             display?.release()
             #endif
             completion?(nil)
@@ -145,14 +145,14 @@ nonisolated struct ArenaSnapshotEffect: PostProcessEffect, @unchecked Sendable {
         blit.endEncoding()
         context.commandBuffer.addCompletedHandler { buffer in
             guard buffer.status == .completed else {
-                #if os(iOS) && targetEnvironment(simulator)
+                #if (os(iOS) || os(tvOS)) && targetEnvironment(simulator)
                 display?.release()
                 #endif
                 completion?(nil)
                 return
             }
             DispatchQueue.global(qos: .userInitiated).async {
-                #if os(iOS) && targetEnvironment(simulator)
+                #if (os(iOS) || os(tvOS)) && targetEnvironment(simulator)
                 display?.show(copy)
                 #endif
                 completion?(ArenaFrameCapture.jpeg(from: copy))

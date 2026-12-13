@@ -407,6 +407,26 @@ nonisolated enum RaceTuning {
     /// 0.4 missed a 5 m/s car between frames at low frame rates.
     static let finishCatchRadius: Float = 0.7
 
+    /// Precompute once per course. Ease across both shoulders; adjoining
+    /// moulds stay at full weight instead of pumping at every tile edge.
+    /// Buried hills keep their tunnel shot and never cue an overhead view.
+    static func hillCameraWeights(_ layout: TrackLayout) -> [Float] {
+        let starts = layout.lanes.pieceStartIndices
+        var weights = Array(repeating: Float.zero, count:layout.lanes.center.count)
+        let fade = 12
+        for (i,piece) in layout.pieces.enumerated() {
+            let delta = piece.definition.elevationDelta
+            guard delta != 0, min(piece.entryLevel,piece.entryLevel + delta) >= 0 else { continue }
+            let first = starts[i]
+            let last = i+1 < starts.count ? starts[i+1] : weights.count - 1
+            for j in max(0,first-fade)..<min(weights.count,last+fade+1) {
+                let t = 1 - Float(max(0,first-j,j-last)) / Float(fade)
+                weights[j] = max(weights[j],t * t * (3 - 2 * t))
+            }
+        }
+        return weights
+    }
+
     /// Waypoints of lead-in before a loop where the chase camera starts
     /// swinging to its 3/4 side angle, so the loop reads as a circle rather
     /// than the edge-on wall it is from straight behind. ~2 m at 0.1 spacing.

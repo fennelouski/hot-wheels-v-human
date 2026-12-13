@@ -65,10 +65,15 @@ Calm camera mode is a fixed track overview. Car physics continues. Decorative mo
 
 The chase camera reads the solved lane lateral at the entry seam. It faces across the ring for every heading, holding that orientation through the inversion and easing back in seconds rather than frames. Driver view and Calm Cam are unchanged.
 
-iOS Simulator only: the Retina compositor can present old RealityView frames
+iOS and tvOS Simulators only: the Retina compositor can present old RealityView frames
 even when the scene, camera, HUD and completed Metal textures have progressed.
 SimulatorArenaPresenter forwards those same completed frames to a noninteractive
-layer, one buffer in flight, dropping busy ticks instead of queuing. Hardware and
-tvOS keep the standard presentation path. Sharing still requests its own frame.
+layer, one buffer in flight, dropping busy ticks instead of queuing. Physical devices
+keep the standard presentation path. Sharing still requests its own frame.
 The finish camera also checks for elevated decks between the flag and the normal
 chase position: visual truss legs aren't part of the collision raycast.
+
+Across exposed slopes the chase blends toward an elevated three-quarter shot.
+RaceTuning.hillCameraWeights uses the solved portal-aware waypoint indices and
+blends the shoulders as a single ascent/descent; tunnel ramps don't request
+a high shot. The loop, driver's seat and finish camera take priority.

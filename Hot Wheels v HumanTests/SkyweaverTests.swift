@@ -5,6 +5,25 @@ import Testing
 
 @MainActor
 struct SkyweaverTests {
+    @Test func highSideCameraCoversTheFullClimbButNotTheTunnel() {
+        let layout = TrackLayoutSolver.solve(TrackBlueprint.skyweaver.blueprint)
+        let weight = RaceTuning.hillCameraWeights(layout)
+        #expect(weight.count == layout.lanes.center.count)
+        #expect(weight.allSatisfy { (0...1).contains($0) })
+        #expect(weight.contains { $0 > 0 && $0 < 1 })
+        for (i,piece) in layout.pieces.enumerated() {
+            let delta = piece.definition.elevationDelta
+            guard delta != 0 else { continue }
+            let start = layout.lanes.pieceStartIndices[i]
+            let end = layout.lanes.pieceStartIndices[i+1]
+            if min(piece.entryLevel,piece.entryLevel + delta) >= 0 {
+                #expect(weight[start...end].allSatisfy { $0 == 1 })
+            } else {
+                #expect(weight[(start+end)/2] == 0)
+            }
+        }
+    }
+
     @Test func everyPieceIsRealAndEditable() throws {
         let track = TrackBlueprint.skyweaver.blueprint
         let model = TrackBuilderModel()
