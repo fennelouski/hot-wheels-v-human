@@ -107,6 +107,18 @@ struct LaneFollowComponent: Component {
 @MainActor
 enum CarFactory {
 
+    /// DriveSystem and the sitting driver use +Z as forward. Only the toy
+    /// kit has its nose on −Z after USDZ conversion. Turn that clone once,
+    /// wheels and paint together, never the physics root or cached asset.
+    static func makeVisual(design: CarDesign, assets: AssetStore) async throws -> Entity {
+        let visual = try await assets.entity(named: design.modelName)
+        if CarPanels(name: design.modelName).toy {
+            visual.orientation = simd_quatf(ix: 0, iy: 1, iz: 0, r: 0) * visual.orientation
+        }
+        await applyCustomization(to: visual, design: design)
+        return visual
+    }
+
     static func makeCar(design: CarDesign, playerID: UUID, lane: [SIMD3<Float>],
                         lives: Int, loopRanges: [ClosedRange<Int>] = [],
                         laterals: [SIMD3<Float>] = [],
@@ -119,8 +131,7 @@ enum CarFactory {
         CarComponent.registerComponent()
         LaneFollowComponent.registerComponent()
 
-        let visual = try await assets.entity(named: design.modelName)
-        await applyCustomization(to: visual, design: design)
+        let visual = try await makeVisual(design: design, assets: assets)
 
         let car = ModelEntity()
         car.name = "car-\(design.name)"

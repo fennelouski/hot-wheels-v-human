@@ -386,6 +386,8 @@ struct CarTurntableView: View {
             content.camera = .virtual
             let turntable = Entity()
             turntable.name = "turntable"
+            // All cars now face +Z. Start nose-on to the -Z workshop camera.
+            turntable.orientation = simd_quatf(ix: 0, iy: 1, iz: 0, r: 0)
             content.add(turntable)
 
             let camera = PerspectiveCamera()
@@ -459,9 +461,8 @@ struct CarTurntableView: View {
             return
         }
 
-        guard let car = try? await AssetStore.shared.entity(named: design.modelName) else { return }
+        guard let car = try? await CarFactory.makeVisual(design: design, assets: .shared) else { return }
         car.name = design.modelName
-        await CarFactory.applyCustomization(to: car, design: design)
         guard turntable.components[PreviewSignature.self]?.value == signature else { return }
         let bounds = car.visualBounds(relativeTo: nil)
         car.position = -bounds.center
