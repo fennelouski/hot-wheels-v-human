@@ -194,3 +194,19 @@ Apple TV cannot use SwiftUI ShareLink. Its explicit Share panel temporarily adve
 The computer races continuously through the existing physics. It has no artificial turn delay or input lock. The real Boosting banner supplements the visible computer car and existing reaction state; the existing minimum boost duration remains unchanged.
 
 This section records the candidate decisions, not completed runtime verification. Build receipts, actual platform captures and outstanding physical-network checks belong in `app-store-audit/2026-10-04-native-game-loop/`. Earlier evidence remains historical and is not a capture of these new bytes. No iPhone, macOS, Catalyst or visionOS target is enabled.
+
+## Apple TV workshop home: Night Circuit
+
+This refresh is scoped to the signed-in local workshop. The guest/profile
+gate, Race Day, the other destinations, and touch/vision screens retain their
+own layouts and behavior. The product action is immediate: the actual car and
+driver sit next to Quick Play, while the other choices form Race, Build, and
+Collection lanes.
+
+Use near-black evergreen for the room, mint for the starting grid, warm
+gold for building, and pale blue for the collection. The thin circuit
+lines echo a toy track without competing with controls, and the contained
+focus border never changes the layout or covers its neighbours. The live
+hero turntable turns slowly under the existing motion policy; reduced
+motion keeps it parked. The selected profile remains a normal switch
+control in the top-right.

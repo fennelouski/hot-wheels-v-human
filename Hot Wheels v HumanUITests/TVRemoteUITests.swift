@@ -374,6 +374,39 @@ final class TVRemoteUITests: XCTestCase {
         }
     }
 
+    func testPocketStuntLabHomeMenu() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString, "-game.animations", "NO"])
+        defer { app.terminate() }
+        let profile = try enterWorkshop(app)
+        let ids = ["quickPlay", "raceDay", "car", "track", "robot", "garage", "twoPlayer", "racers", "iPad"]
+        let buttons = ids.map { app.buttons["tv-home-\($0)"] }
+        let bounds = app.frame
+        for (index, button) in buttons.enumerated() {
+            XCTAssertTrue(button.exists && button.isHittable, ids[index])
+            XCTAssertTrue(bounds.contains(button.frame), ids[index])
+        }
+        for (i, left) in buttons.enumerated() {
+            for right in buttons.dropFirst(i + 1) {
+                XCTAssertFalse(left.frame.intersects(right.frame), "Menu actions may not overlap")
+            }
+        }
+
+        try focus(app.buttons["tv-home-raceDay"], in: app)
+        settle(2)
+        screenshot("Pocket Stunt Lab — home menu")
+        try select(app.buttons["home-settings"], in: app)
+        XCTAssertTrue(app.buttons["game-setting-followMyCar"].waitForExistence(timeout: 8))
+        try returnHome(app)
+        try select(app.buttons["tv-switch-profile"], in: app)
+        try enterWorkshop(app, profileID: profile)
+        try select(app.buttons["tv-home-quickPlay"], in: app)
+        try expect("Quick Play starts the existing race", timeout: 30, in: app) {
+            app.descendants(matching: .any)["race-driver-inset"].firstMatch.exists
+        }
+        try leaveRace(in: app)
+        try expect("Back returns to the workshop", in: app) { app.buttons["tv-home-quickPlay"].exists }
+    }
+
     func testTV01WorkshopRoutesAndLocalProfile() throws {
         let app = launch()
         screenshot("TV01 - Choose a local player")

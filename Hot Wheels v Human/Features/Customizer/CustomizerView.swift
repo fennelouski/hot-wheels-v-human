@@ -295,6 +295,8 @@ struct CarTurntableView: View {
     let design: CarDesign
     /// Optional remote-owned camera state. Touch previews keep their local orbit.
     var remoteOrbit: TurntableOrbit? = nil
+    var ambientSpinRate: Float = 1
+    var showroomFraming = false
     #if os(tvOS)
     var stickerSide = false
     /// Keep the workshop's underlying spin separate from the sticker inspection pose.
@@ -387,13 +389,16 @@ struct CarTurntableView: View {
             let turntable = Entity()
             turntable.name = "turntable"
             // All cars now face +Z. Start nose-on to the -Z workshop camera.
-            turntable.orientation = simd_quatf(ix: 0, iy: 1, iz: 0, r: 0)
+            turntable.orientation = showroomFraming
+                ? simd_quatf(angle: .pi * 0.73, axis: [0, 1, 0])
+                : simd_quatf(ix: 0, iy: 1, iz: 0, r: 0)
             content.add(turntable)
 
             let camera = PerspectiveCamera()
             // Bring the details forward on the workshop's shallow preview,
             // leaving the Garage and thumbnail cameras unchanged.
-            if onGuide != nil { camera.camera.fieldOfViewInDegrees = 42 }
+            if showroomFraming { camera.camera.fieldOfViewInDegrees = 35 }
+            else if onGuide != nil { camera.camera.fieldOfViewInDegrees = 42 }
             refs.frame(camera, target: .zero, from: [0, 0.14, -0.32])
             content.add(camera)
             let light = DirectionalLight()
@@ -403,6 +408,7 @@ struct CarTurntableView: View {
 
             await Self.rebuild(turntable, design: design, refs: refs,
                                onGuide: onGuide)
+            let ambientSpinRate = ambientSpinRate
             spin = content.subscribe(to: SceneEvents.Update.self) { event in
                 #if os(tvOS)
                 if turntable.components[ParkedSpin.self] != nil { return refs.apply() }
@@ -412,7 +418,7 @@ struct CarTurntableView: View {
                 // where they caught it and the camera does the moving.
                 guard !refs.orbit.grabbed else { return refs.apply() }
                 turntable.transform.rotation *= simd_quatf(
-                    angle: Float(event.deltaTime) * 1.0, axis: [0, 1, 0])
+                    angle: Float(event.deltaTime) * ambientSpinRate, axis: [0, 1, 0])
             }
         } update: { content in
             if let remoteOrbit { refs.orbit = remoteOrbit }
