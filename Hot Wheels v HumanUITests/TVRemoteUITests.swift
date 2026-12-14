@@ -1116,7 +1116,16 @@ final class TVRemoteUITests: XCTestCase {
         try select(button("Look Right", in: app), in: app)
         try select(button("Zoom In", in: app), in: app)
         try select(button("Reset View", in: app), in: app)
-        try select(app.buttons["tv-two-player-next"], in: app)
+        let paint = app.buttons["tv-car-tab-paint"]
+        let nextBench = app.buttons["tv-two-player-next"]
+        // Native deterministic route, not repeated accessibility snapshots
+        // guessing a diagonal move from the lower-left camera bank.
+        try focus(paint, in: app)
+        XCUIRemote.shared.press(.up)
+        try expect("Up from the upper-right tool enters the bench header", in: app) {
+            nextBench.hasFocus
+        }
+        XCUIRemote.shared.press(.select)
         XCTAssertTrue(button("Player 1", in: app).exists)
         try select(button("Player 1", in: app), in: app)
         try select(saveButton("Save Car", in: app), in: app)

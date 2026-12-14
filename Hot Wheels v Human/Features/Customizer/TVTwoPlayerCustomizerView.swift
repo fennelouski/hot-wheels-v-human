@@ -20,30 +20,36 @@ struct TVTwoPlayerCustomizerView: View {
                 Text("Player \(player)'s Car")
                     .font(.system(size: 38, weight: .heavy, design: .rounded))
                 Spacer()
-                if player == 2 {
-                    Button {
-                        player = 1
-                    } label: { Label("Player 1", systemImage: "arrow.left").padding(.horizontal, 22).frame(minHeight: 62) }
-                    .buttonStyle(CarStudioButtonStyle())
-                }
-                Button {
-                    if player == 1 {
-                        appModel.selectedDesign = first.design
-                        player = 2
-                    } else {
-                        appModel.playerTwoDesign = secondBench.stampedRaceDesign(car: second.design)
-                        racing = true
+                HStack(spacing: 24) {
+                    if player == 2 {
+                        Button {
+                            player = 1
+                        } label: { Label("Player 1", systemImage: "arrow.left").padding(.horizontal, 22).frame(minHeight: 62) }
+                        .buttonStyle(CarStudioButtonStyle())
                     }
-                } label: {
-                    Label(player == 1 ? "Player 2" : "Race Together", systemImage: player == 1 ? "arrow.right" : "flag.checkered")
-                        .padding(.horizontal, 22).frame(minHeight: 62)
+                    Button {
+                        if player == 1 {
+                            appModel.selectedDesign = first.design
+                            player = 2
+                        } else {
+                            appModel.playerTwoDesign = secondBench.stampedRaceDesign(car: second.design)
+                            racing = true
+                        }
+                    } label: {
+                        Label(player == 1 ? "Player 2" : "Race Together", systemImage: player == 1 ? "arrow.right" : "flag.checkered")
+                            .padding(.horizontal, 22).frame(minHeight: 62)
+                    }
+                    .buttonStyle(CarStudioButtonStyle())
+                    .accessibilityIdentifier("tv-two-player-next")
                 }
-                .buttonStyle(CarStudioButtonStyle())
-                .accessibilityIdentifier("tv-two-player-next")
+                // The bench controls sit above the inspector. Extend the
+                // native focus region toward its upper tools without moving
+                // the visible buttons or intercepting remote directions.
+                .frame(minWidth: 650, alignment: .trailing)
+                .focusSection()
             }
             .font(.system(size: 26, weight: .heavy, design: .rounded))
             .padding(.horizontal, 36)
-            .focusSection()
             TVCustomizerView(model: player == 1 ? first : second, isPlayerTwo: player == 2)
                 .environment(player == 1 ? appModel : secondBench)
                 .id(player)
