@@ -59,7 +59,7 @@ struct SpatialWorkshopView: View {
                         }
                     }
                 }.padding(36).frame(maxWidth: 720).frame(maxWidth: .infinity)
-            }.navigationTitle("Hot Wheels vs Humans")
+            }.navigationTitle(AppBranding.name)
         }
         .frame(minWidth: 820, minHeight: 620)
         .ornament(attachmentAnchor: .scene(.bottom), contentAlignment: .top) {
@@ -186,7 +186,7 @@ struct SpatialRaceTable: View {
         }
         // Export genuine frozen result data. Headset cameras are never captured.
         let renderer = ImageRenderer(content: VStack(alignment: .leading, spacing: 24) {
-            Text("Hot Wheels vs Humans").font(.title2.bold())
+            Text(AppBranding.name).font(.title2.bold())
             Text(result.winner.map { "\($0.carName) wins!" } ?? "Race complete").font(.largeTitle.bold())
             Text(result.trackName).font(.headline)
             ForEach(result.rankedEntries) { entry in

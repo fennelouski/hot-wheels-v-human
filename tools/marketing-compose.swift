@@ -680,12 +680,12 @@ func writeReviewPacket(_ outputs: [OutputProof], manifest: Manifest, captures: [
     }
     let html = """
     <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>HWvH marketing review</title><style>
+    <title>Pocket Stunt Lab marketing review</title><style>
     body{margin:0;padding:40px;background:#071830;color:#fff;font:16px -apple-system,BlinkMacSystemFont,sans-serif}main{max-width:1800px;margin:auto}
     h1{font-size:36px;margin:0 0 12px}h2{font-size:28px;margin:48px 0 12px}h3{font-size:16px;margin:12px 0 8px}p{line-height:1.5}a{color:#a5cef1}
     .gallery{display:grid;gap:24px;align-items:start}.wide{grid-template-columns:repeat(auto-fill,minmax(440px,1fr))}
     article{min-width:0}img{display:block;width:100%;height:auto;border-radius:8px}small{color:#afc4dc;line-height:1.6;display:block}code{overflow-wrap:anywhere}details{margin-top:12px;font-size:14px}li{margin-bottom:12px}
-    </style><main><h1>HWvH marketing review</h1>
+    </style><main><h1>Pocket Stunt Lab marketing review</h1>
     <p>\(outputs.count) composed JPEGs across \(manifest.galleries.count) complete ten-image galleries. Every app image comes from the capture platform shown in its gallery. Click any image for its full size.</p>
     <p>Target release revision <code>\(escapeHTML(manifest.revision))</code><br>Target build reference <code>\(escapeHTML(manifest.sourceBuildRef))</code><br>Actual capture revisions are recorded separately below each image.<br>
     <a href="marketing-provenance.json">Source hashes, native capture details and layout transforms</a></p>

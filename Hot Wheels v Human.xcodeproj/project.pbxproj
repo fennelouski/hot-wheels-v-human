@@ -314,7 +314,7 @@
 				INFOPLIST_FILE = "Hot Wheels v Human/Info.plist";
 				"INFOPLIST_KEY_NSCameraUsageDescription[sdk=iphoneos*]" = "Takes one picture to color your racer like you. The picture is never saved.";
 				"INFOPLIST_KEY_NSCameraUsageDescription[sdk=iphonesimulator*]" = "Takes one picture to color your racer like you. The picture is never saved.";
-				INFOPLIST_KEY_CFBundleDisplayName = "Hot Wheels vs Humans";
+				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Stunt Lab";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -371,7 +371,7 @@
 				INFOPLIST_FILE = "Hot Wheels v Human/Info.plist";
 				"INFOPLIST_KEY_NSCameraUsageDescription[sdk=iphoneos*]" = "Takes one picture to color your racer like you. The picture is never saved.";
 				"INFOPLIST_KEY_NSCameraUsageDescription[sdk=iphonesimulator*]" = "Takes one picture to color your racer like you. The picture is never saved.";
-				INFOPLIST_KEY_CFBundleDisplayName = HWvH;
+				INFOPLIST_KEY_CFBundleDisplayName = "Pocket Stunt Lab";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
