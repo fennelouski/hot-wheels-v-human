@@ -43,7 +43,6 @@ struct TVCustomizerView: View {
             saved = false
             model.designChanged(from: old)
         }
-        .accessibilityIdentifier("tv-customizer")
         .racePreview(isPresented: $testing, designs: [appModel.stampedRaceDesign(car: model.design)])
         .alert("Couldn't Save Car", isPresented: $saveFailed) {
             Button("OK", role: .cancel) { }
@@ -279,12 +278,17 @@ struct CarStudioButtonStyle: ButtonStyle {
 struct TVPreviewOrbitControls: View {
     @Binding var orbit: TurntableOrbit
     var studio = false
+    @FocusState private var cameraFocus: String?
 
     var body: some View {
         if studio {
             HStack(spacing: 8) {
-                Text("Camera").font(.system(size: 23, weight: .heavy, design: .rounded))
-                    .padding(.trailing, 6)
+                Text(cameraFocus.map { LocalizedStringKey($0) } ?? "Camera")
+                    .font(.system(size: 22, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(width: 136, alignment: .leading)
+                    .accessibilityHidden(true)
                 cameraButton("Look Left", symbol: "rotate.left") { orbit.drag(CGSize(width: -30, height: 0), ended: true) }
                 cameraButton("Look Right", symbol: "rotate.right") { orbit.drag(CGSize(width: 30, height: 0), ended: true) }
                 cameraButton("Look Above", symbol: "arrow.up") { orbit.drag(CGSize(width: 0, height: 25), ended: true) }
@@ -323,7 +327,8 @@ struct TVPreviewOrbitControls: View {
                 .font(.system(size: studio ? 23 : 26, weight: .bold))
                 .frame(minWidth: 60, minHeight: 60)
         }
-        .accessibilityLabel(title)
+        .accessibilityLabel(Text(LocalizedStringKey(title)))
+        .focused($cameraFocus, equals: title)
     }
 }
 
