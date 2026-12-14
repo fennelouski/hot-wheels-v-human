@@ -87,6 +87,37 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["8 pieces"].waitForExistence(timeout: 10))
     }
 
+    func testNightCircuitShelvesWithMotionDisabled() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString, "-game.animations", "NO"])
+        defer { app.terminate() }
+        try select(app.buttons["launch-race-day"], in: app)
+        let start = app.buttons["tv-grid-start"]
+        try expect("Race Day start has normal initial focus in the still stage", in: app) {
+            start.exists && start.hasFocus
+        }
+        screenshot("Night Circuit still - Race Day")
+        let tracks = app.buttons["tv-grid-track-browse"]
+        try select(tracks, in: app)
+        let firstTrack = app.buttons["tv-browser-track-0"]
+        try expect("The existing track is focused", in: app) { firstTrack.exists && firstTrack.hasFocus }
+        let top = app.staticTexts["Choose a track"].frame
+        screenshot("Night Circuit still - Track 1")
+        settle(2)
+        XCTAssertEqual(app.staticTexts["Choose a track"].frame, top)
+        XCTAssertTrue(firstTrack.hasFocus)
+        screenshot("Night Circuit still - Track 2")
+        XCUIRemote.shared.press(.right)
+        let secondTrack = app.buttons["tv-browser-track-1"]
+        try expect("Moving focus does not commit the track", in: app) {
+            secondTrack.hasFocus && !secondTrack.isSelected && firstTrack.isSelected
+        }
+        XCUIRemote.shared.press(.select)
+        try expect("A second click commits the track and restores Race Day", in: app) {
+            start.exists && !secondTrack.exists
+        }
+        XCTAssertEqual(app.staticTexts["tv-grid-track"].label, "Sunbeam Sprint")
+    }
+
     func testRaceDayBrowseAndRememberExactGrid() throws {
         let app = launch(["-HWTestSession", UUID().uuidString])
         defer { app.terminate() }

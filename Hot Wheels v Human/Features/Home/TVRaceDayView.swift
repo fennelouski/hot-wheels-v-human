@@ -95,7 +95,7 @@ struct TVRaceDayView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(red: 0.065, green: 0.08, blue: 0.14).ignoresSafeArea())
+        .background { TVStuntStage(recipe: .selection).ignoresSafeArea() }
         .foregroundStyle(.white)
     }
 }
@@ -146,7 +146,8 @@ private struct TVRaceGrid: View {
         VStack(spacing: 20) {
             HStack {
                 Label("Race Day", systemImage: "flag.checkered.2.crossed")
-                    .font(.system(size: 50, weight: .black, design: .rounded))
+                    .font(TVStuntStage.TypeRamp.title)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 playerOption("1 Player", duo: false)
                 playerOption("2 Players", duo: true)

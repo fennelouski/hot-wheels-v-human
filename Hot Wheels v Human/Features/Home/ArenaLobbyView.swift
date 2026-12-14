@@ -177,7 +177,11 @@ struct ArenaLobbyView: View {
         }
         .animation(.easeInOut(duration: 0.3), value: coordinator.lastRejection)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if os(tvOS)
+        .background { TVStuntStage(recipe: .nearby).opacity(0.50).ignoresSafeArea() }
+        #else
         .background(LobbyBackground(energy: lobbyEnergy).opacity(0.35).ignoresSafeArea())
+        #endif
         // Translucent scrim, not an opaque fill: the ArenaView orbiting behind
         // the lobby shows through, while the dark wash keeps the white text
         // readable over a bright themed sky.

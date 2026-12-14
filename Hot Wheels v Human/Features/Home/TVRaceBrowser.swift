@@ -32,7 +32,8 @@ struct TVRaceBrowser: View {
         VStack(spacing: 6) {
             HStack {
                 Text("Choose a \(kind.rawValue)")
-                    .font(.system(size: 48, weight: .black, design: .rounded))
+                    .font(TVStuntStage.TypeRamp.title)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text("\((focus ?? selection) + 1) / \(count)")
                     .monospacedDigit().foregroundStyle(.yellow)
@@ -59,7 +60,15 @@ struct TVRaceBrowser: View {
         .frame(maxWidth: 1620)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(.white)
-        .background(Color(red: 0.065, green: 0.08, blue: 0.14).ignoresSafeArea())
+        .background { TVStuntStage(recipe: stage).ignoresSafeArea() }
+    }
+
+    private var stage: TVStuntStage.Recipe {
+        switch kind {
+        case .track: .track
+        case .car: .garage
+        case .driver: .driver
+        }
     }
 
     private func personal(_ index: Int) -> Bool {

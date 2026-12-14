@@ -187,12 +187,42 @@ struct ArenaHUDView: View {
         let ranked = ranked
         let showSplits = ranked.contains { $0.bestThird != nil }
         let winner = ranked.first(where: { RaceShareResult.validTime($0.finishTime) != nil })
+        #if os(tvOS)
+        let winningLane = session.racers.firstIndex { $0.id == winner?.id } ?? 0
+        let stage = TVStuntStage.Recipe.finish(won: winner != nil, lane: winningLane)
+        #endif
         return VStack(spacing: 12) {
             if let seriesLabel {
                 Text(seriesLabel)
                     .font(.system(size: 28, weight: .heavy, design: .rounded))
                     .foregroundStyle(.white.opacity(0.8))
             }
+            #if os(tvOS)
+            VStack(alignment: .leading, spacing: 8) {
+                Label("CHECKERED FLAG", systemImage: "flag.checkered")
+                    .font(TVStuntStage.TypeRamp.plate)
+                    .tracking(2)
+                    .foregroundStyle(stage.light)
+                    .accessibilityHidden(true)
+                if let winner {
+                    Label("\(winner.design.name.uppercased()) WINS!", systemImage: "trophy.fill")
+                        .font(.system(size: 44, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+                } else {
+                    Label("EVERYBODY CRASHED!", systemImage: "burst.fill")
+                        .font(.system(size: 38, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 8)
+            Rectangle()
+                .fill(stage.light.opacity(0.5))
+                .frame(height: 2)
+                .accessibilityHidden(true)
+            #else
             if let winner {
                 Label("\(winner.design.name.uppercased()) WINS!", systemImage: "trophy.fill")
                     .font(.system(size: 44, weight: .black, design: .rounded))
@@ -202,6 +232,7 @@ struct ArenaHUDView: View {
                     .font(.system(size: 38, weight: .black, design: .rounded))
                     .foregroundStyle(.orange)
             }
+            #endif
             Grid(horizontalSpacing: 14, verticalSpacing: 8) {
                 GridRow {
                     Text("Car").bold()
@@ -244,7 +275,21 @@ struct ArenaHUDView: View {
             #endif
         }
         .padding(22)
+        #if os(tvOS)
+        .background {
+            TVStuntStage(recipe: stage)
+                .id(session.completedResult?.id)
+                .clipShape(RoundedRectangle(cornerRadius: 24))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 24)
+                .strokeBorder(stage.light.opacity(0.35), lineWidth: 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        #else
         .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 24))
+        #endif
         .foregroundStyle(.white)
         .accessibilityIdentifier("race-results")
     }
