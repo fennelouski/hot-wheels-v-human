@@ -23,8 +23,8 @@ struct TVTwoPlayerCustomizerView: View {
                 if player == 2 {
                     Button {
                         player = 1
-                    } label: { Label("Player 1", systemImage: "arrow.left") }
-                    .buttonStyle(TVWorkshopButtonStyle())
+                    } label: { Label("Player 1", systemImage: "arrow.left").padding(.horizontal, 22).frame(minHeight: 62) }
+                    .buttonStyle(CarStudioButtonStyle())
                 }
                 Button {
                     if player == 1 {
@@ -36,8 +36,9 @@ struct TVTwoPlayerCustomizerView: View {
                     }
                 } label: {
                     Label(player == 1 ? "Player 2" : "Race Together", systemImage: player == 1 ? "arrow.right" : "flag.checkered")
+                        .padding(.horizontal, 22).frame(minHeight: 62)
                 }
-                .buttonStyle(TVWorkshopButtonStyle())
+                .buttonStyle(CarStudioButtonStyle())
                 .accessibilityIdentifier("tv-two-player-next")
             }
             .font(.system(size: 26, weight: .heavy, design: .rounded))
@@ -51,7 +52,7 @@ struct TVTwoPlayerCustomizerView: View {
                 }
         }
         .padding(.top, 20)
-        .background(Color(red: 0.09, green: 0.10, blue: 0.16))
+        .background(Color(red: 0.045, green: 0.085, blue: 0.09).ignoresSafeArea())
         .foregroundStyle(.white)
         .onAppear {
             guard !seeded else { return }

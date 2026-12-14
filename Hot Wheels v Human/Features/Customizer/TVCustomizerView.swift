@@ -7,6 +7,7 @@ import SwiftData
 struct TVCustomizerView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.modelContext) private var modelContext
+    @HWReduceMotion private var reduceMotion
     @Bindable var model: CustomizerModel
     var isPlayerTwo = false
     @State private var tab: CustomizerView.Tab = .body
@@ -27,58 +28,15 @@ struct TVCustomizerView: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 36) {
-            VStack(spacing: 20) {
-                TextField("Car name", text: $model.design.name)
-                    .font(.system(size: 38, weight: .heavy, design: .rounded))
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("tv-car-name")
-                CarTurntableView(design: displayedDesign,
-                                 remoteOrbit: tab == .stickers ? stickerOrbit : orbit,
-                                 stickerSide: tab == .stickers, onGuide: { guide = $0 })
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                TVPreviewOrbitControls(orbit: tab == .stickers ? $stickerOrbit : $orbit)
-                HStack(spacing: 20) {
-                    Button { model.undo() } label: {
-                        Label("Undo", systemImage: "arrow.uturn.backward")
-                    }
-                    .disabled(model.undoStack.isEmpty)
-                    Button { testing = true } label: {
-                        Label("Test Drive", systemImage: "play.fill")
-                    }
-                    Button(action: save) {
-                        Label(saved ? "Saved!" : "Save Car", systemImage: saved ? "checkmark" : "tray.and.arrow.down.fill")
-                    }
-                    .accessibilityIdentifier("tv-save-car")
-                }
-                .font(.system(size: 24, weight: .heavy, design: .rounded))
-                .buttonStyle(TVWorkshopButtonStyle())
-                .focusSection()
+        GeometryReader { proxy in
+            HStack(alignment: .top, spacing: 30) {
+                showcase.frame(width: (proxy.size.width - 30) * 0.51)
+                inspector.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .focusSection()
-
-            VStack(alignment: .leading, spacing: 20) {
-                ChipRow(chips: CustomizerView.Tab.allCases.map {
-                    .init(value: $0, title: $0.rawValue, symbol: $0.symbolName)
-                }, selection: $tab, identifierPrefix: "tv-car-tab")
-                .focusSection()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        Text(tab.rawValue)
-                            .font(.system(size: 36, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.yellow)
-                        tools
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20)
-                }
-                .focusSection()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(36)
-        .background(Color(red: 0.09, green: 0.10, blue: 0.16))
+        .padding(.horizontal, 34)
+        .padding(.vertical, 22)
+        .background(studioBackdrop.ignoresSafeArea())
         .foregroundStyle(.white)
         .onChange(of: model.design) { old, _ in
             saved = false
@@ -89,6 +47,135 @@ struct TVCustomizerView: View {
         .alert("Couldn't Save Car", isPresented: $saveFailed) {
             Button("OK", role: .cancel) { }
         } message: { Text(model.lastSaveError ?? "Please try Save again.") }
+    }
+
+    private let mint = Color(red: 0.43, green: 0.91, blue: 0.81)
+    private let studio = Color(red: 0.045, green: 0.085, blue: 0.09)
+    private let panel = Color(red: 0.075, green: 0.14, blue: 0.15)
+
+    private var showcase: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 0) {
+                HStack(alignment: .center) {
+                    TextField("Car name", text: $model.design.name)
+                        .font(.system(size: 40, weight: .heavy, design: .rounded))
+                        .accessibilityIdentifier("tv-car-name")
+                    Image(systemName: "pencil")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(mint)
+                        .accessibilityHidden(true)
+                }
+                .padding([.horizontal, .top], 24)
+
+                CarTurntableView(design: displayedDesign,
+                                 remoteOrbit: tab == .stickers ? stickerOrbit : orbit,
+                                 ambientSpinRate: reduceMotion ? 0 : 0.24, showroomFraming: true,
+                                 stickerSide: tab == .stickers, onGuide: { guide = $0 })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background {
+                        ZStack {
+                            RadialGradient(colors: [mint.opacity(0.20), .clear], center: .center,
+                                           startRadius: 8, endRadius: 350)
+                            Ellipse().fill(mint.opacity(0.10)).frame(width: 345, height: 32)
+                                .blur(radius: 24)
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                                .padding(.bottom, 42)
+                        }
+                        .accessibilityHidden(true)
+                    }
+                TVPreviewOrbitControls(orbit: tab == .stickers ? $stickerOrbit : $orbit, studio: true)
+                    .padding([.horizontal, .bottom], 18)
+            }
+            .frame(maxHeight: .infinity)
+            .background(panel, in: RoundedRectangle(cornerRadius: 24))
+            .overlay {
+                RoundedRectangle(cornerRadius: 24).strokeBorder(mint.opacity(0.15), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            HStack(spacing: 12) {
+                Button { model.undo() } label: {
+                    actionLabel("Undo", icon: "arrow.uturn.backward")
+                }
+                .disabled(model.undoStack.isEmpty)
+                Button { testing = true } label: {
+                    actionLabel("Test Drive", icon: "play.fill")
+                }
+                .accessibilityIdentifier("tv-car-test-drive")
+                Button(action: save) {
+                    actionLabel(saved ? "Saved!" : "Save Car",
+                                icon: saved ? "checkmark" : "tray.and.arrow.down.fill")
+                        .foregroundStyle(studio)
+                        .background(mint, in: RoundedRectangle(cornerRadius: 12).inset(by: 4))
+                }
+                .accessibilityIdentifier("tv-save-car")
+            }
+            .font(.system(size: 25, weight: .heavy, design: .rounded))
+            .buttonStyle(CarStudioButtonStyle())
+            .focusSection()
+        }
+        .focusSection()
+    }
+
+    private func actionLabel(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 66)
+    }
+
+    private var inspector: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                ForEach(CustomizerView.Tab.allCases, id: \.self) { tool in
+                    Button { tab = tool } label: {
+                        Label {
+                            Text(tool.rawValue).font(.system(size: 23, weight: .heavy, design: .rounded))
+                                .lineLimit(1)
+                        } icon: {
+                            Image(systemName: tool.symbolName).font(.system(size: 20, weight: .semibold))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 62)
+                    }
+                    .buttonStyle(CarStudioButtonStyle(selected: tool == tab))
+                    .accessibilityIdentifier("tv-car-tab-\(tool.rawValue.lowercased())")
+                    .accessibilityAddTraits(tool == tab ? .isSelected : [])
+                }
+            }
+            .focusSection()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(tab.rawValue)
+                    .font(.system(size: 34, weight: .heavy, design: .rounded))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 14)
+                Rectangle().fill(mint.opacity(0.17)).frame(height: 1).accessibilityHidden(true)
+                ScrollView {
+                    tools
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(18)
+                }
+                .focusSection()
+            }
+            .background(panel.opacity(0.68), in: RoundedRectangle(cornerRadius: 20))
+        }
+    }
+
+    private var studioBackdrop: some View {
+        ZStack {
+            studio
+            RadialGradient(colors: [panel, studio], center: .topLeading, startRadius: 70, endRadius: 1250)
+            Canvas { context, size in
+                for index in 0..<3 {
+                    let offset = CGFloat(index * 22)
+                    var line = Path()
+                    line.move(to: CGPoint(x: -40, y: size.height * 0.81 + offset))
+                    line.addCurve(to: CGPoint(x: size.width + 40, y: size.height * 0.35 + offset),
+                                  control1: CGPoint(x: size.width * 0.57, y: size.height * 1.11 + offset),
+                                  control2: CGPoint(x: size.width * 0.50, y: size.height * 0.10 + offset))
+                    context.stroke(line, with: .color(mint.opacity(index == 1 ? 0.11 : 0.06)), lineWidth: 1)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder private var tools: some View {
@@ -130,10 +217,61 @@ struct TVCustomizerView: View {
     }
 }
 
+struct CarStudioButtonStyle: ButtonStyle {
+    var selected = false
+    func makeBody(configuration: Configuration) -> some View {
+        Surface(label: configuration.label, selected: selected, pressed: configuration.isPressed)
+    }
+
+    private struct Surface<Label: View>: View {
+        let label: Label
+        let selected: Bool
+        let pressed: Bool
+        @Environment(\.isFocused) private var focused
+        @Environment(\.isEnabled) private var enabled
+        private let mint = Color(red: 0.43, green: 0.91, blue: 0.81)
+        private let amber = Color(red: 1, green: 0.82, blue: 0.45)
+
+        var body: some View {
+            label
+                .foregroundStyle(selected ? amber : .white)
+                .background(selected ? amber.opacity(0.12) : mint.opacity(focused ? 0.13 : 0.06),
+                            in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(focused ? mint : (selected ? amber.opacity(0.35) : .clear),
+                                      lineWidth: focused ? 2.5 : 1)
+                        .allowsHitTesting(false)
+                }
+                .opacity(!enabled ? 0.46 : (pressed ? 0.82 : 1))
+        }
+    }
+}
+
 struct TVPreviewOrbitControls: View {
     @Binding var orbit: TurntableOrbit
+    var studio = false
 
     var body: some View {
+        if studio {
+            HStack(spacing: 8) {
+                Text("Camera").font(.system(size: 23, weight: .heavy, design: .rounded))
+                    .padding(.trailing, 6)
+                cameraButton("Look Left", symbol: "rotate.left") { orbit.drag(CGSize(width: -30, height: 0), ended: true) }
+                cameraButton("Look Right", symbol: "rotate.right") { orbit.drag(CGSize(width: 30, height: 0), ended: true) }
+                cameraButton("Look Above", symbol: "arrow.up") { orbit.drag(CGSize(width: 0, height: 25), ended: true) }
+                cameraButton("Look Below", symbol: "arrow.down") { orbit.drag(CGSize(width: 0, height: -25), ended: true) }
+                cameraButton("Zoom Out", symbol: "minus.magnifyingglass") { orbit.pinch(0.8, ended: true) }
+                cameraButton("Zoom In", symbol: "plus.magnifyingglass") { orbit.pinch(1.25, ended: true) }
+                cameraButton("Reset View", symbol: "arrow.counterclockwise") { orbit = TurntableOrbit() }
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .buttonStyle(CarStudioButtonStyle())
+            .focusSection()
+        } else { standardControls }
+    }
+
+    private var standardControls: some View {
         VStack(spacing: 14) {
             HStack(spacing: 14) {
                 cameraButton("Look Left", symbol: "rotate.left") { orbit.drag(CGSize(width: -30, height: 0), ended: true) }
@@ -154,7 +292,7 @@ struct TVPreviewOrbitControls: View {
     private func cameraButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 26, weight: .bold))
+                .font(.system(size: studio ? 23 : 26, weight: .bold))
                 .frame(minWidth: 60, minHeight: 60)
         }
         .accessibilityLabel(title)

@@ -1087,6 +1087,44 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertFalse(app.buttons["tv-racer-tab-extras"].exists)
     }
 
+    func testPocketStuntLabCarStudio() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString, "-game.animations", "NO"])
+        defer { app.terminate() }
+        _ = try enterWorkshop(app)
+        try select(app.buttons["tv-home-twoPlayer"], in: app)
+        let body = app.buttons["tv-car-tab-body"]
+        try focus(body, in: app)
+        settle(1)
+        screenshot("Pocket Stunt Lab - Player 1 car studio")
+        let drive = app.buttons["tv-car-test-drive"]
+        // Keep the same launch, viewport and focus when capturing the older UI.
+        guard drive.exists else { return }
+        let tabs = ["body", "chassis", "tires", "paint", "livery", "stickers", "driver"]
+            .map { app.buttons["tv-car-tab-\($0)"] }
+        for tab in tabs {
+            XCTAssertTrue(tab.exists)
+            XCTAssertTrue(app.frame.contains(tab.frame), "\(tab.identifier) must fit the TV")
+        }
+        for i in tabs.indices {
+            for j in tabs.indices where j > i {
+                XCTAssertFalse(tabs[i].frame.intersects(tabs[j].frame))
+            }
+        }
+        try select(button("Look Right", in: app), in: app)
+        try select(button("Zoom In", in: app), in: app)
+        try select(button("Reset View", in: app), in: app)
+        try select(app.buttons["tv-two-player-next"], in: app)
+        XCTAssertTrue(button("Player 1", in: app).exists)
+        try select(button("Player 1", in: app), in: app)
+        let save = app.buttons["tv-save-car"]
+        try select(save, in: app)
+        try expect("Save must confirm successful persistence", in: app) { save.label.contains("Saved") }
+        try select(drive, in: app)
+        try expect("Test Drive opens a live race", timeout: 20, in: app) { app.buttons["race-preview-close"].exists }
+        try leaveRace(in: app)
+        XCTAssertTrue(drive.waitForExistence(timeout: 10))
+    }
+
     func testTV07TwoPlayerDraftsStayIndependentAndRaceTogether() throws {
         let app = launch()
         _ = try enterWorkshop(app)
