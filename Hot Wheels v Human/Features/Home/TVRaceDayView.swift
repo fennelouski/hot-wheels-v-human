@@ -9,11 +9,13 @@ struct TVRaceDeck {
     var tracks: [WorldCourses.Starter]
     var cars: [CarDesign]
     var drivers: [DriverProfile]
+    var secondCarIndex = 0
+    var secondDriverIndex = 0
 
     init(selectedTrack: TrackBlueprint?, selectedCar: CarDesign?,
          savedTracks: [WorldCourses.Starter], savedCars: [CarDesign],
          selectedDriver: DriverProfile? = nil, savedDrivers: [DriverProfile] = [],
-         recentTrackIDs: [UUID] = []) {
+         recentTrackIDs: [UUID] = [], secondDesign: CarDesign? = nil) {
         var seen = Set<UUID>()
         var courses = (savedTracks + WorldCourses.starters + TrackBlueprint.starters)
             .filter { seen.insert($0.blueprint.trackId).inserted }
@@ -32,11 +34,16 @@ struct TVRaceDeck {
         }
         tracks = courses
         seen.removeAll()
-        cars = ((selectedCar.map { [$0] } ?? []) + savedCars + CarDesign.presets)
+        cars = ((selectedCar.map { [$0] } ?? []) + savedCars + CarDesign.presets + [secondDesign].compactMap { $0 })
             .filter { seen.insert($0.id).inserted }
         seen.removeAll()
-        drivers = ((selectedDriver.map { [$0] } ?? []) + savedDrivers + DriverProfile.presets)
+        drivers = ((selectedDriver.map { [$0] } ?? []) + savedDrivers + DriverProfile.presets
+                   + [secondDesign?.driver].compactMap { $0 })
             .filter { seen.insert($0.id).inserted }
+        secondCarIndex = secondDesign.flatMap { saved in cars.firstIndex { $0.id == saved.id } }
+            ?? (cars.count > 1 ? 1 : 0)
+        secondDriverIndex = secondDesign?.driver.flatMap { saved in drivers.firstIndex { $0.id == saved.id } }
+            ?? (drivers.count > 1 ? 1 : 0)
     }
 
     static func index(_ index: Int, offset: Int, count: Int) -> Int {
@@ -44,7 +51,11 @@ struct TVRaceDeck {
         return (index + count + offset) % count
     }
 
-    static func config(robots: Int, skill: AIDifficulty) -> MatchConfig {
+    static func config(robots: Int, skill: AIDifficulty, twoPlayers: Bool = false) -> MatchConfig {
+        if twoPlayers {
+            let count = min(2, max(0, robots))
+            return MatchConfig(mode: .twoPlayer, aiDifficulty: count == 0 ? nil : skill, opponentCount: count)
+        }
         guard robots > 0 else { return MatchConfig(mode: .solo) }
         var settings = MatchConfig(mode: .onePlayer, aiDifficulty: skill)
         settings.opponentCount = min(3, robots)
@@ -78,7 +89,8 @@ struct TVRaceDayView: View {
                                                 record.ownerProfileID == id else { return nil }
                                           return record.profile
                                       },
-                                      recentTrackIDs: TrackEditorSelection.recentIDs(profile: app.selectedProfile?.id))
+                                      recentTrackIDs: TrackEditorSelection.recentIDs(profile: app.selectedProfile?.id),
+                                      secondDesign: app.playerTwoDesign)
                 }
             }
         }
@@ -96,6 +108,11 @@ private struct TVRaceGrid: View {
     @Environment(\.modelContext) private var context
     @State private var driver = 0
     @State var robots: Int
+    @State private var twoPlayers = false
+    @State private var editingSecondSeat = false
+    @State private var couchBots = 0
+    @State private var secondCar: Int?
+    @State private var secondDriver: Int?
     @State private var racing = false
     @State private var saveFailed = false
     @State private var skill: AIDifficulty = .medium
@@ -105,18 +122,48 @@ private struct TVRaceGrid: View {
     private var vehicle: CarDesign { deck.cars[car] }
 
     private var racer: DriverProfile { deck.drivers[driver] }
+    private var botCount: Int { twoPlayers ? couchBots : robots }
+    private var carChoice: Binding<Int> {
+        editingSecondSeat ? Binding(get: { secondCar ?? deck.secondCarIndex }, set: { secondCar = $0 }) : $car
+    }
+    private var driverChoice: Binding<Int> {
+        editingSecondSeat ? Binding(get: { secondDriver ?? deck.secondDriverIndex }, set: { secondDriver = $0 }) : $driver
+    }
+    private var raceDesigns: [CarDesign] {
+        let first = app.stampedRaceDesign(car: vehicle, driver: racer)
+        return twoPlayers
+            ? [first, app.stampedRaceDesign(car: deck.cars[secondCar ?? deck.secondCarIndex],
+                                             driver: deck.drivers[secondDriver ?? deck.secondDriverIndex])]
+            : [first]
+    }
 
     var body: some View {
         let plan = course.blueprint
         let issue = BlueprintValidator.validate(plan).reasons.first
         let theme = ArenaEnvironment.theme(named: plan.worldTheme, for: plan.trackId)
-        VStack(spacing: 28) {
+        let benchCar = deck.cars[carChoice.wrappedValue]
+        let benchDriver = deck.drivers[driverChoice.wrappedValue]
+        VStack(spacing: 20) {
             HStack {
                 Label("Race Day", systemImage: "flag.checkered.2.crossed")
                     .font(.system(size: 50, weight: .black, design: .rounded))
                 Spacer()
-                Label(robots == 0 ? "Time trial" : "\(robots + 1) cars", systemImage: robots == 0 ? "stopwatch" : "car.2.fill")
+                playerOption("1 Player", duo: false)
+                playerOption("2 Players", duo: true)
+                Label(!twoPlayers && botCount == 0 ? "Time trial" : "\(botCount + (twoPlayers ? 2 : 1)) cars",
+                      systemImage: !twoPlayers && botCount == 0 ? "stopwatch" : "car.2.fill")
                     .font(.system(size: 28, weight: .bold, design: .rounded)).foregroundStyle(.yellow)
+                    .accessibilityIdentifier("tv-grid-field-size")
+            }
+            .focusSection()
+            if twoPlayers {
+                HStack(spacing: 18) {
+                    Text("Choose a car and driver for").foregroundStyle(.white.opacity(0.8))
+                    benchOption("Player 1", second: false)
+                    benchOption("Player 2", second: true)
+                    Spacer(minLength: 0)
+                }
+                .focusSection()
             }
             HStack(spacing: 28) {
                 picker(.track, name: course.name, index: $track, total: deck.tracks.count) {
@@ -128,34 +175,34 @@ private struct TVRaceGrid: View {
                                 .padding(10).background(.black.opacity(0.7), in: Capsule()).padding(8)
                         }
                 }
-                picker(.car, name: vehicle.name, index: $car, total: deck.cars.count) {
-                    CarTurntableView(design: vehicle)
-                        .id(vehicle.id)
-                        .background(halo(vehicle.paint.colorHex))
+                picker(.car, name: benchCar.name, index: carChoice, total: deck.cars.count) {
+                    CarTurntableView(design: benchCar)
+                        .id(benchCar.id)
+                        .background(halo(benchCar.paint.colorHex))
                 }
-                picker(.driver, name: racer.name, index: $driver, total: deck.drivers.count) {
-                    DriverPreviewView(driver: racer)
-                        .id(racer.id)
-                        .background(halo(racer.suitColorHex))
+                picker(.driver, name: benchDriver.name, index: driverChoice, total: deck.drivers.count) {
+                    DriverPreviewView(driver: benchDriver)
+                        .id(benchDriver.id)
+                        .background(halo(benchDriver.suitColorHex))
                 }
             }
             HStack(spacing: 18) {
-                ForEach(0...3, id: \.self) { count in
-                    Button { robots = count } label: {
-                        Label(count == 0 ? "Solo" : count == 1 ? "1 robot" : "\(count) robots",
+                ForEach(0...(twoPlayers ? 2 : 3), id: \.self) { count in
+                    Button { if twoPlayers { couchBots = count } else { robots = count } } label: {
+                        Label(count == 0 ? (twoPlayers ? "No Bots" : "Solo") : count == 1 ? "1 Bot" : "\(count) Bots",
                               systemImage: count == 0 ? "stopwatch" : "cpu")
                             .frame(minWidth: 155, minHeight: 72)
                     }
-                    .buttonStyle(TVWorkshopButtonStyle(selected: robots == count))
-                    .accessibilityAddTraits(robots == count ? .isSelected : [])
+                    .buttonStyle(TVWorkshopButtonStyle(selected: botCount == count))
+                    .accessibilityAddTraits(botCount == count ? .isSelected : [])
                     .accessibilityIdentifier("tv-grid-robots-\(count)")
                 }
                 Spacer()
                 ForEach([AIDifficulty.easy, .medium, .hard], id: \.rawValue) { level in
                     Button(level.rawValue.capitalized) { skill = level }
-                        .buttonStyle(TVWorkshopButtonStyle(selected: robots > 0 && level == skill))
-                        .disabled(robots == 0)
-                        .accessibilityAddTraits(robots > 0 && level == skill ? .isSelected : [])
+                        .buttonStyle(TVWorkshopButtonStyle(selected: botCount > 0 && level == skill))
+                        .disabled(botCount == 0)
+                        .accessibilityAddTraits(botCount > 0 && level == skill ? .isSelected : [])
                         .accessibilityIdentifier("tv-grid-skill-\(level.rawValue)")
                 }
             }
@@ -168,7 +215,7 @@ private struct TVRaceGrid: View {
                     do {
                         try TVRaceSelection.remember(car: vehicle, driver: racer, track: plan,
                                                      in: context, app: app)
-                        racing = true
+                        startRace()
                     } catch { saveFailed = true }
                 } label: {
                     Label("Start Race", systemImage: "play.fill")
@@ -184,13 +231,35 @@ private struct TVRaceGrid: View {
         .font(.system(size: 22, weight: .bold, design: .rounded))
         .defaultFocus($startFocused, true)
         .navigationDestination(isPresented: $racing) {
-            SoloArenaView(designs: [app.stampedRaceDesign(car: vehicle, driver: racer)], blueprint: plan,
-                          config: TVRaceDeck.config(robots: robots, skill: skill))
+            SoloArenaView(designs: raceDesigns, blueprint: plan,
+                          config: TVRaceDeck.config(robots: botCount, skill: skill, twoPlayers: twoPlayers))
         }
         .alert("Couldn’t remember this setup", isPresented: $saveFailed) {
-            Button("Race Anyway") { racing = true }
+            Button("Race Anyway") { startRace() }
             Button("Back", role: .cancel) {}
         }
+    }
+
+    private func startRace() {
+        if twoPlayers { app.playerTwoDesign = raceDesigns[1] }
+        racing = true
+    }
+
+    private func playerOption(_ title: LocalizedStringKey, duo: Bool) -> some View {
+        Button(title) {
+            twoPlayers = duo
+            editingSecondSeat = false
+        }
+        .buttonStyle(TVWorkshopButtonStyle(selected: twoPlayers == duo))
+        .accessibilityAddTraits(twoPlayers == duo ? .isSelected : [])
+        .accessibilityIdentifier(duo ? "tv-grid-player-count-2" : "tv-grid-player-count-1")
+    }
+
+    private func benchOption(_ title: LocalizedStringKey, second: Bool) -> some View {
+        Button(title) { editingSecondSeat = second }
+            .buttonStyle(TVWorkshopButtonStyle(selected: editingSecondSeat == second))
+            .accessibilityAddTraits(editingSecondSeat == second ? .isSelected : [])
+            .accessibilityIdentifier(second ? "tv-grid-player-2-setup" : "tv-grid-player-1-setup")
     }
 
     private func halo(_ hex: String) -> some View {

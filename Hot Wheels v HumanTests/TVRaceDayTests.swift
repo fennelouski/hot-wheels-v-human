@@ -153,6 +153,39 @@ struct TVRaceDayTests {
         }
     }
 
+    @Test func couchGridHasTwoOwnedSeatsAndOnlyTheRequestedBots() throws {
+        let players = ["P1", "P2"].map { PlayerInfo(id: UUID(), name: $0, deviceRole: .iPad) }
+        var first = CarDesign.presets[0]
+        var second = CarDesign.presets[1]
+        first.driver = DriverProfile.presets[0]
+        second.driver = DriverProfile.presets[1]
+        let submissions = [(Optional(players[0].id), first), (Optional(players[1].id), second)]
+        for count in 0...2 {
+            let config = TVRaceDeck.config(robots: count, skill: .hard, twoPlayers: true)
+            let result = RaceCoordinator.raceEntries(players: players, designs: submissions, config: config,
+                                                     allowCouchBots: true)
+            #expect(result.config.mode == .twoPlayer)
+            #expect(result.config.opponentCount == count)
+            #expect(result.config.aiDifficulty == (count == 0 ? nil : .hard))
+            #expect(result.entries.map(\.0) == players.map(\.id) + Array(AIRoster.playerIDs.prefix(count)))
+            #expect(result.entries.prefix(2).map(\.1) == [first, second])
+            #expect(result.entries.dropFirst(2).allSatisfy { $0.1.driver != nil })
+            let rematch = RaceCoordinator.raceEntries(players: players, designs: submissions,
+                                                      config: result.config, allowCouchBots: true)
+            #expect(rematch.entries.map(\.0) == result.entries.map(\.0))
+            #expect(rematch.entries.map(\.1) == result.entries.map(\.1))
+            let nearby = RaceCoordinator.raceEntries(players: players, designs: submissions, config: config)
+            #expect(nearby.entries.count == 2)
+            #expect(nearby.config.aiDifficulty == nil)
+        }
+        #expect(TVRaceDeck.config(robots: 3, skill: .medium, twoPlayers: true).opponentCount == 2)
+        let deck = TVRaceDeck(selectedTrack: nil, selectedCar: first, savedTracks: [], savedCars: [],
+                              selectedDriver: first.driver, secondDesign: second)
+        #expect(deck.cars.first == first)
+        #expect(deck.cars[deck.secondCarIndex].id == second.id)
+        #expect(deck.drivers[deck.secondDriverIndex] == second.driver)
+    }
+
     @Test func gamepadButtonsReachLocalSeatsAndUnplugClearsHold() async throws {
         let hub = LoopbackTransport.hub(playerCount: 2)
         let drivers = hub.players.map { DashboardModel(transport: $0, playerName: "Driver") }

@@ -110,6 +110,7 @@ final class RaceCoordinator {
     }
 
     private let transport: any GameTransport
+    private let localCouchConfig: MatchConfig?
     private var nearby: MultipeerTransport? { transport as? MultipeerTransport }
     var nearbyCode: String? { nearby?.code }
     var nearbyRoomName: String? { nearby?.roomName }
@@ -163,8 +164,10 @@ final class RaceCoordinator {
     private(set) var lobbyTrackID: UUID?
     private(set) var lobbyFootprint: FootprintRect?
 
-    init(transport: any GameTransport) {
+    init(transport: any GameTransport, localCouchConfig: MatchConfig? = nil) {
         self.transport = transport
+        self.localCouchConfig = transport is LoopbackTransport && localCouchConfig?.mode == .twoPlayer
+            ? localCouchConfig : nil
         SoundBank.shared.musicLevel = Float(musicLevel)
         session.onEvent = { [weak self] event in
             self?.transport.send(.raceEvent(event), reliably: true)
@@ -442,11 +445,11 @@ final class RaceCoordinator {
     /// Pure pairing rules, unit-tested in TwoPlayerCoordinationTests:
     /// owned designs go to their player (two-iPad 2P), unowned fill in by
     /// arrival order (solo/1P/Test Mode), leftovers race controller-less,
-    /// and the robot only joins a 1-human race. Multiple humans = up to two rows,
-    /// no robot, mode `.twoPlayer` regardless of what the iPads sent.
+    /// and bots only join solo challenge or an explicitly configured local duo.
+    /// Nearby multi-human races never take bot settings from controller messages.
     nonisolated static func raceEntries(
         players: [PlayerInfo], designs: [(owner: UUID?, design: CarDesign)],
-        config: MatchConfig
+        config: MatchConfig, allowCouchBots: Bool = false
     ) -> (entries: [(UUID, CarDesign)], config: MatchConfig) {
         var unowned = designs.filter { $0.owner == nil }.map(\.design)
         var entries: [(UUID, CarDesign)] = players.prefix(maxPlayers).compactMap { player in
@@ -463,11 +466,18 @@ final class RaceCoordinator {
         }
 
         var config = config
+        let botLimit: Int
         if players.count >= 2 {
+            let isCouchDuo = allowCouchBots && players.count == 2 && config.mode == .twoPlayer
             config.mode = .twoPlayer
-            config.aiDifficulty = nil
-        } else if config.mode == .onePlayer, let difficulty = config.aiDifficulty {
-            let count = min(maxPlayers - entries.count, max(0, config.opponentCount ?? 1))
+            botLimit = isCouchDuo ? min(2, max(0, config.opponentCount ?? 0)) : 0
+            config.opponentCount = botLimit
+            if botLimit == 0 { config.aiDifficulty = nil }
+        } else {
+            botLimit = config.mode == .onePlayer ? max(0, config.opponentCount ?? 1) : 0
+        }
+        if botLimit > 0, let difficulty = config.aiDifficulty {
+            let count = min(maxPlayers - entries.count, botLimit)
             let bots = AIRoster.lineup(for: difficulty, count: count, avoiding: entries.map(\.1))
             for (slot, bot) in bots.enumerated() {
                 entries.append((AIRoster.playerIDs[slot], bot))
@@ -489,7 +499,8 @@ final class RaceCoordinator {
               players.allSatisfy({ readiness[$0.id] == true }),
               !designs.isEmpty else { return }
         let (entries, effectiveConfig) = Self.raceEntries(
-            players: players, designs: designs, config: config)
+            players: players, designs: designs, config: localCouchConfig ?? config,
+            allowCouchBots: localCouchConfig != nil)
         guard players.allSatisfy({ player in entries.contains { $0.0 == player.id } }) else { return }
         if playlist.isEmpty {
             playlist = Self.trackPlaylist(players: players, picks: trackPicks)

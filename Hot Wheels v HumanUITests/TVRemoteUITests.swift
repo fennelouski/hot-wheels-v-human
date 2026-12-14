@@ -239,6 +239,41 @@ final class TVRemoteUITests: XCTestCase {
         try returnHome(app)
     }
 
+    func testRaceDayTwoLocalPlayersCanAddUpToTwoBots() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        _ = try enterWorkshop(app)
+        try select(app.buttons["tv-home-raceDay"], in: app)
+        try select(app.buttons["tv-grid-player-count-2"], in: app)
+        XCTAssertTrue(app.buttons["tv-grid-player-count-2"].isSelected)
+        XCTAssertFalse(app.buttons["tv-grid-robots-3"].exists)
+        XCTAssertTrue(app.buttons["tv-grid-robots-0"].isSelected)
+        let car = app.staticTexts["tv-grid-car"]
+        let firstChoice = car.label
+        try select(app.buttons["tv-grid-player-2-setup"], in: app)
+        try select(app.buttons["tv-grid-car-next"], in: app)
+        let secondChoice = car.label
+        XCTAssertNotEqual(firstChoice, secondChoice)
+        try select(app.buttons["tv-grid-player-1-setup"], in: app)
+        XCTAssertEqual(car.label, firstChoice)
+        try select(app.buttons["tv-grid-player-2-setup"], in: app)
+        XCTAssertEqual(car.label, secondChoice)
+        try select(app.buttons["tv-grid-robots-1"], in: app)
+        XCTAssertTrue(app.buttons["tv-grid-robots-1"].isSelected)
+        try select(app.buttons["tv-grid-robots-2"], in: app)
+        XCTAssertTrue(app.buttons["tv-grid-robots-2"].isSelected)
+        screenshot("Race Day selects two local seats and two bots")
+        try select(app.buttons["tv-grid-start"], in: app)
+        let botNames = ["Crusher", "Zapp", "Oobi-Bot"]
+        try expect("Both local boost controls and two bot cars appear on the grid", timeout: 60, in: app) {
+            app.buttons["race-boost"].exists
+                && app.descendants(matching: .any)["race-boost-2"].firstMatch.exists
+                && app.staticTexts[firstChoice].exists && app.staticTexts[secondChoice].exists
+                && botNames.filter { app.staticTexts[$0].exists }.count == 2
+        }
+        screenshot("Race Day four-car grid with two local players")
+    }
+
     func testTVLobbyShowcaseKeepsLobbyResponsive() throws {
         let app = launch(["-HWTestSession", UUID().uuidString])
         _ = try enterWorkshop(app)

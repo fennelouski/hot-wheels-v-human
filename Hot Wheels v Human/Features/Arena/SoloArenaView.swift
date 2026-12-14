@@ -38,7 +38,7 @@ struct SoloArenaView: View {
             guard rig == nil else { return }
             let localPlayers = config.mode == .twoPlayer ? 2 : 1
             let hub = LoopbackTransport.hub(playerCount: localPlayers)
-            let coordinator = RaceCoordinator(transport: hub.host)
+            let coordinator = RaceCoordinator(transport: hub.host, localCouchConfig: config)
             let dashboards = hub.players.enumerated().map { index, transport in
                 let fallback = localPlayers == 1 ? "Solo Racer" : "Player \(index + 1)"
                 #if os(tvOS)
