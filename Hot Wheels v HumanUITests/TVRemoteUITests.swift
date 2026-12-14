@@ -1096,9 +1096,9 @@ final class TVRemoteUITests: XCTestCase {
         try focus(body, in: app)
         settle(1)
         screenshot("Pocket Stunt Lab - Player 1 car studio")
-        let drive = app.buttons["tv-car-test-drive"]
-        // Keep the same launch, viewport and focus when capturing the older UI.
-        guard drive.exists else { return }
+        if ProcessInfo.processInfo.environment["POCKET_CAR_CAPTURE_BASELINE"] == "1" { return }
+        let drive = button("Test Drive", in: app)
+        try require(drive.exists, "Test Drive is directly discoverable in the new studio", in: app)
         let tabs = ["body", "chassis", "tires", "paint", "livery", "stickers", "driver"]
             .map { app.buttons["tv-car-tab-\($0)"] }
         for tab in tabs {
@@ -1116,9 +1116,8 @@ final class TVRemoteUITests: XCTestCase {
         try select(app.buttons["tv-two-player-next"], in: app)
         XCTAssertTrue(button("Player 1", in: app).exists)
         try select(button("Player 1", in: app), in: app)
-        let save = app.buttons["tv-save-car"]
-        try select(save, in: app)
-        try expect("Save must confirm successful persistence", in: app) { save.label.contains("Saved") }
+        try select(saveButton("Save Car", in: app), in: app)
+        try expect("Save must confirm successful persistence", in: app) { button("Saved!", in: app).exists }
         try select(drive, in: app)
         try expect("Test Drive opens a live race", timeout: 20, in: app) { app.buttons["race-preview-close"].exists }
         try leaveRace(in: app)

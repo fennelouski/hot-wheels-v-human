@@ -10,6 +10,7 @@ struct TVCustomizerView: View {
     @HWReduceMotion private var reduceMotion
     @Bindable var model: CustomizerModel
     var isPlayerTwo = false
+    @FocusState private var nameFocused: Bool
     @State private var tab: CustomizerView.Tab = .body
     @State private var orbit = TurntableOrbit()
     @State private var stickerOrbit = TurntableOrbit()
@@ -59,6 +60,8 @@ struct TVCustomizerView: View {
                 HStack(alignment: .center) {
                     TextField("Car name", text: $model.design.name)
                         .font(.system(size: 40, weight: .heavy, design: .rounded))
+                        .focused($nameFocused)
+                        .foregroundStyle(nameFocused ? Color.black : .white)
                         .accessibilityIdentifier("tv-car-name")
                     Image(systemName: "pencil")
                         .font(.system(size: 24, weight: .semibold))
@@ -178,9 +181,34 @@ struct TVCustomizerView: View {
         .allowsHitTesting(false)
     }
 
+    private var bodyShop: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+            ForEach(CarDesign.bodyShop, id: \.model) { body in
+                let selected = model.design.modelOverride == body.model
+                Button {
+                    model.design.modelOverride = body.model
+                    SoundBank.shared.play("car_select_vroom")
+                } label: {
+                    VStack(spacing: 10) {
+                        Image(systemName: body.symbol).font(.system(size: 34, weight: .semibold))
+                            .accessibilityHidden(true)
+                        Text(body.name)
+                            .font(.system(size: 23, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.80)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity, minHeight: 103)
+                }
+                .buttonStyle(CarStudioButtonStyle(selected: selected))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+
     @ViewBuilder private var tools: some View {
         switch tab {
-        case .body: BodyPicker(selection: $model.design.modelOverride)
+        case .body: bodyShop
         case .chassis: ChassisPicker(selection: $model.design.chassis)
         case .tires: TirePicker(selection: $model.design.tires)
         case .paint: TVPaintShopView(design: $model.design, slot: $paintSlot)
