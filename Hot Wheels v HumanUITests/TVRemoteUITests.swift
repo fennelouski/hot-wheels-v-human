@@ -1114,13 +1114,29 @@ final class TVRemoteUITests: XCTestCase {
             }
         }
         try select(button("Look Right", in: app), in: app)
-        try select(button("Zoom In", in: app), in: app)
-        try select(button("Reset View", in: app), in: app)
+        for _ in 0..<4 { XCUIRemote.shared.press(.right) }
+        try expect("The camera strip reaches Zoom In", in: app) {
+            self.button("Zoom In", in: app).hasFocus
+        }
+        XCUIRemote.shared.press(.select)
+        XCUIRemote.shared.press(.right)
+        try expect("Reset is next to Zoom In", in: app) {
+            self.button("Reset View", in: app).hasFocus
+        }
+        XCUIRemote.shared.press(.select)
         let paint = app.buttons["tv-car-tab-paint"]
         let nextBench = app.buttons["tv-two-player-next"]
-        // Native deterministic route, not repeated accessibility snapshots
-        // guessing a diagonal move from the lower-left camera bank.
-        try focus(paint, in: app)
+        // Leave the camera strip upward to the car name, then cross the
+        // top tool rail. An immediate Right enters the deep Body picker.
+        XCUIRemote.shared.press(.up)
+        let name = app.textFields["tv-car-name"]
+        try expect("Up from Reset returns to the car name, not the body grid", in: app) {
+            name.hasFocus
+        }
+        for _ in 0..<4 { XCUIRemote.shared.press(.right) }
+        try expect("Four Rights from the name reach Paint through the upper tool rail", in: app) {
+            paint.hasFocus
+        }
         XCUIRemote.shared.press(.up)
         try expect("Up from the upper-right tool enters the bench header", in: app) {
             nextBench.hasFocus
