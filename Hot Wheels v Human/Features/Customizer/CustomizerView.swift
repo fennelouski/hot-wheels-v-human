@@ -213,7 +213,7 @@ struct CustomizerView: View {
             // needs and the turntable above (flexible down to 220) gives up
             // the difference.
 
-            HStack(spacing: 16) {
+            AdaptiveWorkshopActions {
                 // Race the car on the turntable — unsaved paint and all —
                 // around whichever track is queued up next.
                 TryItButton(title: "Test Drive!") {

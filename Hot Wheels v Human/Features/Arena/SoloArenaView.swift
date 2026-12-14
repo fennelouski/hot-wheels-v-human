@@ -179,6 +179,19 @@ private struct RacePreviewModifier: ViewModifier {
     }
 }
 
+/// Keep both actions reachable on narrow iPhone and spatial windows.
+struct AdaptiveWorkshopActions<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) { content }
+                .fixedSize(horizontal: true, vertical: false)
+            VStack(spacing: 12) { content }
+        }
+    }
+}
+
 /// The workshops' shared "try it" button — same words, same shape, same
 /// yellow, whether you just built a track, a car, or a racer.
 struct TryItButton: View {

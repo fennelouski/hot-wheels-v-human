@@ -121,7 +121,7 @@ struct CharacterEditorView: View {
             // twice the height of the Hair one, and a maxHeight cap doesn't
             // clip, it just overlaps the buttons below.
 
-            HStack(spacing: 16) {
+            AdaptiveWorkshopActions {
                 // Put this racer in the car and drive off — the fastest way
                 // to see whether the hat still reads at racing speed.
                 TryItButton(title: "Test Drive!") {
