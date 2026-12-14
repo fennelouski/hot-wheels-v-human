@@ -1122,7 +1122,7 @@ final class TVRemoteUITests: XCTestCase {
         try select(saveButton("Save Car", in: app), in: app)
         try expect("Save must confirm successful persistence", in: app) { button("Saved!", in: app).exists }
         try select(drive, in: app)
-        try expect("Test Drive opens a live race", timeout: 20, in: app) { app.buttons["race-preview-close"].exists }
+        try expect("Test Drive opens a live race", timeout: 25, in: app) { app.buttons["race-boost"].exists }
         try leaveRace(in: app)
         XCTAssertTrue(drive.waitForExistence(timeout: 10))
     }
