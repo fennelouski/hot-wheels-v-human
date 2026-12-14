@@ -1088,13 +1088,13 @@ final class TVRemoteUITests: XCTestCase {
     }
 
     func testPocketStuntLabCarStudio() throws {
-        let app = launch(["-HWTestSession", UUID().uuidString, "-game.animations", "NO"])
+        let app = launch(["--demo-design", "-HWTestSession", UUID().uuidString, "-game.animations", "NO"])
         defer { app.terminate() }
         _ = try enterWorkshop(app)
         try select(app.buttons["tv-home-twoPlayer"], in: app)
         let body = app.buttons["tv-car-tab-body"]
         try focus(body, in: app)
-        settle(1)
+        settle(4.5)
         screenshot("Pocket Stunt Lab - Player 1 car studio")
         if ProcessInfo.processInfo.environment["POCKET_CAR_CAPTURE_BASELINE"] == "1" { return }
         let drive = button("Test Drive", in: app)
