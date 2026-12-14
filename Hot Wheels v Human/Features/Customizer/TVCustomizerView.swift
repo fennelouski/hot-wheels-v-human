@@ -43,11 +43,27 @@ struct TVCustomizerView: View {
             saved = false
             model.designChanged(from: old)
         }
-        .racePreview(isPresented: $testing, designs: [appModel.stampedRaceDesign(car: model.design)])
+        .racePreview(isPresented: $testing, designs: [appModel.stampedRaceDesign(car: model.design)],
+                     blueprint: testDriveCourse, config: MatchConfig(mode: .test))
         .alert("Couldn't Save Car", isPresented: $saveFailed) {
             Button("OK", role: .cancel) { }
         } message: { Text(model.lastSaveError ?? "Please try Save again.") }
     }
+
+    private var testDriveCourse: TrackBlueprint {
+        if let selected = appModel.selectedBlueprint, BlueprintValidator.validate(selected).isValid {
+            return selected
+        }
+        return Self.practiceCourse
+    }
+
+    // A clean profile has no selected track yet. Use the quickest validated
+    // built-in course rather than entering the race shell with a draft.
+    private static let practiceCourse: TrackBlueprint = {
+        let courses = TrackBlueprint.starters.map(\.blueprint)
+            .sorted { $0.segments.count < $1.segments.count }
+        return courses.first { BlueprintValidator.validate($0).isValid } ?? .demo
+    }()
 
     private let mint = Color(red: 0.43, green: 0.91, blue: 0.81)
     private let studio = Color(red: 0.045, green: 0.085, blue: 0.09)

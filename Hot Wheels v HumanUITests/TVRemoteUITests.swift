@@ -1130,8 +1130,15 @@ final class TVRemoteUITests: XCTestCase {
         try select(button("Player 1", in: app), in: app)
         try select(saveButton("Save Car", in: app), in: app)
         try expect("Save must confirm successful persistence", in: app) { button("Saved!", in: app).exists }
+    }
+
+    func testPocketStuntLabStudioTestDriveFromCleanProfile() throws {
+        let app = launch(["--customizer", "-HWTestSession", UUID().uuidString, "-game.animations", "YES"])
+        defer { app.terminate() }
+        let drive = button("Test Drive", in: app)
         try select(drive, in: app)
-        try expect("Test Drive opens a live race", timeout: 25, in: app) { app.buttons["race-boost"].exists }
+        try expect("Test Drive opens a live race", timeout: 30, in: app) { app.buttons["race-boost"].exists }
+        screenshot("Pocket Stunt Lab - live Test Drive")
         try leaveRace(in: app)
         XCTAssertTrue(drive.waitForExistence(timeout: 10))
     }
