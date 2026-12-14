@@ -1132,9 +1132,25 @@ final class TVRemoteUITests: XCTestCase {
         try expect("Save must confirm successful persistence", in: app) { button("Saved!", in: app).exists }
     }
 
-    func testPocketStuntLabStudioTestDriveFromCleanProfile() throws {
-        let app = launch(["--customizer", "-HWTestSession", UUID().uuidString, "-game.animations", "YES"])
+    func testPocketStuntLabWorkshopGarageRoute() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString, "-game.animations", "NO"])
         defer { app.terminate() }
+        _ = try enterWorkshop(app)
+        try select(app.buttons["tv-home-garage"], in: app)
+        try expect("The workshop opens the actual Garage shelf", in: app) {
+            !app.buttons["tv-home-garage"].exists
+                && app.staticTexts["Starter Cars"].exists
+                && self.button("Build a New Car", in: app).exists
+        }
+        screenshot("Pocket Stunt Lab - Garage shelf")
+        try returnHome(app)
+    }
+
+    func testPocketStuntLabStudioTestDriveFromCleanProfile() throws {
+        let app = launch(["--demo-design", "-HWTestSession", UUID().uuidString, "-game.animations", "NO"])
+        defer { app.terminate() }
+        _ = try enterWorkshop(app)
+        try select(app.buttons["tv-home-twoPlayer"], in: app)
         let drive = button("Test Drive", in: app)
         try select(drive, in: app)
         try expect("Test Drive opens a live race", timeout: 30, in: app) { app.buttons["race-boost"].exists }
