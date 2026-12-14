@@ -397,7 +397,7 @@ struct CarTurntableView: View {
             let camera = PerspectiveCamera()
             // Bring the details forward on the workshop's shallow preview,
             // leaving the Garage and thumbnail cameras unchanged.
-            if showroomFraming { camera.camera.fieldOfViewInDegrees = 35 }
+            if showroomFraming { camera.camera.fieldOfViewInDegrees = 41 }
             else if onGuide != nil { camera.camera.fieldOfViewInDegrees = 42 }
             refs.frame(camera, target: .zero, from: [0, 0.14, -0.32])
             content.add(camera)
