@@ -1,7 +1,7 @@
 import SwiftUI
 
 #if os(tvOS)
-/// Selection stays yellow after focus moves; the white ring follows the remote.
+/// Selection stays yellow after focus moves; the contrasting inset ring follows the remote.
 struct TVWorkshopButtonStyle: ButtonStyle {
     var selected = false
     var cornerRadius: CGFloat = 16
@@ -32,10 +32,12 @@ struct TVWorkshopButtonStyle: ButtonStyle {
                             in: RoundedRectangle(cornerRadius: cornerRadius))
                 .overlay {
                     RoundedRectangle(cornerRadius: cornerRadius)
-                        .strokeBorder(focused ? Color.white : .clear, lineWidth: 4)
+                        .strokeBorder(focused ? (selected ? Color.black : Color.white) : .clear, lineWidth: 3)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
                 .opacity(enabled ? 1 : 0.4)
-                .scaleEffect(reduceMotion ? 1 : pressed ? 0.98 : focused ? 1.035 : 1)
+                .scaleEffect(reduceMotion ? 1 : pressed ? 0.98 : 1)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: focused)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: pressed)
         }
