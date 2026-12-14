@@ -1422,6 +1422,13 @@ final class TVRemoteUITests: XCTestCase {
         XCTAssertLessThan(radio.frame.maxX, dash.frame.minX)
         XCTAssertEqual(radio.frame.midY, dash.frame.midY, accuracy: 3)
         XCTAssertFalse(station.exists || gauge.exists)
+        try expect("Boost keeps initial remote focus", in: app) { boost.hasFocus }
+        XCUIRemote.shared.press(.left)
+        try expect("One Left from Boost reaches Dashboard", in: app) { dash.hasFocus }
+        XCUIRemote.shared.press(.left)
+        try expect("Radio sits one Left from Dashboard", in: app) { radio.hasFocus }
+        XCUIRemote.shared.press(.right)
+        try expect("One Right from Radio returns to Dashboard", in: app) { dash.hasFocus }
         try focus(camera, in: app)
         XCUIRemote.shared.press(.down)
         try expect("Look Around is immediately below Driver View", in: app) { look.hasFocus }
@@ -1458,6 +1465,49 @@ final class TVRemoteUITests: XCTestCase {
         try assertDriverInset(in: app)
         try leaveRace(in: app)
         XCTAssertTrue(app.buttons["tv-grid-start"].waitForExistence(timeout: 8))
+    }
+
+    func testTVCouchDashboardReachableFromBoostDuringRacing() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        try select(app.buttons["launch-race-day"], in: app)
+        try select(app.buttons["tv-grid-player-count-2"], in: app)
+        for _ in 0..<3 { try select(app.buttons["tv-grid-track-next"], in: app) }
+        try select(app.buttons["tv-grid-start"], in: app)
+        let boost = app.buttons["race-boost"]
+        let boost2 = app.descendants(matching: .any)["race-boost-2"].firstMatch
+        let dashboard = app.buttons["race-dashboard-controls"]
+        let selected = app.buttons["race-radio-chiptune"]
+        let jazz = app.buttons["race-radio-jazz"]
+        let gauge = app.descendants(matching: .any)["race-dashboard-gauge"].firstMatch
+        let remote = XCUIRemote.shared
+        try expect("Both players have a charged boost and Center is ready", timeout: 45, in: app) {
+            boost.exists && boost.hasFocus && boost2.exists && self.boostPercent(boost2) >= 60
+        }
+        remote.press(.left)
+        try expect("One Left from couch Boost reaches Dashboard", in: app) { dashboard.hasFocus }
+        remote.press(.select)
+        try expect("Dashboard opens with its current radio station focused", in: app) {
+            dashboard.isSelected && gauge.exists && selected.hasFocus
+        }
+        try select(jazz, in: app)
+        XCTAssertTrue(jazz.isSelected)
+        remote.press(.playPause)
+        try expect("Player two can still boost while radio has focus", timeout: 3, in: app) {
+            boost2.label.contains("stop boost") && !boost.label.contains("stop boost") && jazz.hasFocus
+        }
+        remote.press(.playPause)
+        screenshot("Couch race - Dashboard with Jazz")
+        remote.press(.menu)
+        try expect("Back closes just the dashboard and restores its focus", in: app) {
+            dashboard.hasFocus && !jazz.exists && !app.alerts["Leave this race?"].exists
+        }
+        remote.press(.right)
+        try expect("One Right returns to Center boost", in: app) { boost.hasFocus }
+        remote.press(.select)
+        try expect("Center still boosts only Player One", timeout: 3, in: app) {
+            boost.label.contains("stop boost") && !boost2.label.contains("stop boost")
+        }
     }
 
     func testTVBackClosesRadioThenDriverViewThenConfirms() throws {

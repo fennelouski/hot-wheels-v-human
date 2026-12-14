@@ -31,26 +31,34 @@ struct DriverDashboardView: View {
 
     #if os(tvOS)
     @Environment(\.racePanel) private var panel
+    @FocusState private var tvStationFocus: RadioStation?
     #endif
 
     private var amber: Color { style.accent }
 
     var body: some View {
         #if os(tvOS)
-        if panel.wrappedValue == .dashboard {
-            tvDashboard
-                .padding(.vertical, 20)
-                .frame(maxWidth: .infinity)
-                .background(cowl)
-        } else {
-            HStack(spacing: 14) {
-                tvPower
-                tvPresets
-                tvVolume
+        Group {
+            if panel.wrappedValue == .dashboard {
+                tvDashboard
+                    .padding(.vertical, 20)
+                    .frame(maxWidth: .infinity)
+                    .background(cowl)
+            } else {
+                HStack(spacing: 14) {
+                    tvPower
+                    tvPresets
+                    tvVolume
+                }
+                .padding(14)
+                .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 28))
+                .padding(.bottom, 26)
             }
-            .padding(14)
-            .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 28))
-            .padding(.bottom, 26)
+        }
+        .task(id: panel.wrappedValue) {
+            // Opening either panel moves focus onto the current preset so
+            // the first remote arrow tunes controls, not an unrelated HUD item.
+            tvStationFocus = station
         }
         #else
         // Narrow screens (portrait iPad is 834 pt, and the full row wants
@@ -159,6 +167,7 @@ struct DriverDashboardView: View {
                     .frame(width: 84, height: 70)
                 }
                 .buttonStyle(TVWorkshopButtonStyle(selected: powered && station == preset, compact: true))
+                .focused($tvStationFocus, equals: preset)
                 .accessibilityIdentifier("race-radio-\(preset.rawValue)")
                 .accessibilityAddTraits(powered && station == preset ? .isSelected : [])
             }

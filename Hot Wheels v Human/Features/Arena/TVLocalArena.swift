@@ -90,6 +90,25 @@ private struct SharedBoostKeyStyle: ButtonStyle {
     }
 }
 
+private struct SharedBoostStatus: ViewModifier {
+    let seat: Int
+    let meter: Float
+    let input: TVRaceInput
+    let dashboard: DashboardModel
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityLabel(input.boost.seats[seat] == nil
+                ? "Player \(seat + 1) boost" : "Player \(seat + 1) stop boost")
+            .accessibilityValue("\(BoostButtonView.percent(meter)) percent")
+            .accessibilityHint(seat == 0 ? "Press Select to toggle." : "Press Play Pause to toggle.")
+            .onChange(of: dashboard.canBoost) { _, ready in
+                if !ready { input.release(seat) }
+            }
+            .onDisappear { input.release(seat) }
+    }
+}
+
 struct TVLocalArena: View {
     let rig: SoloRig
     @Environment(\.scenePhase) private var scenePhase
@@ -98,6 +117,8 @@ struct TVLocalArena: View {
 
     private enum Control: Hashable { case boost, rematch }
     private var sharedRemote: Bool { rig.dashboards.count == 2 }
+    private let seatHeight: CGFloat = 88
+    private let seatSpacing: CGFloat = 12
     private var phase: RacePhase { rig.coordinator.session.phase }
 
     var body: some View {
@@ -158,34 +179,28 @@ struct TVLocalArena: View {
     // always player one's button here, never a global interception of another
     // control. Play/Pause goes straight to player two regardless of focus.
     private var sharedBoost: some View {
-        VStack(spacing: 12) {
-            ForEach(rig.dashboards.indices, id: \.self) { seat in
-                let model = rig.dashboards[seat]
-                if let car = model.myCar {
-                    Group {
-                        if seat == 0 {
-                            Button { input.command(.remote, seat: 0) } label: {
-                                seatReadout(seat, meter: car.boostMeter)
-                            }
-                            .buttonStyle(SharedBoostKeyStyle())
-                            .focused($focus, equals: .boost)
-                            .accessibilityIdentifier("race-boost")
-                        } else {
-                            seatReadout(seat, meter: car.boostMeter)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityIdentifier("race-boost-2")
-                                .accessibilityAction { input.command(.remote, seat: 1) }
-                        }
-                    }
-                    .accessibilityLabel(input.boost.seats[seat] == nil
-                        ? "Player \(seat + 1) boost" : "Player \(seat + 1) stop boost")
-                    .accessibilityValue("\(BoostButtonView.percent(car.boostMeter)) percent")
-                    .accessibilityHint(seat == 0 ? "Press Select to toggle." : "Press Play Pause to toggle.")
-                    .onChange(of: model.canBoost) { _, ready in
-                        if !ready { input.release(seat) }
-                    }
-                    .onDisappear { input.release(seat) }
+        VStack(spacing: seatSpacing) {
+            if let car = rig.dashboards[0].myCar {
+                Button { input.command(.remote, seat: 0) } label: {
+                    seatReadout(0, meter: car.boostMeter)
+                        // The whole visible shared controller is one native focus
+                        // target. Its lower half lines up with Dashboard/Radio.
+                        .padding(.bottom, rig.dashboards[1].myCar == nil ? 0 : seatHeight + seatSpacing)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(SharedBoostKeyStyle())
+                .focused($focus, equals: .boost)
+                .accessibilityIdentifier("race-boost")
+                .modifier(seatStatus(0, meter: car.boostMeter))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let car = rig.dashboards[1].myCar {
+                seatReadout(1, meter: car.boostMeter)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityIdentifier("race-boost-2")
+                    .accessibilityAction { input.command(.remote, seat: 1) }
+                    .modifier(seatStatus(1, meter: car.boostMeter))
             }
         }
         .padding(12)
@@ -197,6 +212,10 @@ struct TVLocalArena: View {
         }
         .focusSection()
         .padding(24)
+    }
+
+    private func seatStatus(_ seat: Int, meter: Float) -> some ViewModifier {
+        SharedBoostStatus(seat: seat, meter: meter, input: input, dashboard: rig.dashboards[seat])
     }
 
     private func seatReadout(_ seat: Int, meter: Float) -> some View {
@@ -221,7 +240,7 @@ struct TVLocalArena: View {
             }
         }
         .lineLimit(1)
-        .frame(width: 300, height: 88)
+        .frame(width: 300, height: seatHeight)
         .padding(.horizontal, 14)
         .foregroundStyle(firing ? Color.black : .white)
         .background(firing ? (seat == 0 ? Color.yellow : .cyan) : .white.opacity(0.10),
