@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500" viewBox="0 0 1000 500">
+  <defs>
+    <linearGradient id="paint" x1=".1" y1=".15" x2=".6" y2="1">
+      <stop stop-color="#eefff8"/><stop offset=".19" stop-color="#53f9f2"/>
+      <stop offset=".55" stop-color="#0fbdda"/><stop offset="1" stop-color="#0462a6"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1=".18" x2=".45" y2="1">
+      <stop stop-color="#28efea"/><stop offset=".47" stop-color="#0498c9"/>
+      <stop offset=".52" stop-color="#0067ad"/><stop offset="1" stop-color="#003579"/>
+    </linearGradient>
+    <linearGradient id="glass" x1=".2" y1=".1" x2=".5" y2=".9">
+      <stop stop-color="#5c71ae"/><stop offset=".4" stop-color="#2a3967"/>
+      <stop offset="1" stop-color="#101934"/>
+    </linearGradient>
+    <linearGradient id="metal" x1=".1" y1="0" x2=".4" y2="1">
+      <stop stop-color="#ecfdff"/><stop offset=".32" stop-color="#7da1c7"/>
+      <stop offset=".61" stop-color="#546184"/><stop offset="1" stop-color="#b0ceee"/>
+    </linearGradient>
+    <linearGradient id="tyre" x2=".22" y2="1">
+      <stop stop-color="#202a4b"/><stop offset=".6" stop-color="#0a1228"/><stop offset="1" stop-color="#060b19"/>
+    </linearGradient>
+    <linearGradient id="flash" x1="0" y1="1" x2=".55" y2="0">
+      <stop stop-color="#ff7734"/><stop offset=".64" stop-color="#ffb124"/><stop offset="1" stop-color="#fff07c"/>
+    </linearGradient>
+  </defs>
+  <path fill="#060d23" opacity=".68" d="M17 425Q160 392 854 289L992 322Q787 399 391 487Z"/>
+  <path fill="#050a18" d="M91 406l92 -30 635 -96 75 72 -430 115 -89 -10z"/>
+  <g transform="translate(150 374) rotate(7)">
+    <ellipse cx="-24" rx="66" ry="79" fill="#0b1226"/>
+    <path fill="url(#tyre)" d="M-26 -79H9V79H-26Q-78 48 -76 0Q-78 -57 -26 -79Z"/>
+    <ellipse rx="63" ry="79" fill="#090f20"/>
+    <path d="M-75 28Q-61 70 -32 72" stroke="#354062" stroke-width="7" fill="none"/>
+  </g>
+  <!-- Back wing, pylons, inset underbody and wheel wells. -->
+  <path fill="#0c1734" d="M65 361 338 215 878 138 931 287 903 318 508 418 395 405 327 435Z"/>
+  <path fill="#103361" d="M754 80l45 19 2 75 -48 -15zM873 85l44 5 -24 78 -36 -13z"/>
+  <path fill="#0cb6d9" d="M888 92l21 -3 -18 69 -25 1z"/>
+  <path fill="#142346" d="M677 49L875 39 951 54 958 80 838 98 730 89Z"/>
+  <path fill="#87fcf3" d="M665 46 882 33 959 42 870 64 713 71Z"/>
+  <path fill="#05a1c5" d="M715 65 868 58 959 42 952 54 868 75 727 81Z"/>
+  <path fill="#ff7c2b" d="M862 49 964 22 954 86 865 103Z"/>
+  <path fill="url(#flash)" d="M859 46 956 18 964 22 947 78 851 96Z"/>
+  <path fill="#131e3c" d="M861 63l79 -24 -8 12 -68 19zM863 77l62 -18 -8 10 -52 14z"/>
+  <!-- Cabin, left front quarter and near door. -->
+  <path fill="url(#paint)" stroke="#0c213a" stroke-width="6" stroke-linejoin="round" d="M28 283Q52 239 153 216L242 192Q321 117 432 69Q469 53 551 51L635 46Q693 46 742 75L820 122 899 111Q939 110 963 142L967 203 952 257 946 297 914 314Q918 189 839 188Q746 184 735 343L525 402Q539 251 453 250Q345 243 335 417L298 436 62 406 28 383Z"/>
+  <path fill="#eeffbf" d="M182 212L238 191Q349 90 440 65Q472 53 565 48L634 44Q709 40 774 93L832 123 844 139 729 85 630 56 434 78 277 187Z"/>
+  <path fill="#0885bd" d="M440 75Q556 61 644 61L683 66 607 81 595 88 421 96Z"/>
+  <path fill="url(#side)" d="M317 332Q379 219 476 204L800 137 929 118 961 146 967 202 948 264 945 296 916 308Q915 174 820 190Q758 202 734 341L522 397Q544 255 464 245Q368 227 329 410L297 430Z"/>
+  <path fill="#0a497c" d="M268 191Q353 113 437 86L602 75 485 201 446 229 214 212Z"/>
+  <path fill="url(#glass)" d="M261 188Q365 102 444 85L595 79 476 192 458 209Z"/>
+  <path fill="#12284c" d="M258 189L366 161 400 170 427 151 467 160 492 151 460 208Z"/>
+  <path fill="#b594bb" d="M261 188Q371 94 444 85L487 85 424 102 376 122Z"/>
+  <path fill="#92e0f1" opacity=".58" d="M442 90 492 82 353 194 311 190Z M503 83l14 -1 -131 116 -12 -2Z"/>
+  <path fill="#86e9f2" d="M461 203L590 79 598 79 476 204Z"/>
+  <path fill="#08254b" d="M525 185L615 83Q648 59 704 78L808 136 752 154 535 200Z"/>
+  <path fill="url(#glass)" d="M548 182L625 86Q646 72 677 79L695 147Z"/>
+  <path fill="#476797" d="M703 87l77 45 -63 11z"/>
+  <path fill="#1b3457" d="M560 178L639 127 687 128 695 147Z"/>
+  <path fill="#84cee7" opacity=".52" d="M642 81l21 -3 -39 80 -42 12z M669 78l6 1 -29 75 -9 1z"/>
+  <path fill="#c9fff0" d="M720 76 832 119 884 114 808 135Z"/>
+  <path fill="#00c9df" d="M779 157Q837 119 940 124L773 175 639 194Z"/>
+  <path fill="#fcf78a" d="M811 128L897 109Q948 106 966 144L908 126 804 142Z"/>
+  <path fill="#ec3e35" d="M922 157l39 -13 6 33 -30 8z"/>
+  <path fill="#ffb144" d="M935 159l28 -9 -2 11 -23 7Z"/>
+  <path fill="#68edef" d="M485 225L802 152 623 213 531 244Z"/>
+  <path fill="#255486" d="M538 262L748 197 694 315 530 384 582 276Z"/>
+  <path fill="#052d65" d="M738 218l-37 86 -91 22 34 -62z"/>
+  <path fill="#037bc3" d="M542 349l157 -50 38 -65 -8 51 -31 41 -156 51z"/>
+  <path fill="#f65b26" d="M421 226L884 121 624 218 714 207 538 317 533 286 608 240 520 258Z"/>
+  <path fill="url(#flash)" d="M426 219L879 122 625 208 729 198 521 303 509 269 600 229 475 246Z"/>
+  <path fill="#fff4b4" d="M476 211L892 119 607 197 507 213Z"/>
+  <path fill="#0d2c56" d="M526 377l207 -55 5 23 -212 66 -10 -1z"/>
+  <path fill="#22dcf5" d="M528 386l210 -62 -6 16 -204 60z"/>
+  <path fill="#126592" d="M500 197l37 -15 3 -30 49 -5 18 12 -6 24 -62 16 -13 12 -30 -3z"/>
+  <path fill="#f98730" d="M529 169q22 -32 70 -21l8 11 -7 12 -62 13z"/>
+  <path fill="#ffe275" d="M529 169q23 -36 69 -24l7 9z"/>
+  <!-- Inset wheels: broad tread, machined six spoke rims, rings and hubs. -->
+  <g transform="translate(832 278) rotate(9) scale(.8 .86)">
+    <ellipse cx="-27" rx="93" ry="112" fill="#0a1120"/>
+    <ellipse rx="93" ry="112" fill="url(#tyre)"/>
+    <ellipse rx="74" ry="91" stroke="#384972" stroke-width="6" fill="#071528"/>
+    <ellipse rx="65" ry="80" stroke="#ffa330" stroke-width="6" fill="#243455"/>
+    <ellipse rx="52" ry="65" stroke="#101d36" stroke-width="14" fill="#0a1022"/>
+    <path fill="url(#metal)" d="M-9 -76H11L7 -17 51 -52 62 -26 16 -1 57 34 47 52 5 19 10 76 -12 76 -9 18 -49 55 -60 32 -17 1 -60 -30 -48 -52 -7 -19Z"/>
+    <ellipse rx="20" ry="24" fill="#ff9428"/>
+    <ellipse rx="12" ry="15" fill="#14203c"/>
+  </g>
+  <path fill="#d1fff4" d="M741 283Q755 188 829 180Q884 170 910 224Q877 181 836 188Q779 191 741 283Z"/>
+  <g transform="translate(441 355) rotate(8)">
+    <ellipse cx="-24" rx="94" ry="111" fill="#080d19"/>
+    <ellipse rx="94" ry="111" fill="url(#tyre)"/>
+    <ellipse rx="82" ry="100" fill="none" stroke="#334060" stroke-width="4"/>
+    <ellipse rx="69" ry="85" stroke="#ffb43a" stroke-width="6" fill="#142444"/>
+    <ellipse rx="54" ry="68" stroke="#324367" stroke-width="8" fill="#0a1022"/>
+    <path fill="#ff5c25" d="M30 -53Q50 -34 51 13L28 28 18 -24Z"/>
+    <path fill="url(#metal)" d="M-11 -80H11L8 -18 52 -55 64 -26 17 -1 60 33 48 54 7 20 12 80 -10 80 -9 20 -51 57 -63 32 -17 1 -62 -29 -50 -53 -8 -19Z"/>
+    <ellipse rx="22" ry="27" fill="#ff992b"/>
+    <ellipse rx="15" ry="18" fill="#14203c"/>
+    <ellipse rx="6" ry="8" fill="#a6d7f1"/>
+    <path fill="#617699" d="M-82 -42Q-58 -115 9 -104Q-38 -99 -82 -42Z"/>
+  </g>
+  <path fill="#03c2dc" d="M308 408Q334 207 469 228Q534 237 541 344Q523 235 451 245Q389 245 360 323Q344 360 336 407Z"/>
+  <path fill="#befff1" d="M327 344Q362 210 465 223Q495 226 516 253Q422 173 327 344Z"/>
+  <!-- Front bumper, dark intake and warm reflected sunset. -->
+  <path fill="url(#paint)" d="M25 286Q67 234 255 183L462 206 339 255 289 307 169 322Z"/>
+  <path fill="#9ffef1" d="M84 254l166 -71 207 21 -174 2 -121 26z"/>
+  <path fill="#047eb7" d="M82 264l125 -27 -35 24 -56 13z M182 279l82 -39 112 -12 -55 32z"/>
+  <path fill="#162d55" d="M120 265l70 -21 -24 12z M234 269l35 -20 57 -8 -29 17z"/>
+  <path fill="#ff8e2a" d="M109 277l210 -86 79 8 -209 89z"/>
+  <path fill="#ffe063" d="M109 277l210 -86 36 3 -203 90z M175 288l212 -91 11 2 -209 89z"/>
+  <path fill="#098eba" d="M28 279l94 -9 158 15 57 -26 -10 104 -26 60 -235 -29 -44 -29Z"/>
+  <path fill="#005186" d="M29 310l64 -4 83 16 108 -17 35 -21 -8 95 -26 39 -229 -34 -36 -11Z"/>
+  <path fill="#101d37" d="M63 324l72 6 99 -2 -31 64 -130 -10 -17 -28z"/>
+  <path fill="#364565" d="M65 338l141 9 -4 5 -133 -9zM71 354l131 9 -5 5 -122 -9zM76 369l118 9 -4 5 -112 -9z"/>
+  <path fill="#081933" d="M24 282l51 -3 40 34 -80 -8z M166 316l54 -34 113 -12 -50 45 -88 8zM238 341l69 -17 -17 55 -82 11z"/>
+  <path fill="#fff6ae" d="M32 285l42 2 19 15 -57 -5zM193 308l35 -20 82 -9 -22 20z"/>
+  <path fill="#faffff" d="M35 283l36 1 7 6 -43 -1zM193 307l31 -23 92 -9 -10 8 -77 8z"/>
+  <path fill="#ffe575" d="M246 359l44 -12 -5 11 -47 10z"/>
+  <path fill="#07d5e5" d="M22 314l26 2 17 61 141 13 30 -56 63 -11 -60 22 -14 40 66 -8 31 -25 -15 46 -56 14 -208 -23 -25 -22Z"/>
+  <path fill="#0a1630" d="M19 370l30 13 209 20 65 -18 -2 38 -52 14 -215 -24 -40 -21Z"/>
+  <path fill="#ff7723" d="M20 371l30 15 207 21 65 -17 -4 17 -56 14 -214 -23 -31 -13Z"/>
+  <path fill="#ffe367" d="M20 371l30 13 205 21 70 -17 -3 6 -66 18 -206 -22z"/>
+</svg>

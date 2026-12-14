@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="720" viewBox="0 0 1920 720">
+  <defs>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop stop-color="#26316e"/><stop offset=".28" stop-color="#7058a3"/>
+      <stop offset=".5" stop-color="#ff8869"/><stop offset=".67" stop-color="#ffe188"/>
+      <stop offset="1" stop-color="#c64159"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fffac0"/><stop offset="1" stop-color="#ffb447"/>
+    </linearGradient>
+    <linearGradient id="tarmac" x2=".15" y2="1">
+      <stop stop-color="#2c2353"/><stop offset=".58" stop-color="#25305a"/><stop offset="1" stop-color="#0c152c"/>
+    </linearGradient>
+    <linearGradient id="shade">
+      <stop stop-color="#0d1933"/><stop offset=".25" stop-color="#10203d"/>
+      <stop offset=".39" stop-color="#0c1b39" stop-opacity=".94"/>
+      <stop offset=".56" stop-color="#141c45" stop-opacity=".22"/><stop offset=".73" stop-color="#111939" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="floor" x2="0" y2="1">
+      <stop stop-color="#0c152c" stop-opacity="0"/><stop offset="1" stop-color="#0c152c"/>
+    </linearGradient>
+  </defs>
+  <!-- Monument valley, race evening. Slivers of light cut through the mesas. -->
+  <path fill="url(#dusk)" d="M0 0H1920V720H0Z"/>
+  <circle cx="1450" cy="267" r="260" fill="#fba887" opacity=".13"/>
+  <circle cx="1450" cy="267" r="211" fill="#ffd07f" opacity=".26"/>
+  <circle cx="1450" cy="267" r="176" fill="url(#sun)"/>
+  <path fill="#fff1c1" opacity=".55" d="M1140 138l107 -9 95 6 -85 7zM755 237l477 -42 -133 21zM1490 168l314 -28 152 2 -315 29zM1433 192l103 -9 107 -1 -206 15zM1198 240l499 -38 -348 35z"/>
+  <path fill="#fc976d" d="M542 436l295 -99 72 9 69 -51 79 4 16 -50 24 -6 24 -63 63 -2 16 106 51 21 89 -8 62 35 112 -71 42 -7 8 -38 31 2 14 64 81 -31 11 -101 41 -4 22 -26 98 2 3 164 145 9v198H542z"/>
+  <path fill="#be5366" d="M616 471l120 -177 135 6 23 -59 87 -4 19 41 20 -6 58 54 32 -11 25 -50 51 -1 9 -34 9 99 81 47 134 -31 96 -68 56 -2 21 -54 29 -1 6 59 77 46 39 -95 59 -29 21 -87 38 3 27 -54 105 1v384H616z"/>
+  <path fill="#7d3d68" d="M800 455l57 -123 101 26 63 2 23 -10 33 -39 88 -15 14 75 131 31 293 -95 159 -46 44 -21 12 -84 26 -4 3 -45 73 -7v324z"/>
+  <path fill="#ff9369" d="M1868 156l26 -4 3 -45 25 -3 -6 22 -9 14 -9 44 -19 -5 -16 60 -30 18 17 -28zM1560 286l11 -11 21 -54 14 -1 -12 31 -7 7 -3 18zM1121 180l26 0 -20 28 -13 38 -17 1z"/>
+  <!-- Banked loop and supporting lattice. -->
+  <g transform="translate(1104 290) rotate(-12) skewX(-11)">
+    <path d="M-150 206L-83 70L-41 206M143 200L80 80 43 210" stroke="#532857" stroke-width="13" fill="none"/>
+    <ellipse rx="170" ry="205" stroke="#6f294f" stroke-width="34" fill="none"/>
+    <ellipse rx="170" ry="205" stroke="#f45139" stroke-width="21" fill="none"/>
+    <ellipse rx="180" ry="216" stroke="#ffbe62" stroke-width="6" fill="none"/>
+    <ellipse rx="157" ry="193" stroke="#ff8c3b" stroke-width="5" fill="none"/>
+    <ellipse rx="175" ry="212" stroke="#ff864a" stroke-width="5" stroke-dasharray="4 16" fill="none"/>
+  </g>
+  <path fill="#3d2858" d="M735 424l161 -20 150 -68 64 5 21 40 73 13 129 38 244 -33 183 -34 51 -17 32 -43 21 -12 30 -35 45 -1 29 -29v229L735 541z"/>
+  <path fill="#ff9c55" d="M699 482C1107 381 1452 521 1920 277V315C1552 534 1104 422 690 531Z"/>
+  <path fill="#e8422a" d="M706 492C1090 387 1507 512 1920 286V337C1560 538 1078 438 700 542Z"/>
+  <path fill="#6f213e" d="M706 522C1119 419 1541 522 1920 316V347C1560 545 1080 454 700 559Z"/>
+  <path fill="url(#tarmac)" d="M0 528 1920 348V720H0z"/>
+  <path fill="#ff6546" d="M782 563 1920 382V423L733 606Z"/>
+  <path fill="#ffb84b" d="M831 580 1920 409V424L803 596Z"/>
+  <path fill="#996491" d="M730 617l1190 -168v7L729 630zM1300 618l620 -115v12z"/>
+  <path fill="#f4b794" d="M860 681l1060 -183v19zM500 693l612 -92 -64 22z"/>
+  <path fill="#d9534c" d="M980 733l940 -183v71l-602 99z"/>
+  <path fill="#ffcf79" d="M975 706l945 -160v9z"/>
+  <g fill="#fff6cb" opacity=".84">
+    <path d="M1750 84l3 11 11 3 -11 3 -3 12 -3 -12 -11 -3 11 -3zM1295 41l2 8 8 2 -8 2 -2 8 -2 -8 -8 -2 8 -2zM874 120l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z"/>
+    <circle cx="1001" cy="42" r="2"/><circle cx="971" cy="79" r="1.8"/><circle cx="1135" cy="40" r="3"/><circle cx="1620" cy="50" r="2.8"/>
+  </g>
+  <path fill="url(#shade)" d="M0 0H1920V720H0Z"/>
+  <path fill="url(#floor)" d="M0 578H1920V720H0Z"/>
+</svg>

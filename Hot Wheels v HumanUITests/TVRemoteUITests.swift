@@ -295,6 +295,85 @@ final class TVRemoteUITests: XCTestCase {
         screenshot("Scoped lobby - reopened")
     }
 
+    func testPitLaneLaunchRoutesAndRacerManagement() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        let play = app.buttons["launch-play"]
+        let manage = app.buttons["tv-profile-manage"]
+        let add = app.buttons["tv-new-profile"]
+        let racers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tv-profile-pick-'"))
+        try expect("Play should be the default on a fresh Apple TV", in: app) { play.exists && play.hasFocus }
+        XCTAssertFalse(manage.exists)
+        screenshot("Pit lane 1 - first run")
+
+        try select(app.buttons["launch-settings"], in: app)
+        XCTAssertTrue(app.buttons["game-setting-followMyCar"].waitForExistence(timeout: 5))
+        XCUIRemote.shared.press(.menu)
+        try select(app.buttons["launch-race-day"], in: app)
+        XCTAssertTrue(app.buttons["tv-grid-player-count-2"].waitForExistence(timeout: 10))
+        XCUIRemote.shared.press(.menu)
+
+        // These are real sheet-created throwaway profiles in a private store.
+        for count in 1...2 {
+            try select(add, in: app)
+            try select(app.buttons["tv-profile-create"], in: app)
+            try select(app.buttons["tv-switch-profile"], in: app)
+            try expect("Every saved profile is available on the next visit", in: app) {
+                racers.count == count && play.hasFocus
+            }
+        }
+        settle(0.35)
+        screenshot("Pit lane 2 - local racers")
+        let recent = racers.element(boundBy: 0).identifier
+        let other = racers.element(boundBy: 1).identifier
+        let card = app.buttons[recent]
+        XCTAssertEqual(card.value as? String, "Last played")
+        try focus(app.buttons[other], in: app)
+        XCTAssertFalse(app.buttons["Remove Profile"].exists)
+        screenshot("Pit lane 3 - remote focus")
+
+        try select(manage, in: app)
+        XCTAssertFalse(add.exists)
+        try select(card, in: app)
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 4))
+        screenshot("Pit lane 4 - removal requires confirmation")
+        XCUIRemote.shared.press(.menu)
+        // The native alert leaves AX before its dismissal animation restores
+        // focus. Don't send the next Back command to the departing alert.
+        try expect("Cancel leaves the roster intact and returns focus", in: app) {
+            !app.alerts.firstMatch.exists && racers.count == 2 && card.hasFocus
+        }
+        settle(0.45)
+        XCUIRemote.shared.press(.menu)
+        try expect("Back exits management rather than leaving the app", in: app) { add.exists }
+
+        try select(manage, in: app)
+        try select(card, in: app)
+        try expect("The alert defaults to Cancel", in: app) {
+            app.alerts.firstMatch.exists && focusedControl(in: app)?.label == "Cancel"
+        }
+        try confirmAlert(in: app, safe: "Cancel", action: "Remove")
+        try expect("The confirmed profile alone is removed", in: app) {
+            racers.count == 1 && !card.exists && app.buttons[other].exists && add.exists
+        }
+        app.terminate()
+        app.launch()
+        try select(app.buttons[other], in: app)
+        XCTAssertTrue(app.buttons["tv-home-car"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["tv-home-iPad"].exists)
+    }
+
+    func testPitLaneGuestPlayWithRemote() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        let play = app.buttons["launch-play"]
+        try expect("A guest can start by pressing Select", in: app) { play.exists && play.hasFocus }
+        XCUIRemote.shared.press(.select)
+        try expect("The guest goes straight to a real race", timeout: 45, in: app) {
+            app.buttons["race-boost"].exists
+        }
+    }
+
     func testTV01WorkshopRoutesAndLocalProfile() throws {
         let app = launch()
         screenshot("TV01 - Choose a local player")
@@ -1412,14 +1491,18 @@ final class TVRemoteUITests: XCTestCase {
         XCUIRemote.shared.press(.menu)
         let keep = app.buttons["Keep Racing"].firstMatch
         try expect("Back during a race must ask before leaving", in: app) { keep.exists && focusedControl(in: app)?.label == "Keep Racing" }
+        try confirmAlert(in: app, safe: "Keep Racing", action: "Leave Race")
+    }
+
+    private func confirmAlert(in app: XCUIApplication, safe: String, action: String) throws {
         // Native tvOS alerts expose nested buttons with the same label.
-        // Drive the actual focus from the safe default rather than selecting
-        // an arbitrary accessibility node in that pair.
-        let leave = app.buttons["Leave Race"].firstMatch
+        // Drive actual focus from the safe default, not an arbitrary AX node.
+        let keep = app.buttons[safe].firstMatch
+        let leave = app.buttons[action].firstMatch
         let dx = leave.frame.midX - keep.frame.midX
         let dy = leave.frame.midY - keep.frame.midY
         XCUIRemote.shared.press(abs(dx) > abs(dy) ? (dx > 0 ? .right : .left) : (dy > 0 ? .down : .up))
-        try expect("Leave Race is reachable", in: app) { focusedControl(in: app)?.label == "Leave Race" }
+        try expect("\(action) is reachable", in: app) { focusedControl(in: app)?.label == action }
         XCUIRemote.shared.press(.select)
     }
 

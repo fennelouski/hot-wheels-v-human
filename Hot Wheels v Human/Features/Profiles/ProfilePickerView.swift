@@ -18,9 +18,6 @@ struct ProfilePickerView: View {
     @State private var deleteFailed = false
     @HWReduceMotion private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    #if os(tvOS)
-    @FocusState private var playFocused: Bool
-    #endif
 
     private var lastProfileID: UUID? {
         HWTestSession.defaults.string(forKey: "lastProfileID").flatMap(UUID.init)
@@ -40,6 +37,7 @@ struct ProfilePickerView: View {
         }
     }
 
+    #if !os(tvOS)
     private var iPadBody: some View {
         VStack(spacing: 8) {
             launchHeader
@@ -82,37 +80,18 @@ struct ProfilePickerView: View {
                         .font(.system(.title, design: .rounded, weight: .black))
                         .frame(maxWidth: .infinity, minHeight: 84)
                 }
-                #if os(tvOS)
-                .buttonStyle(TVWorkshopButtonStyle(selected: true))
-                .focused($playFocused)
-                #else
                 .buttonStyle(.borderedProminent)
                 .tint(.yellow).foregroundStyle(.black)
-                #endif
                 .accessibilityIdentifier("launch-play")
-                #if os(tvOS)
-                NavigationLink { TVRaceDayView() } label: {
-                    Label("Race Day", systemImage: "flag.checkered.2.crossed")
-                        .font(.system(size: 32, weight: .heavy, design: .rounded))
-                        .frame(maxWidth: .infinity, minHeight: 84)
-                }
-                .buttonStyle(TVWorkshopButtonStyle())
-                .accessibilityIdentifier("launch-race-day")
-                #endif
                 NavigationLink { GameSettingsView() } label: {
                     Label("Settings", systemImage: "slider.horizontal.3")
                         .labelStyle(.iconOnly)
                         .font(.system(.title2, design: .rounded, weight: .bold))
                         .frame(width: 72, height: 72)
                 }
-                #if os(tvOS)
-                .buttonStyle(TVWorkshopButtonStyle())
-                #else
                 .buttonStyle(.bordered).tint(.white)
-                #endif
                 .accessibilityIdentifier("launch-settings")
             }
-            #if !os(tvOS)
             NavigationLink { RaceOnTVView() } label: {
                 Label("Race Nearby", systemImage: "flag.2.crossed.fill")
                     .font(.system(.title3, design: .rounded, weight: .heavy))
@@ -120,7 +99,6 @@ struct ProfilePickerView: View {
             }
             .buttonStyle(.borderedProminent).tint(.indigo)
             .accessibilityIdentifier("launch-nearby")
-            #endif
             Text("Who's playing?")
                 .font(.system(.title2, design: .rounded, weight: .heavy))
                 .foregroundStyle(.white.opacity(0.8))
@@ -128,64 +106,6 @@ struct ProfilePickerView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-
-    #if os(tvOS)
-    /// Stable positions let a remote's directional focus stay predictable.
-    private var tvBody: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 32) {
-                launchHeader
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 32)], spacing: 32) {
-                    ForEach(records) { record in
-                        VStack(spacing: 18) {
-                            Button { pick(record) } label: {
-                                VStack(spacing: 18) {
-                                    if let driver = lastUsedCharacter(of: record) {
-                                        DriverGridAvatar(driver: driver).frame(width: 130, height: 130)
-                                    } else {
-                                        Image(systemName: "person.fill").font(.system(size: 72))
-                                            .frame(width: 130, height: 130)
-                                    }
-                                    Text(record.name).font(.system(size: 30, weight: .heavy, design: .rounded))
-                                        .multilineTextAlignment(.center)
-                                }
-                                .padding(24)
-                                .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(TVWorkshopButtonStyle(selected: record.id == lastProfileID))
-                            .accessibilityIdentifier("tv-profile-pick-\(record.id.uuidString)")
-                            Button(role: .destructive) { delete(record) } label: {
-                                Label("Remove Profile", systemImage: "trash")
-                                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                            }
-                            .buttonStyle(TVWorkshopButtonStyle())
-                        }
-                    }
-                    Button { creating = true } label: {
-                        VStack(spacing: 18) {
-                            Image(systemName: "plus.circle.fill").font(.system(size: 72))
-                                .frame(width: 130, height: 130)
-                            Text("New Racer").font(.system(size: 30, weight: .heavy, design: .rounded))
-                        }
-                        .padding(24)
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(TVWorkshopButtonStyle())
-                    .accessibilityIdentifier("tv-new-profile")
-                }
-            }
-            .padding(60)
-        }
-        .background(Color(red: 0.09, green: 0.10, blue: 0.16))
-        .foregroundStyle(.white)
-        .sheet(isPresented: $creating) { NewProfileSheet(onCreate: create) }
-        .alert("Couldn't Remove Profile", isPresented: $deleteFailed) {
-            Button("OK", role: .cancel) { }
-        } message: { Text("Please try again. Your other profiles haven't changed.") }
-        .onAppear { SoundBank.shared.playMusic("workshop_ambience"); playFocused = true }
-        .defaultFocus($playFocused, true)
-    }
-    #endif
 
     private func orbit(in size: CGSize, time: TimeInterval) -> some View {
         let count = records.count + 1                     // + the New Racer tile
@@ -268,6 +188,19 @@ struct ProfilePickerView: View {
         .buttonStyle(.plain)
     }
 
+    #else
+    private var tvBody: some View {
+        TVPitLane(records: records, lastProfileID: lastProfileID,
+                  driver: lastUsedCharacter, choose: pick, add: { creating = true },
+                  remove: delete)
+            .sheet(isPresented: $creating) { NewProfileSheet(onCreate: create) }
+            .alert("Couldn't Remove Profile", isPresented: $deleteFailed) {
+                Button("OK", role: .cancel) { }
+            } message: { Text("Please try again. Your other profiles haven't changed.") }
+            .onAppear { SoundBank.shared.playMusic("workshop_ambience") }
+    }
+    #endif
+
     private func pick(_ record: KidProfileRecord) {
         guard let profile = record.profile else { return }
         appModel.selectedProfile = profile
@@ -342,14 +275,14 @@ struct ProfilePickerView: View {
             deleteFailed = true
             return
         }
-        if appModel.selectedProfile?.id == record.id {
+        if appModel.selectedProfile?.id == ownerID {
             appModel.selectedProfile = nil
             appModel.selectedDriver = nil
         }
         #if os(tvOS)
         TVRaceSelection.clear(profile: ownerID)
         #endif
-        if lastProfileID == record.id { HWTestSession.defaults.removeObject(forKey: "lastProfileID") }
+        if lastProfileID == ownerID { HWTestSession.defaults.removeObject(forKey: "lastProfileID") }
         SoundBank.shared.play("piece_delete_pop")
     }
 
