@@ -20,6 +20,7 @@ struct TVCustomizerView: View {
     @State private var saved = false
     @State private var saveFailed = false
     @State private var testing = false
+    @State private var practiceBlueprint: TrackBlueprint?
 
     /// The preview copy never enters undo, Save, Test Drive or the other player's car.
     private var displayedDesign: CarDesign {
@@ -44,7 +45,7 @@ struct TVCustomizerView: View {
             model.designChanged(from: old)
         }
         .racePreview(isPresented: $testing, designs: [appModel.stampedRaceDesign(car: model.design)],
-                     blueprint: testDriveCourse, config: MatchConfig(mode: .test))
+                     blueprint: practiceBlueprint ?? Self.practiceCourse, config: MatchConfig(mode: .test))
         .alert("Couldn't Save Car", isPresented: $saveFailed) {
             Button("OK", role: .cancel) { }
         } message: { Text(model.lastSaveError ?? "Please try Save again.") }
@@ -115,7 +116,10 @@ struct TVCustomizerView: View {
                     actionLabel("Undo", icon: "arrow.uturn.backward")
                 }
                 .disabled(model.undoStack.isEmpty)
-                Button { testing = true } label: {
+                Button {
+                    practiceBlueprint = testDriveCourse
+                    testing = true
+                } label: {
                     actionLabel("Test Drive", icon: "play.fill")
                 }
                 .accessibilityIdentifier("tv-car-test-drive")
