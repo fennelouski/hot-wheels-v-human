@@ -1101,13 +1101,16 @@ final class TVRemoteUITests: XCTestCase {
         try require(drive.exists, "Test Drive is directly discoverable in the new studio", in: app)
         let tabs = ["body", "chassis", "tires", "paint", "livery", "stickers", "driver"]
             .map { app.buttons["tv-car-tab-\($0)"] }
-        for tab in tabs {
-            XCTAssertTrue(tab.exists)
-            XCTAssertTrue(app.frame.contains(tab.frame), "\(tab.identifier) must fit the TV")
+        let screen = app.frame
+        let frames = try tabs.map { tab in
+            let snapshot = try tab.snapshot()
+            XCTAssertTrue(screen.contains(snapshot.frame), "\(snapshot.identifier) must fit the TV")
+            XCTAssertFalse(snapshot.frame.isEmpty)
+            return snapshot.frame
         }
-        for i in tabs.indices {
-            for j in tabs.indices where j > i {
-                XCTAssertFalse(tabs[i].frame.intersects(tabs[j].frame))
+        for i in frames.indices {
+            for j in frames.indices where j > i {
+                XCTAssertFalse(frames[i].intersects(frames[j]))
             }
         }
         try select(button("Look Right", in: app), in: app)
