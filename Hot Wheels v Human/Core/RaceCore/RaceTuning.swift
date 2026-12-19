@@ -585,8 +585,8 @@ nonisolated enum RaceTuning {
     static let driverCamNoseRatio: Float = 0.18
     /// Look farther down the course without moving the driver's eye point.
     /// The raised tvOS seat needs more nose-down tilt than the touch layout.
-    static let driverCamPitch: Float = 0.14 - 7 * .pi / 180
-    static let tvDriverCamPitch: Float = 0.31 - 7 * .pi / 180
+    static let driverCamPitch: Float = 0.14 - 22 * .pi / 180
+    static let tvDriverCamPitch: Float = 0.31 - 22 * .pi / 180
     /// At the flag the camera leaves the cockpit and frames the finish, with
     /// the pack pushed this far off-centre (in units of the camera's distance
     /// from the pack) so the results panel can dock beside them instead of on
