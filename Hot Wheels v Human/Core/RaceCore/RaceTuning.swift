@@ -583,9 +583,10 @@ nonisolated enum RaceTuning {
     /// same 0.175 long — so a height-scaled nose put the tall cars' camera out
     /// past their own bumper, with the whole hood behind the lens.
     static let driverCamNoseRatio: Float = 0.18
-    /// Nose-down tilt, radians. Enough to seat the hood in the frame; more
-    /// than this and the horizon climbs out the top.
-    static let driverCamPitch: Float = 0.14
+    /// Look farther down the course without moving the driver's eye point.
+    /// The raised tvOS seat needs more nose-down tilt than the touch layout.
+    static let driverCamPitch: Float = 0.14 - 7 * .pi / 180
+    static let tvDriverCamPitch: Float = 0.31 - 7 * .pi / 180
     /// At the flag the camera leaves the cockpit and frames the finish, with
     /// the pack pushed this far off-centre (in units of the camera's distance
     /// from the pack) so the results panel can dock beside them instead of on

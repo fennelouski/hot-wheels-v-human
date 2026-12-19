@@ -221,7 +221,7 @@ struct ArenaView: View {
                             // Clear the windscreen crossbar and the driver's head
                             // even on low open-wheel builds (e.g. Banana Bolt).
                             let eye = SIMD3<Float>(0, height * 0.84, length * 0.32)
-                            let pitch: Float = 0.31
+                            let pitch = RaceTuning.tvDriverCamPitch
                             #else
                             let eye = SIMD3<Float>(0, height * RaceTuning.driverCamEyeRatio,
                                                   length * RaceTuning.driverCamNoseRatio)
@@ -229,8 +229,8 @@ struct ArenaView: View {
                             #endif
                             cameraEntity.transform = Transform(
                                 // A camera looks down its own −Z and the car's
-                                // forward is +Z, hence the half turn; then nose
-                                // down onto the hood.
+                                // forward is +Z, hence the half turn; then apply
+                                // the signed, car-local pitch.
                                 rotation: simd_quatf(angle: .pi, axis: [0, 1, 0])
                                     * simd_quatf(angle: -pitch,
                                                  axis: [1, 0, 0]),
