@@ -19,28 +19,8 @@ nonisolated struct RoadSkin {
     var length: Float { distances.last! }
 
     init?(_ def: TrackPieceDefinition) {
-        if let path = WideLoop.stations(for: def.modelName) {
-            stations = path
-        } else {
-            switch def.shape {
-            case .line(let length, _):
-                stations = [Frame(.zero,[0,0,1],[0,1,0]),Frame([0,0,length],[0,0,1],[0,1,0])]
-            case .arc(let radius, let left):
-                let sign: Float = left ? 1 : -1
-                stations = (0...32).map { i in
-                    let a = Float(i) * .pi / 64
-                    return Frame([sign * radius * (1-cos(a)),0,radius * sin(a)],
-                                 [sign * sin(a),0,cos(a)], [0,1,0])
-                }
-            case .crest(let length, let height):
-                stations = (0...32).map { i in
-                    let t = Float(i)/32, a = 2 * Float.pi * t
-                    let slope = height * Float.pi / length * sin(a)
-                    return Frame([0,height * 0.5 * (1-cos(a)),length * t], [0,slope,1], [0,1,-slope])
-                }
-            default: return nil // archived, single-file legacy loop
-            }
-        }
+        guard let frames = RoadMouldFrames.stations(for: def) else { return nil }
+        stations = frames
         var d: [Float] = [0]
         for (a,b) in zip(stations,stations.dropFirst()) {
             d.append(d.last! + simd_distance(a.center,b.center))

@@ -56,10 +56,10 @@ final class TVRemoteUITests: XCTestCase {
     func testTVTunnelBothEnds() throws {
         let app = launch(["--trackbuilder", "-HWTestSession", UUID().uuidString])
         defer { app.terminate() }
-        for name in ["straight", "hillDown", "straight", "straight", "hillUp", "straight", "finishGate"] {
+        for name in ["straight", "hillDown", "straight", "straight", "straight", "straight", "straight", "straight", "hillUp", "straight", "finishGate"] {
             try select(app.buttons["tvTrackAppend-\(name)"], in: app)
         }
-        XCTAssertTrue(app.staticTexts["8 pieces"].exists)
+        XCTAssertTrue(app.staticTexts["12 pieces"].exists)
         XCTAssertTrue(app.buttons["tvTrackRace"].isEnabled)
         try select(app.buttons["tvTrackSection-Camera"], in: app)
         try select(app.buttons["tvTrackTiltDown"], in: app)
@@ -73,18 +73,25 @@ final class TVRemoteUITests: XCTestCase {
         // terrain or tunnel). Race in daylight with a real ground surface.
         try select(button("Worlds", in: app), in: app)
         try select(app.buttons["tvTrackWorld-day"], in: app)
-        XCTAssertTrue(app.staticTexts["8 pieces"].exists)
+        XCTAssertTrue(app.staticTexts["12 pieces"].exists)
+        settle(2)
+        screenshot("Roof proof - daylight tunnel hill exterior")
         try select(app.buttons["tvTrackRace"], in: app)
         try expect("Race the tunnel", timeout: 30, in: app) {
             app.descendants(matching: .any)["race-driver-inset"].firstMatch.exists
         }
         screenshot("Tunnel race")
+        for frame in 1...14 {
+            if app.buttons["race-rematch"].exists { break }
+            screenshot("Roof proof - moving tunnel frame \(frame)")
+            settle(0.35)
+        }
         try expect("Drive out of the tunnel and finish", timeout: 60, in: app) {
             app.buttons["race-rematch"].exists
         }
         screenshot("Tunnel finish")
         XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(app.staticTexts["8 pieces"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["12 pieces"].waitForExistence(timeout: 10))
     }
 
     func testNightCircuitShelvesWithMotionDisabled() throws {
@@ -767,6 +774,42 @@ final class TVRemoteUITests: XCTestCase {
     func testTerrainRaceSave() throws { try raceSave("space", title: "Binary Orbit", pieces: "102 pieces") }
     func testCandyRaceSave() throws { try raceSave("candy", title: "Sugar Twist", pieces: "54 pieces") }
     func testCanyonRaceSave() throws { try raceSave("canyon", title: "Mesa Plunge", pieces: "219 pieces") }
+
+    /// Focused real workshop/race entry for the clearance fix. Long full
+    /// races remain covered by testCanyonRaceSave and testSkyweaverRace.
+    func testTerrainClearanceWorkshopRaceEntry() throws {
+        let app = launch(["--trackbuilder"])
+        try select(button("Worlds", in: app), in: app)
+        let canyon = app.buttons["tvTrackWorld-canyon"]
+        if !canyon.exists {
+            try focus(app.buttons["tvTrackWorld-candy"], in: app)
+            for _ in 0..<16 {
+                if canyon.exists { break }
+                XCUIRemote.shared.press(.down)
+                settle(0.24)
+            }
+        }
+        try select(canyon, in: app)
+        XCTAssertTrue(app.staticTexts["219 pieces"].waitForExistence(timeout: 10))
+        settle(4)
+        screenshot("Terrain clearance - Mesa Plunge workshop")
+        try select(button("Race it!", in: app), in: app)
+        try expect("Mesa Plunge must enter a real moving race", timeout: 40, in: app) {
+            let speed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'm/s'")).firstMatch
+            return speed.exists && (Double(speed.label.prefix { $0.isNumber || $0 == "." }) ?? 0) > 0.2
+        }
+        let camera=app.buttons["race-camera"]
+        if camera.value as? String == "Driver View" { try select(camera, in: app) }
+        settle(8)
+        screenshot("Terrain clearance - actual Mesa Plunge chase")
+        settle(8)
+        screenshot("Terrain clearance - continued Mesa Plunge race")
+        XCUIRemote.shared.press(.menu)
+        try expect("Menu returns to the exact editable course", timeout: 15, in: app) {
+            app.staticTexts["219 pieces"].exists && button("Race it!", in: app).isEnabled
+        }
+    }
+
 
     private func raceSave(_ world: String, title: String, pieces: String) throws {
         let caption = world == "canyon" ? "World Mesa TV" : "World TV"

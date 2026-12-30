@@ -354,7 +354,9 @@ struct TrackBuilder3DView: View {
             // so the picked world is part of the key.
             let floating = RaceTuning.groundlessThemes.contains(
                 RaceTuning.resolvedThemeName(model.worldTheme, for: nil))
-            let key = "track-\(layout.pieces.map(\.style).hashValue)-\(model.types.hashValue)-\(model.portalExits.hashValue)"
+            let geometryKey = TerrainClearance.layoutKey(layout)
+            let compatibleTrackName = "terrain-compatible-" + geometryKey
+            let key = "track-\(layout.pieces.map(\.style).hashValue)-\(geometryKey)"
                 + "-\(model.ghostIndices.hashValue)-\(layout.pieces.filter { WideLoop.isWide($0.definition.modelName) }.map(\.index))-\(floating)-\(layout.trackFinish ?? "stock")"
             if let holder = root.children.first(where: {
                     $0.name.hasPrefix("track-") || $0.name.hasPrefix("building-track-") }),
@@ -373,6 +375,7 @@ struct TrackBuilder3DView: View {
                     // Ghosts are see-through in the builder, not gone: the
                     // kid has to see what they placed to keep building on it.
                     if let track {
+                        track.name = compatibleTrackName
                         TrackSpawner.setOpacity(on: track, ghosts: 0.3)
                         TrackSpawner.makeTappable(track)
                     }
@@ -432,13 +435,17 @@ struct TrackBuilder3DView: View {
                 && WorldRelief.applies(to: layout, theme: resolvedTheme, dressed: dressed)
             let openings = TunnelPlan.openings(in: layout)
             let mounds = TunnelPlan.moundFootprints(in: layout)
-            let shapeKey = !sculpt && openings.isEmpty && mounds.isEmpty ? ""
-                : "-\(model.types.hashValue)-\(model.portalExits.hashValue)-\(sculpt ? model.scenery.hashValue : 0)"
+            let shapeKey = geometryKey + (sculpt ? "-\(model.scenery.hashValue)" : "")
             let worldKey = "world-\(dressed)-\(shapeKey)\(courseID?.uuidString ?? "")-\(model.worldTheme ?? "auto")\(model.worldEmpty ? "-empty" : "")"
             if let world = root.children.first(where: {
                     $0.name.hasPrefix("world-") || $0.name.hasPrefix("building-world-") }),
                world.name != worldKey, world.name != "building-\(worldKey)" {
                 world.name = "building-\(worldKey)"
+                // Road edits are immediate. Do not display or collide with
+                // the previous layout's terrain while its replacement is
+                // awaiting construction (including coalesced edits).
+                world.findEntity(named: "terrain")?.isEnabled = false
+                world.findEntity(named: "terrain-collision-floor")?.isEnabled = false
                 let footprint = FootprintRect(
                     minX: rects.map(\.minX).min() ?? -1,
                     minZ: rects.map(\.minZ).min() ?? -1,
@@ -457,8 +464,33 @@ struct TrackBuilder3DView: View {
                     let env = await ArenaEnvironment.make(
                         for: courseID, theme: theme, empty: empty,
                         tunnels: mounds, openings: openings, relief: relief, presentation: .building,
-                        around: theme == nil && !dressed && openings.isEmpty && mounds.isEmpty ? nil : footprint)
+                        layout: layout, around: theme == nil && !dressed && openings.isEmpty && mounds.isEmpty ? nil : footprint)
                     guard world.name == "building-\(worldKey)" else { return }
+                    // A fast terrain bake can otherwise overtake the road
+                    // spawn and intersect the *previous* underground track.
+                    // Paint-only respawns keep this same geometry marker.
+                    for _ in 0..<500 {
+                        guard world.name == "building-\(worldKey)" else { return }
+                        let trackHolder = root.children.first {
+                            $0.name.hasPrefix("track-") || $0.name.hasPrefix("building-track-")
+                        }
+                        if let oldTrack = trackHolder?.children.first {
+                            if oldTrack.name == compatibleTrackName { break }
+                        } else if trackHolder?.name.hasPrefix("building-track-") != true {
+                            break
+                        }
+                        try? await Task.sleep(for: .milliseconds(20))
+                    }
+                    guard world.name == "building-\(worldKey)" else { return }
+                    if let trackHolder = root.children.first(where: {
+                        $0.name.hasPrefix("track-") || $0.name.hasPrefix("building-track-")
+                    }), let actualRoad = trackHolder.children.first,
+                       actualRoad.name != compatibleTrackName {
+                        // Fail closed rather than flash incompatible dirt.
+                        // A later model update retries the pair.
+                        world.name = "world-awaiting-track"
+                        return
+                    }
                     world.children.removeAll()
                     // The whole starter can arrive in one frame. Its terrain
                     // doesn't exist during the initial update below.

@@ -43,6 +43,7 @@ nonisolated struct WorldRelief: Sendable {
     private let bounds: FootprintRect
     private let center, half: Point
     private let route: LaneSplines
+    let clearance: TerrainClearance
     private let beds: [FootprintRect]
     private let props: [SceneryItem]
     private let ridges: [Landform]
@@ -64,6 +65,7 @@ nonisolated struct WorldRelief: Sendable {
         self.bounds = bounds
         self.props = props
         route = layout.lanes
+        clearance = TerrainClearance(layout: layout)
         beds = layout.pieces.map(\.worldFootprint)
         let mid = Point(bounds.minX + bounds.maxX, bounds.minZ + bounds.maxZ) / 2
         let h = simd_max(Point(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2, Point(repeating: 1.5))
@@ -163,15 +165,36 @@ nonisolated struct WorldRelief: Sendable {
         var triangles: [UInt32] = []
         var ink: CGImage?
         var gridWidth = 0
+        // Base capped grid remains the exact floor interpolation. Roof
+        // faces are separately indexed; never passed to wreck collision.
+        var roofTriangleStart: Int? = nil
+
+        mutating func addRoof(_ roof: TerrainClearance.Roof) {
+            guard !roof.triangles.isEmpty else { return }
+            let start=UInt32(points.count)
+            roofTriangleStart=triangles.count
+            points += roof.points
+            uv += roof.uv
+            triangles += roof.triangles.map { $0+start }
+        }
 
         /// Match the diagonal of the render mesh under each ambient prop.
         func height(_ x: Float, _ z: Float) -> Float {
             let n = gridWidth
             guard n >= 2 else { return 0 }
-            var i = 0
-            var j = 0
-            while i < n - 2 && points[i + 1].x < x { i += 1 }
-            while j < n - 2 && points[(j + 1) * n].z < z { j += 1 }
+            // Non-uniform axes are sorted. Find the same left cell as the
+            // original linear walk, efficiently for terrain-clearance QA
+            // and repeated sampling of dense world relief.
+            func cell(_ value: Float, _ coordinate: (Int) -> Float) -> Int {
+                var low = 1, high = n - 1
+                while low < high {
+                    let mid = (low + high) / 2
+                    if coordinate(mid) < value { low = mid + 1 } else { high = mid }
+                }
+                return min(n - 2, max(0, low - 1))
+            }
+            let i = cell(x) { points[$0].x }
+            let j = cell(z) { points[$0 * n].z }
             let a = points[j * n + i]
             let b = points[j * n + i + 1]
             let c = points[(j + 1) * n + i]
@@ -189,23 +212,18 @@ nonisolated struct WorldRelief: Sendable {
               openings: [FootprintRect] = [], presentation: GroundPresentation = .playing) -> Surface {
         let n = 164
         let guardSteps = 15
-        let interior = Float(n - 2 * guardSteps)
         let limit = ArenaEnvironment.groundSize / 2
-        func samples(_ low: Float, _ high: Float) -> [Float] {
-            let a = min(max(-limit + 0.5, low - 6), limit - 1)
-            let b = min(limit - 0.5, max(a + 0.1, high + 6))
-            return (0...n).map { i in
-                if i < guardSteps { return -limit + (a + limit) * Float(i) / Float(guardSteps) }
-                if i > n - guardSteps { return limit - (limit - b) * Float(n - i) / Float(guardSteps) }
-                return a + (b - a) * Float(i - guardSteps) / interior
-            }
-        }
-        let xs = samples(bounds.minX, bounds.maxX)
-        let zs = samples(bounds.minZ, bounds.maxZ)
+        let xs = TerrainClearance.axisSamples(low: bounds.minX-6, high: bounds.maxX+6,
+                                            limit: limit, segments: n, guardSteps: guardSteps)
+        let zs = TerrainClearance.axisSamples(low: bounds.minZ-6, high: bounds.maxZ+6,
+                                            limit: limit, segments: n, guardSteps: guardSteps)
+        let ceilings = clearance.ceilings(xs: xs, zs: zs)
         let step = Point(xs[guardSteps + 1] - xs[guardSteps], zs[guardSteps + 1] - zs[guardSteps])
         var field = Surface(gridWidth: n + 1)
         let count = (n + 1) * (n + 1)
         var mask = [Float](repeating: 1, count: count)
+        var rawHeights = [Float]()
+        rawHeights.reserveCapacity(count)
         // Stamp only the relevant grid cells. Flatten an extra cell around
         // every port so a sloping triangle can't intrude between samples.
         func protect(_ rect: FootprintRect, pad: Float) {
@@ -293,6 +311,11 @@ nonisolated struct WorldRelief: Sendable {
                     y += rise * profile * (dressed ? 1.2 : 1) * bed * rail * blend
                     if dressed { y -= naturalDepth(p, anchor: channelOrigin, basin: basin) * blend }
                 }
+                // The old mask only softened newly added ridges; base terrain
+                // and tunnel hills still crossed buried/banked road floors.
+                // Clamp after EVERY contribution, using actual cell corners.
+                rawHeights.append(y)
+                y = min(y, ceilings[id] - ArenaEnvironment.terrainWorldOffset)
                 field.points.append([x, y, z])
                 let v = simd_clamp((p - origin) / extent, Point(repeating: 0.001), Point(repeating: 0.999))
                 field.uv.append(v)
@@ -306,6 +329,9 @@ nonisolated struct WorldRelief: Sendable {
             }
         }
         TunnelPlan.carve(openings, positions: &field.points, uvs: &field.uv, indices: &field.triangles)
+        field.addRoof(clearance.tunnelRoof(xs: xs, zs: zs, raw: rawHeights,
+            floor: field.points, uv: field.uv, openings: openings,
+            offset: ArenaEnvironment.terrainWorldOffset))
         field.ink = paint(presentation: presentation)
         return field
     }

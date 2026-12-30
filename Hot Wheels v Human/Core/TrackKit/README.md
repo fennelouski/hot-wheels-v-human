@@ -38,3 +38,5 @@ From the repo root on macOS, run tools/render_track_joins.sh /tmp/track-joins. I
 The `world-tour` finish reuses Skyweaver's gate, bridge, portal, takeoff and landing dressing. The separate identifier lets the editor adjust framing for the world chooser without changing Skyweaver or older saves. It is not a separate track skin: colors, markings, decals, dimensions and collision still use the common path.
 
 World Tour flying junctions are measured at road centre, not at piece boundaries. WorldStarterTests checks both the geometry and the actual spawned trusses and legs. Where the open air between portal mouths contains an unrelated segment, omit decorative portal breadcrumbs instead of painting across that segment.
+
+**Clearance contract:** `RoadMouldFrames` supplies exactly the same stations to `RoadSkin` and `TerrainClearance`. The latter protects the whole swept profile span (not only the centreline), maps the visible mould transform explicitly, and excludes teleport jumps from the physics-bed protection. Test the invariant against both regular and sculpted rendered meshes, including edge/centroid interpolation and the real spawned mould transform.

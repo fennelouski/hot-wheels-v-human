@@ -927,6 +927,7 @@ enum ArenaEnvironment {
 
     private static let halfPiF = Float.pi / 2
     nonisolated static let groundSize: Float = 90
+    nonisolated static let terrainWorldOffset: Float = -0.03
     private static let skyRadius: Float = 70
 
     /// Seeded LCG — same track, same world, every launch.
@@ -959,13 +960,23 @@ enum ArenaEnvironment {
                      openings: [FootprintRect] = [],
                      relief: WorldRelief? = nil,
                      presentation: GroundPresentation = .playing,
+                     layout: TrackLayout? = nil,
                      around footprint: FootprintRect?) async -> Entity {
         let theme = theme(named: themeName, for: trackID)
         let groundless = RaceTuning.groundlessThemes.contains(theme.name)
         // The base field stays flat inside this zone except over tunnels.
         // Carved worlds additionally lift the spaces between the protected
         // track and landmarks. Scatter props sit on the rendered mesh.
-        let flatZone = flatRect(around: footprint)
+        // A nil decoration footprint intentionally suppresses auto streets,
+        // but the editor's solved layout still bounds the terrain carver.
+        let trackBounds = footprint ?? layout.flatMap { solved in
+            let rects = solved.pieces.map(\.worldFootprint)
+            guard !rects.isEmpty else { return nil }
+            return FootprintRect(minX: rects.map(\.minX).min()!, minZ: rects.map(\.minZ).min()!,
+                                 maxX: rects.map(\.maxX).max()!, maxZ: rects.map(\.maxZ).max()!)
+        }
+        let flatZone = flatRect(around: trackBounds)
+        let clearance = relief?.clearance ?? layout.map { TerrainClearance(layout: $0) }
         let mounds = tunnels.map { rect in
             TunnelMound(
                 center: SIMD2((rect.minX + rect.maxX) / 2,
@@ -979,9 +990,32 @@ enum ArenaEnvironment {
         // mode. Always present — even a floating space track needs a floor
         // so a flung car's wreck has somewhere to land.
         let floor = Entity()
-        floor.position.y = -0.03
-        floor.components.set(CollisionComponent(
-            shapes: [.generateBox(width: groundSize, height: 0.01, depth: groundSize)]))
+        floor.name = "terrain-collision-floor"
+        // Keep wreck support at its old flat height except beneath the
+        // protected roadway. The old solid slab ran straight through every
+        // dig and its ramp even when the visible terrain was faded.
+        let flatTop = terrainWorldOffset + 0.005
+        if let clearance, let low = clearance.lowestCeiling, low < flatTop - RaceTuning.terrainFlatCollisionAllowance {
+            let surface = terrainSurface(flat: flatZone, mounds: [],
+                                         clearance: clearance, collisionOnly: true)
+            if let mesh = try? terrainMesh(surface),
+               let shape = try? await ShapeResource.generateStaticMesh(from: mesh) {
+                floor.components.set(CollisionComponent(shapes: [shape], isStatic: true))
+            } else {
+                // Unexpected mesh failure must not reintroduce a slab
+                // through the road. Use a collision floor below all decks.
+                floor.position.y = min(flatTop, low) - 0.005
+                floor.components.set(CollisionComponent(
+                    shapes: [.generateBox(width: groundSize, height: 0.01, depth: groundSize)]))
+            }
+        } else {
+            // A shallow clearance adjustment (ordinary level track) is
+            // cheaper than recooking a static mesh on every editor edit.
+            // The whole slab remains below every protected span.
+            floor.position.y = min(flatTop, clearance?.lowestCeiling ?? flatTop) - 0.005
+            floor.components.set(CollisionComponent(
+                shapes: [.generateBox(width: groundSize, height: 0.01, depth: groundSize)]))
+        }
         floor.components.set(PhysicsBodyComponent(mode: .static))
         floor.components.set(InputTargetComponent())
         root.addChild(floor)
@@ -996,14 +1030,25 @@ enum ArenaEnvironment {
             }
             if let field, let carved = try? await WorldRelief.model(field) {
                 ground = carved
+                ground.position.y = terrainWorldOffset
             } else {
-                field = nil
-                ground = ModelEntity(
-                    mesh: terrainMesh(flat: flatZone, mounds: mounds, openings: openings, presentation: presentation),
-                    materials: [await groundMaterial(theme, presentation: presentation)])
+                // Ordinary themes, empty worlds and mesh fallback all use
+                // the same clearance plan; no unprotected flat fallback.
+                let surface = terrainSurface(flat: flatZone, mounds: mounds,
+                                             clearance: clearance, collisionOnly: false,
+                                             openings: openings, presentation: presentation)
+                if let mesh = try? terrainMesh(surface) {
+                    ground = ModelEntity(mesh: mesh, materials: [await groundMaterial(theme, presentation: presentation)])
+                    ground.position.y = terrainWorldOffset
+                    field = surface
+                } else {
+                    ground = ModelEntity(mesh: .generatePlane(width: groundSize, depth: groundSize),
+                                         materials: [await groundMaterial(theme, presentation: presentation)])
+                    ground.position.y = min(terrainWorldOffset, clearance?.lowestCeiling ?? terrainWorldOffset)
+                    field = nil
+                }
             }
             ground.name = "terrain"
-            ground.position.y = -0.03
             GroundFadeComponent.registerComponent()
             GroundFadeSystem.registerSystem()
             ground.components.set(GroundFadeComponent())
@@ -1408,43 +1453,60 @@ enum ArenaEnvironment {
     /// matching the old flat plane. Normals come from MeshDescriptor.
     /// 120 segments ≈ 0.75 m spacing — fine enough that a tunnel mound
     /// (radius ≥ 1.2) renders as a dome, not an aliased spike.
-    private static func terrainMesh(flat: FootprintRect,
-                                    mounds: [TunnelMound] = [],
-                                    openings: [FootprintRect] = [],
-                                    presentation: GroundPresentation) -> MeshResource {
-        let n = 120
-        var positions: [SIMD3<Float>] = []
-        var uvs: [SIMD2<Float>] = []
-        positions.reserveCapacity((n + 1) * (n + 1))
-        for iz in 0...n {
-            for ix in 0...n {
-                let x = -groundSize / 2 + Float(ix) / Float(n) * groundSize
-                let z = -groundSize / 2 + Float(iz) / Float(n) * groundSize
-                positions.append([x, terrainHeight(x: x, z: z, flat: flat,
-                                                   mounds: mounds), z])
-                uvs.append(presentation.uv(x: x, z: z))
+    nonisolated static func terrainSurface(flat: FootprintRect, mounds: [TunnelMound],
+                                          clearance: TerrainClearance?, collisionOnly: Bool,
+                                          openings: [FootprintRect] = [],
+                                          presentation: GroundPresentation = .playing) -> WorldRelief.Surface {
+        // Keep the full-detail tunnel cap at the same resolution as the
+        // sculpted world; a coarse cell can span both a portal ramp and
+        // buried straight and legitimately reject its roof.
+        let n = !collisionOnly && clearance?.spans.contains(where: \.covered) == true ? 164 : 120
+        let axis = (0...n).map { -groundSize / 2 + Float($0) / Float(n) * groundSize }
+        let xs = clearance == nil ? axis : TerrainClearance.axisSamples(
+            low: flat.minX, high: flat.maxX, limit: groundSize/2, segments:n, guardSteps:15)
+        let zs = clearance == nil ? axis : TerrainClearance.axisSamples(
+            low: flat.minZ, high: flat.maxZ, limit: groundSize/2, segments:n, guardSteps:15)
+        let limits = clearance?.ceilings(xs: xs, zs: zs)
+        var field = WorldRelief.Surface(gridWidth: n + 1)
+        var rawHeights = [Float]()
+        rawHeights.reserveCapacity((n+1)*(n+1))
+        field.points.reserveCapacity((n + 1) * (n + 1))
+        field.uv.reserveCapacity((n + 1) * (n + 1))
+        for (iz, z) in zs.enumerated() {
+            for (ix, x) in xs.enumerated() {
+                let cap = limits?[iz*(n+1)+ix] ?? .infinity
+                let original = collisionOnly ? terrainWorldOffset + 0.005 : terrainHeight(x: x, z: z, flat: flat, mounds: mounds)
+                rawHeights.append(original)
+                let h = collisionOnly
+                    ? min(terrainWorldOffset + 0.005, cap)
+                    : min(original, cap - terrainWorldOffset)
+                field.points.append([x, h, z])
+                field.uv.append(presentation.uv(x: x, z: z))
             }
         }
-        var indices: [UInt32] = []
-        indices.reserveCapacity(n * n * 6)
+        field.triangles.reserveCapacity(n*n*6)
         for iz in 0..<n {
             for ix in 0..<n {
-                let a = UInt32(iz * (n + 1) + ix)
-                let b = a + 1
-                let c = a + UInt32(n + 1)
-                let d = c + 1
-                indices += [a, c, b, b, c, d]
+                let a = UInt32(iz*(n+1)+ix), b = a+1, c = a+UInt32(n+1), d = c+1
+                field.triangles += [a,c,b,b,c,d]
             }
         }
-        TunnelPlan.carve(openings, positions: &positions, uvs: &uvs, indices: &indices)
+        if !collisionOnly {
+            TunnelPlan.carve(openings, positions: &field.points, uvs: &field.uv, indices: &field.triangles)
+            if let clearance {
+                field.addRoof(clearance.tunnelRoof(xs:xs,zs:zs,raw:rawHeights,
+                    floor:field.points,uv:field.uv,openings:openings,offset:terrainWorldOffset))
+            }
+        }
+        return field
+    }
+
+    private static func terrainMesh(_ field: WorldRelief.Surface) throws -> MeshResource {
         var descriptor = MeshDescriptor(name: "terrain")
-        descriptor.positions = .init(positions)
-        descriptor.textureCoordinates = .init(uvs)
-        descriptor.primitives = .triangles(indices)
-        // Fallback plane: generate(from:) only throws on malformed data,
-        // which a grid never is.
-        return (try? MeshResource.generate(from: [descriptor]))
-            ?? .generatePlane(width: groundSize, depth: groundSize)
+        descriptor.positions = .init(field.points)
+        descriptor.textureCoordinates = .init(field.uv)
+        descriptor.primitives = .triangles(field.triangles)
+        return try MeshResource.generate(from: [descriptor])
     }
 
     // MARK: Horizon silhouettes

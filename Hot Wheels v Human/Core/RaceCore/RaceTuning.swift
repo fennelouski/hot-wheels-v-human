@@ -57,6 +57,15 @@ nonisolated enum RaceTuning {
     /// sink into the bed. One number, both users.
     static let bedSurfaceHeight: Float = 0.013
 
+    /// Ground and invisible wreck-collision surface must sit BELOW the
+    /// track, including its extrusion underside. These tolerances cover
+    /// seam/legacy collision uncertainty without levelling distant scenery.
+    static let terrainRoadClearance: Float = 0.012
+    static let terrainRoadLateralMargin: Float = 0.025
+    static let terrainLegacyUnderhang: Float = 0.028
+    static let terrainPhysicsBedHalfWidth: Float = 0.20
+    static let terrainFlatCollisionAllowance: Float = 0.06
+
     /// Lane centerline offset on wide (dual-lane) pieces. PRD sketched
     /// ±0.09 but the monster truck grinds the side rails there. 0.07
     /// cleared an older box; the C-series models grew it (0.10 wide → edge

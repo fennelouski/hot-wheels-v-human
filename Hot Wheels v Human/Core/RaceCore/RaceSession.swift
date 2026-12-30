@@ -285,7 +285,7 @@ final class RaceSession {
                 tunnels: tunnels, openings: TunnelPlan.openings(in: layout),
                 relief: trackFootprint.flatMap { WorldRelief(
                     theme: resolvedTheme, bounds: $0, layout: layout, props: scenery, dressed: dressed) },
-                around: trackFootprint)
+                layout: layout, around: trackFootprint)
             try checkRun(runID)
             holder.children.removeAll()
             holder.addChild(environment)
