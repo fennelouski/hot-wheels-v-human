@@ -65,6 +65,22 @@ struct TVWorkshopHome: View {
             }
         }
 
+        // Describe the actual destination, not just the category. Static
+        // LocalizedStringKey literals follow the app's SwiftUI localization path.
+        var subtitle: LocalizedStringKey {
+            switch self {
+            case .quickPlay: "Jump straight into a race"
+            case .raceDay: "Choose car, track and rivals"
+            case .car: "Design and paint your car"
+            case .track: "Make a course to race on"
+            case .robot: "Take on computer drivers"
+            case .garage: "Find and edit saved cars"
+            case .twoPlayer: "Take turns building two cars"
+            case .racers: "Create or choose a driver"
+            case .iPad: "Join from an iPhone or iPad"
+            }
+        }
+
         var symbol: String {
             switch self {
             case .quickPlay: "play.fill"
@@ -202,7 +218,7 @@ struct TVWorkshopHome: View {
         case .garage, .racers: Color(hex: "#192A40")
         default: Color(hex: "#122F2C")
         }
-        let heroBar = min(84, height * 0.25)
+        let heroBar = min(100, height * 0.27)
         // Horizontal feature and utility cards keep the wide source art visible
         // instead of squeezing a cinematic image into a narrow portrait crop.
         let artWidth = treatment == .create ? min(width * 0.55, height * 2.25)
@@ -216,8 +232,13 @@ struct TVWorkshopHome: View {
                         HStack(spacing: 18) {
                             Image(systemName: tile.symbol)
                                 .font(.system(size: 29, weight: .heavy))
-                            Text(LocalizedStringKey(tile.title))
-                                .font(.system(size: 42, weight: .black, design: .rounded))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(LocalizedStringKey(tile.title))
+                                    .font(.system(size: 40, weight: .black, design: .rounded))
+                                Text(tile.subtitle)
+                                    .font(.system(size: 24, weight: .medium, design: .rounded))
+                                    .foregroundStyle(Color(hex: "#164D45"))
+                            }
                             Spacer(minLength: 5)
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 23, weight: .bold))
@@ -241,6 +262,12 @@ struct TVWorkshopHome: View {
                                                   weight: .heavy, design: .rounded))
                                     .lineLimit(2).minimumScaleFactor(0.72)
                                     .multilineTextAlignment(.leading)
+                                Text(tile.subtitle)
+                                    .font(.system(size: treatment == .create ? 24 : 21,
+                                                  weight: .medium, design: .rounded))
+                                    .foregroundStyle(Self.muted)
+                                    .lineLimit(2).minimumScaleFactor(0.8)
+                                    .multilineTextAlignment(.leading)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: "chevron.right")
@@ -260,6 +287,7 @@ struct TVWorkshopHome: View {
         .buttonStyle(HomeActionStyle(accent: accent, radius: 16))
         .focused($focus, equals: tile)
         .accessibilityLabel(Text(LocalizedStringKey(tile.title)))
+        .accessibilityHint(Text(tile.subtitle))
         .accessibilityIdentifier("tv-home-\(tile.rawValue)")
     }
 

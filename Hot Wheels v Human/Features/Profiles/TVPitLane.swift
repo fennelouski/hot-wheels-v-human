@@ -37,13 +37,13 @@ struct TVPitLane: View {
                 .padding(.horizontal, 18)
                 HStack(spacing: 22) {
                     NavigationLink { QuickPlayView() } label: {
-                        entryPreview("quickPlay", title: "Play", detail: "Quick race", primary: true)
+                        entryPreview("quickPlay", title: "Play", detail: "Jump straight into a race", primary: true)
                     }
                     .buttonStyle(PitButtonStyle(primary: true))
                     .focused($focus, equals: .play)
                     .accessibilityIdentifier("launch-play")
                     NavigationLink { TVRaceDayView() } label: {
-                        entryPreview("raceDay", title: "Race Day", detail: "1 or 2 players", primary: false)
+                        entryPreview("raceDay", title: "Race Day", detail: "Choose car, track and rivals", primary: false)
                     }
                     .buttonStyle(PitButtonStyle())
                     .focused($focus, equals: .raceDay)
