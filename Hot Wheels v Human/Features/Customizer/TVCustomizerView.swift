@@ -75,6 +75,8 @@ struct TVCustomizerView: View {
             VStack(spacing: 0) {
                 HStack(alignment: .center) {
                     TextField("Car name", text: $model.design.name)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled(true)
                         .font(.system(size: 40, weight: .heavy, design: .rounded))
                         .focused($nameFocused)
                         .foregroundStyle(nameFocused ? Color.black : .white)

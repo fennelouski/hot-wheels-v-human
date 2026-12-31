@@ -18,6 +18,8 @@ struct TVCharacterEditorView: View {
             VStack(spacing: 20) {
                 HStack(spacing: 18) {
                     TextField("Racer name", text: $model.driver.name)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled(true)
                         .font(.system(size: 38, weight: .heavy, design: .rounded))
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("tv-racer-name")

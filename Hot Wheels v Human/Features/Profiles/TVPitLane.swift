@@ -26,31 +26,42 @@ struct TVPitLane: View {
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
-            VStack(alignment: .leading, spacing: 0) {
-                ZStack(alignment: .topTrailing) {
-                    VStack(alignment: .leading, spacing: 44) {
-                        title
-                        raceButtons
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text(AppBranding.name)
+                        .font(.system(size: 56, weight: .black, design: .rounded))
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 28)
                     settings
                 }
+                .padding(.horizontal, 18)
+                HStack(spacing: 22) {
+                    NavigationLink { QuickPlayView() } label: {
+                        entryPreview("quickPlay", title: "Play", detail: "Quick race", primary: true)
+                    }
+                    .buttonStyle(PitButtonStyle(primary: true))
+                    .focused($focus, equals: .play)
+                    .accessibilityIdentifier("launch-play")
+                    NavigationLink { TVRaceDayView() } label: {
+                        entryPreview("raceDay", title: "Race Day", detail: "1 or 2 players", primary: false)
+                    }
+                    .buttonStyle(PitButtonStyle())
+                    .focused($focus, equals: .raceDay)
+                    .accessibilityIdentifier("launch-race-day")
+                }
+                .focusSection()
+                .padding(.horizontal, 18)
+                .frame(height: size.height * 0.45)
                 .disabled(managing)
                 .opacity(managing ? 0.55 : 1)
-                .padding(.horizontal, 18)
-                .padding(.top, 16)
-                .frame(height: size.height * 0.64)
-
-                VStack(alignment: .leading, spacing: 16) {
-                    rosterHeading
-                    roster(width: size.width, height: max(180, size.height * 0.36 - 112))
-                }
-                .padding(.top, 10)
+                rosterHeading
+                roster(width: size.width, height: max(160, size.height - size.height * 0.45 - 194))
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .foregroundStyle(.white)
             .lineLimit(1)
         }
-        .background { TVSpeedwayPoster().ignoresSafeArea() }
+        .background { TVLandingBackdrop().ignoresSafeArea() }
         .onExitCommand(perform: managing ? { managing = false; focus = .manage } : nil)
         .defaultFocus($focus, .play)
         .onAppear { focus = .play }
@@ -72,69 +83,26 @@ struct TVPitLane: View {
         }
     }
 
-    private var title: some View {
-        VStack(alignment: .leading, spacing: -19) {
-            let brand = AppBranding.name
-            if let versus = brand.range(of: " vs ") {
-                Text(verbatim: String(brand[..<versus.lowerBound]))
-                    .font(.system(size: 110, weight: .black, design: .rounded))
-                    .tracking(-4).italic()
-                    .padding(.leading, 12)
-                HStack(spacing: 22) {
-                    Text("vs").italic()
-                        .font(.system(size: 61, weight: .black, design: .rounded))
-                        .foregroundStyle(PitColors.ink)
-                        .padding(.horizontal, 26).padding(.bottom, 6)
-                        .background(PitColors.yellow, in: PitSlash())
-                        .padding(.top, 10)
-                    Text(verbatim: String(brand[versus.upperBound...])).italic()
-                        .font(.system(size: 116, weight: .black, design: .rounded))
-                        .tracking(-4)
+    private func entryPreview(_ key: String, title: LocalizedStringKey,
+                              detail: LocalizedStringKey, primary: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TVCardPreview(key: key, stagger: primary ? 0 : 1.8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+            HStack(spacing: 16) {
+                Image(systemName: primary ? "play.fill" : "flag.checkered.2.crossed")
+                    .font(.system(size: 32, weight: .black))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 34, weight: .black, design: .rounded))
+                    Text(detail).font(.system(size: 22, weight: .semibold, design: .rounded))
                 }
-            } else {
-                Text(verbatim: brand)
-                    .font(.system(size: 154, weight: .black, design: .rounded))
-                    .tracking(-4).italic()
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 24, weight: .bold))
             }
+            .padding(.horizontal, 22)
+            .frame(height: 80)
         }
-        .shadow(color: .black.opacity(0.35), radius: 2, y: 8)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AppBranding.name)
-    }
-
-    private var raceButtons: some View {
-        HStack(spacing: 32) {
-            NavigationLink { QuickPlayView() } label: {
-                launchChoice("Play", detail: "Quick race", symbol: "play.fill", width: 306)
-            }
-            .buttonStyle(PitButtonStyle(primary: true))
-            .focused($focus, equals: .play)
-            .accessibilityIdentifier("launch-play")
-
-            NavigationLink { TVRaceDayView() } label: {
-                launchChoice("Race Day", detail: "1 or 2 players", symbol: "flag.checkered.2.crossed", width: 372)
-            }
-            .buttonStyle(PitButtonStyle())
-            .focused($focus, equals: .raceDay)
-            .accessibilityIdentifier("launch-race-day")
-        }
-        .focusSection()
-    }
-
-    private func launchChoice(_ title: LocalizedStringKey, detail: LocalizedStringKey,
-                              symbol: String, width: CGFloat) -> some View {
-        HStack(spacing: 22) {
-            Image(systemName: symbol)
-                .font(.system(size: 42, weight: .bold))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 40, weight: .black, design: .rounded))
-                Text(detail).font(.system(size: 24, weight: .semibold, design: .rounded))
-            }
-        }
-        .minimumScaleFactor(0.75)
-        .padding(.horizontal, 18)
-        .frame(width: width, height: 124)
-        .contentShape(Rectangle())
     }
 
     private var settings: some View {
@@ -146,7 +114,6 @@ struct TVPitLane: View {
         .buttonStyle(PitButtonStyle())
         .focused($focus, equals: .settings)
         .accessibilityIdentifier("launch-settings")
-        .frame(maxWidth: .infinity, alignment: .trailing)
         .focusSection()
     }
 
@@ -303,33 +270,4 @@ private struct PitButtonStyle: ButtonStyle {
     }
 }
 
-private struct TVSpeedwayPoster: View {
-    @HWReduceMotion private var reduceMotion
-    @State private var float = false
-
-    var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            ZStack(alignment: .topLeading) {
-                PitColors.ink
-                Image(decorative: "TVPitSpeedway")
-                    .resizable().frame(width: width, height: width * 0.375)
-                Image(decorative: "TVPitComet")
-                    .resizable().scaledToFit()
-                    .frame(width: width * 0.519)
-                    .offset(x: width * 0.45, y: width * 0.085 + (float ? -6 : 0))
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onChange(of: reduceMotion, initial: true) { _, reduced in
-            if reduced { float = false }
-            else {
-                withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
-                    float = true
-                }
-            }
-        }
-    }
-}
 #endif

@@ -412,6 +412,44 @@ final class TVRemoteUITests: XCTestCase {
         }
     }
 
+    func testPocketLandingAnimatedPreviewsAndRemoteFocus() throws {
+        let app = launch(["-HWTestSession", UUID().uuidString])
+        defer { app.terminate() }
+        let play = app.buttons["launch-play"]
+        try expect("The ordinary guest launch starts on Play", in: app) {
+            play.exists && play.hasFocus && app.buttons["launch-race-day"].exists
+        }
+        screenshot("Landing - cold launch")
+        try select(app.buttons["tv-new-profile"], in: app)
+        XCTAssertTrue(app.textFields["tv-profile-name"].waitForExistence(timeout: 8))
+        // The native text field uses word capitalization as its input trait;
+        // saving the generated name must not require opening the keyboard.
+        try select(app.buttons["tv-profile-create"], in: app)
+        try expect("Creating a racer opens the workshop", in: app) {
+            app.buttons["tv-home-quickPlay"].exists && app.buttons["tv-home-quickPlay"].isHittable
+        }
+        settle(0.6) // profile sheet dismissal must finish before measuring frames
+        let ids = ["quickPlay", "raceDay", "iPad", "robot", "car", "track", "twoPlayer", "garage", "racers"]
+        let screen = app.frame
+        let buttons = ids.map { app.buttons["tv-home-\($0)"] }
+        for (index, target) in buttons.enumerated() {
+            XCTAssertTrue(target.exists && target.isHittable, ids[index])
+            XCTAssertTrue(screen.contains(target.frame), ids[index])
+            for other in buttons.dropFirst(index + 1) {
+                XCTAssertFalse(target.frame.intersects(other.frame))
+            }
+        }
+        try focus(buttons[0], in: app)
+        screenshot("Landing - full workshop first previews")
+        settle(10)
+        XCTAssertTrue(buttons[0].hasFocus, "Rotating the art must not move the remote focus")
+        screenshot("Landing - full workshop next previews")
+        for target in buttons { try focus(target, in: app) }
+        try focus(app.buttons["home-settings"], in: app)
+        try select(app.buttons["tv-switch-profile"], in: app)
+        XCTAssertTrue(play.waitForExistence(timeout: 8))
+    }
+
     func testPocketStuntLabHomeMenu() throws {
         let app = launch(["-HWTestSession", UUID().uuidString, "-game.animations", "NO"])
         defer { app.terminate() }

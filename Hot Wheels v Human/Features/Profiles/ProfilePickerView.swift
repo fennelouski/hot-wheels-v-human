@@ -330,6 +330,9 @@ private struct NewProfileSheet: View {
                 .font(.system(size: 44, weight: .heavy, design: .rounded))
             HStack(spacing: 12) {
                 TextField("Your name", text: $name)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled(true)
+                    .accessibilityIdentifier("tv-profile-name")
                     .font(.system(size: 30, weight: .bold, design: .rounded))
                     #if !os(tvOS)
                     .textFieldStyle(.roundedBorder)

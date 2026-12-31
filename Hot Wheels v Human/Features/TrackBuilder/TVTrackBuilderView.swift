@@ -445,6 +445,8 @@ struct TVTrackBuilderView: View {
         VStack(alignment: .leading, spacing: 24) {
             title("Your library")
             TextField("Track name", text: $trackName)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled(true)
                 .font(.system(size: 24, weight: .semibold, design: .rounded))
                 .accessibilityIdentifier("tvTrackName")
             action("Save", symbol: "bookmark.fill", id: "tvTrackLibrarySave", action: saveTrack)

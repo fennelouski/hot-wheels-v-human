@@ -83,37 +83,43 @@ struct TVWorkshopHome: View {
     var body: some View {
         NavigationStack {
             GeometryReader { geometry in
-                let inset: CGFloat = geometry.size.width < 1400 ? 16 : 32
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 32) {
-                        header
-                        HStack(alignment: .top, spacing: 52) {
-                            hero
-                                .frame(width: max(320, (geometry.size.width - inset * 2 - 52) * 0.43))
-                            VStack(alignment: .leading, spacing: 27) {
-                                shelf("Race", accent: Self.mint, tiles: [.raceDay, .iPad, .robot])
-                                shelf("Build", accent: Self.amber, tiles: [.car, .track, .twoPlayer])
-                                shelf("Collection", accent: Self.blue, tiles: [.garage, .racers])
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        HStack(spacing: 14) {
-                            Image(systemName: focus == .iPad ? "wifi" : "appletvremote.gen4.fill")
-                                .foregroundStyle(Self.mint)
-                            Text(hint)
-                                .lineLimit(2)
-                        }
-                        .font(.system(size: 23, weight: .medium, design: .rounded))
-                        .foregroundStyle(Self.muted)
-                        .frame(minHeight: 46, alignment: .leading)
-                        .accessibilityIdentifier("tv-home-hint")
+                let inset: CGFloat = 18
+                let gap: CGFloat = 15
+                let headerHeight = min(74, geometry.size.height * 0.10)
+                let footerHeight: CGFloat = 32
+                let cardHeight = max(115, (geometry.size.height - headerHeight - footerHeight
+                                          - gap * 4 - 12) / 3)
+                VStack(alignment: .leading, spacing: gap) {
+                    header.frame(height: headerHeight)
+                    HStack(spacing: gap) {
+                        tileCard(.quickPlay, height: cardHeight)
+                        tileCard(.raceDay, height: cardHeight)
+                        tileCard(.iPad, height: cardHeight)
                     }
-                    .padding(.horizontal, inset)
-                    .padding(.vertical, 20)
+                    HStack(spacing: gap) {
+                        tileCard(.robot, height: cardHeight)
+                        tileCard(.car, height: cardHeight)
+                        tileCard(.track, height: cardHeight)
+                    }
+                    HStack(spacing: gap) {
+                        tileCard(.twoPlayer, height: cardHeight)
+                        tileCard(.garage, height: cardHeight)
+                        tileCard(.racers, height: cardHeight)
+                    }
+                    HStack(spacing: 12) {
+                        Image(systemName: "appletvremote.gen4.fill").foregroundStyle(Self.mint)
+                        Text(hint).lineLimit(1).minimumScaleFactor(0.75)
+                        Spacer()
+                    }
+                    .font(.system(size: 22, weight: .medium, design: .rounded))
+                    .foregroundStyle(Self.muted)
+                    .frame(height: footerHeight, alignment: .leading)
+                    .accessibilityIdentifier("tv-home-hint")
                 }
-                .scrollIndicators(.hidden)
+                .padding(.horizontal, inset).padding(.vertical, 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .background { nightCircuit.ignoresSafeArea() }
+            .background { TVLandingBackdrop().ignoresSafeArea() }
             .foregroundStyle(Self.white)
             .defaultFocus($focus, .quickPlay)
             .onAppear { SoundBank.shared.playMusic("workshop_ambience") }
@@ -134,7 +140,7 @@ struct TVWorkshopHome: View {
                     .foregroundStyle(Self.mint)
                     .accessibilityHidden(true)
                 Text(verbatim: AppBranding.name)
-                    .font(.system(size: 54, weight: .black, design: .rounded))
+                    .font(.system(size: 46, weight: .black, design: .rounded))
                     .italic()
                     .tracking(-1.6)
                     .lineLimit(1)
@@ -161,7 +167,7 @@ struct TVWorkshopHome: View {
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .lineLimit(1).truncationMode(.tail)
                     .padding(.horizontal, 20)
-                    .frame(maxWidth: 280, minHeight: 66)
+                    .frame(maxWidth: 280, minHeight: 60)
             }
             .buttonStyle(HomeActionStyle(accent: Self.mint))
             .accessibilityIdentifier("tv-switch-profile")
@@ -169,125 +175,43 @@ struct TVWorkshopHome: View {
         .focusSection()
     }
 
-    private var hero: some View {
-        let ride = appModel.selectedDesign ?? CarDesign.presets[0]
-        return NavigationLink {
-            QuickPlayView()
-        } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                ZStack(alignment: .bottomLeading) {
-                    Ellipse()
-                        .fill(Self.mint.opacity(0.12))
-                        .frame(width: 460, height: 102)
-                        .blur(radius: 28)
-                        .frame(maxWidth: .infinity)
-                        .offset(y: -36)
-                    CarTurntableView(design: ride, ambientSpinRate: 0.22, showroomFraming: true)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                    Text("On the grid")
-                        .font(.system(size: 21, weight: .bold, design: .rounded))
-                        .foregroundStyle(Self.mint)
-                        .padding(.leading, 4)
-                        .padding(.bottom, 4)
-                }
-                .frame(height: 323)
-                .clipped()
-                HStack(spacing: 15) {
-                    Label(ride.name,
-                          systemImage: "car.side.fill")
-                    Spacer(minLength: 8)
-                    Label(appModel.raceDriver.name, systemImage: "person.fill")
-                }
-                .font(.system(size: 25, weight: .semibold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .foregroundStyle(Self.white)
-                .padding(.bottom, 4)
-
-                HStack(spacing: 17) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 27, weight: .heavy))
-                    Text("Quick Play")
-                        .font(.system(size: 40, weight: .black, design: .rounded))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Spacer()
+    private func tileCard(_ tile: Tile, height: CGFloat) -> some View {
+        let accent: Color = switch tile {
+        case .quickPlay, .raceDay, .iPad, .robot: Self.mint
+        case .car, .track, .twoPlayer: Self.amber
+        case .garage, .racers: Self.blue
+        }
+        let artHeight = max(62, height - 52)
+        return NavigationLink { destination(tile) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                TVCardPreview(key: tile.rawValue,
+                              stagger: Double(Tile.allCases.firstIndex(of: tile) ?? 0) * 0.72)
+                    .frame(height: artHeight)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                HStack(spacing: 10) {
+                    Image(systemName: tile.symbol)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(tile == .quickPlay ? Color(hex: "#092221") : accent)
+                    Text(LocalizedStringKey(tile.title))
+                        .font(.system(size: 29, weight: .heavy, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    Spacer(minLength: 3)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 24, weight: .bold))
+                        .font(.system(size: 18, weight: .semibold))
                 }
-                .foregroundStyle(Color(hex: "#092221"))
-                .padding(.horizontal, 22)
-                .frame(height: 76)
-                .background(Self.mint, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 15)
+                .frame(height: height - artHeight)
+                .foregroundStyle(tile == .quickPlay ? Color(hex: "#092221") : Self.white)
+                .background(tile == .quickPlay ? Self.mint : Color(hex: "#122322"))
             }
-            .padding(26)
-            .background {
-                LinearGradient(colors: [Color(hex: "#1A3A39"), Color(hex: "#102624")],
-                               startPoint: .topTrailing, endPoint: .bottomLeading)
-                    .clipShape(RoundedRectangle(cornerRadius: 26))
-            }
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
         }
-        .buttonStyle(HomeActionStyle(accent: Self.mint, radius: 26))
-        .focused($focus, equals: .quickPlay)
-        .accessibilityIdentifier("tv-home-quickPlay")
-        .focusSection()
-    }
-
-    private func shelf(_ title: LocalizedStringKey, accent: Color, tiles: [Tile]) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Text(title)
-                .font(.system(size: 29, weight: .heavy, design: .rounded))
-                .foregroundStyle(accent)
-                .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 12) {
-                ForEach(tiles, id: \.self) { tile in
-                    NavigationLink { destination(tile) } label: {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Image(systemName: tile.symbol)
-                                .font(.system(size: 29, weight: .semibold))
-                                .frame(height: 29)
-                                .foregroundStyle(accent)
-                            Text(LocalizedStringKey(tile.title))
-                                .font(.system(size: 27, weight: .bold, design: .rounded))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.71)
-                                .foregroundStyle(Self.white)
-                        }
-                        .padding(.horizontal, 17)
-                        .frame(maxWidth: .infinity, minHeight: 114, alignment: .leading)
-                    }
-                    .buttonStyle(HomeActionStyle(accent: accent))
-                    .focused($focus, equals: tile)
-                    .accessibilityIdentifier("tv-home-\(tile.rawValue)")
-                }
-            }
-        }
-        .focusSection()
-    }
-
-    private var nightCircuit: some View {
-        ZStack {
-            LinearGradient(colors: [Color(hex: "#081513"), Color(hex: "#07100F"), Color(hex: "#080D13")],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            Canvas { context, size in
-                // The linework is a circuit, not a wallpaper grid: tangent
-                // straights and parallel lanes reach past the safe area.
-                for (distance, opacity) in [(0.0, 0.18), (19.0, 0.12), (38.0, 0.08)] {
-                    let delta = CGFloat(distance)
-                    var lane = Path()
-                    lane.move(to: CGPoint(x: -40, y: size.height * 0.68 + delta))
-                    lane.addCurve(to: CGPoint(x: size.width * 0.58, y: size.height * 0.48 + delta),
-                                  control1: CGPoint(x: size.width * 0.23, y: size.height * 0.68 + delta),
-                                  control2: CGPoint(x: size.width * 0.27, y: size.height * 0.48 + delta))
-                    lane.addCurve(to: CGPoint(x: size.width + 50, y: size.height * 0.97 + delta),
-                                  control1: CGPoint(x: size.width * 0.87, y: size.height * 0.48 + delta),
-                                  control2: CGPoint(x: size.width * 0.86, y: size.height * 0.97 + delta))
-                    context.stroke(lane, with: .color(Self.mint.opacity(opacity)), lineWidth: 1.4)
-                }
-            }
-        }
-        .accessibilityHidden(true)
+        .buttonStyle(HomeActionStyle(accent: accent, radius: 16))
+        .focused($focus, equals: tile)
+        .accessibilityLabel(Text(LocalizedStringKey(tile.title)))
+        .accessibilityIdentifier("tv-home-\(tile.rawValue)")
     }
 
     private struct HomeActionStyle: ButtonStyle {
@@ -312,8 +236,10 @@ struct TVWorkshopHome: View {
                     .contentShape(shape)
                     .background(focused ? Color(hex: "#203836") : Color(hex: "#122322"), in: shape)
                     .overlay {
-                        shape.strokeBorder(focused ? accent : .white.opacity(0.10),
-                                           lineWidth: focused ? 2.5 : 1)
+                        shape.strokeBorder(focused ? .white : .white.opacity(0.10),
+                                           lineWidth: focused ? 5 : 1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
                     .opacity(pressed ? 0.8 : 1)
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: focused)
@@ -347,6 +273,58 @@ struct TVWorkshopHome: View {
         case .racers: CharacterSelectView()
         case .iPad: ArenaLobbyView()
         }
+    }
+}
+/// Three original native renders per action. Each card chooses its initial
+/// shot independently, then crossfades on its own staggered clock. Stable
+/// geometry and accessibility identity mean artwork never steals remote focus.
+struct TVCardPreview: View {
+    let key: String
+    let stagger: Double
+    @HWReduceMotion private var reduceMotion
+    @State private var shot = Int.random(in: 0..<3)
+
+    private var background: Color {
+        switch key {
+        case "car", "track", "twoPlayer": Color(hex: "#382016")
+        case "garage", "racers": Color(hex: "#152644")
+        default: Color(hex: "#0C2D33")
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            background
+            ForEach(0..<3, id: \.self) { index in
+                bundleImage("tv-preview-\(key)-\(index)")
+                    .resizable().scaledToFit()
+                    .opacity(shot == index ? 1 : 0)
+            }
+        }
+        .clipped()
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+        .task(id: reduceMotion) {
+            guard !reduceMotion else { return }
+            do {
+                try await Task.sleep(for: .seconds(3.5 + stagger))
+                while !Task.isCancelled {
+                    withAnimation(.easeInOut(duration: 0.65)) { shot = (shot + 1) % 3 }
+                    try await Task.sleep(for: .seconds(9 + stagger * 0.5))
+                }
+            } catch { /* Navigation or reduced motion cancels the preview. */ }
+        }
+    }
+}
+
+struct TVLandingBackdrop: View {
+    var body: some View {
+        ZStack {
+            Color(hex: "#081014")
+            RadialGradient(colors: [Color(hex: "#183A3B"), .clear],
+                           center: .topLeading, startRadius: 30, endRadius: 1100)
+        }
+        .accessibilityHidden(true)
     }
 }
 #endif
