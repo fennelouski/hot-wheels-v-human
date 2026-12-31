@@ -51,6 +51,20 @@ struct FinishShowTests {
                                      ground: ground, width: 0.09, radius: radius).center == rest.center)
     }
 
+    @Test func partClearingTheDeckFallsInsteadOfFloatingBesideIt() {
+        let plan = FinishShowPlan.make(seed: 17, playerID: racer, winner: false, partCount: 4)
+        let part = plan.parts[0]
+        let start: SIMD3<Float> = [0.07, 0.03, 0]
+        let deck: ClosedRange<Float> = -0.11...0.10
+        let earlier = FinishShowPlan.flight(at: part.duration * 0.35, part: part, from: start,
+            ground: 0, width: 0.12, radius: 0.025, deck: deck)
+        let later = FinishShowPlan.flight(at: part.duration + 0.6, part: part, from: start,
+            ground: 0, width: 0.12, radius: 0.025, deck: deck)
+        #expect(earlier.center.x > deck.upperBound)
+        #expect(later.center.y < earlier.center.y - 0.1)
+        #expect(later.center.y < -0.2)
+    }
+
     @Test func winnerWheelieRaisesNoseReturnsToParkAndUsesOnlyTwoLightPulses() {
         let plan = FinishShowPlan.make(seed: 17, playerID: racer, winner: true, partCount: 4)
         #expect(plan.winnerPitch(at: 0) == 0)

@@ -86,7 +86,7 @@ nonisolated struct FinishShowPlan: Equatable, Sendable {
                 fallbackSide: rng.next().isMultiple(of: 2) ? 1 : -1))
             release += rng.value(0.27...0.48)
         }
-        let duration = max(2.24, (parts.last.map { $0.release + $0.duration } ?? 1.2) + 0.24)
+        let duration = max(2.70, (parts.last.map { $0.release + $0.duration } ?? 1.2) + 0.65)
         return .init(winner: false, style: style, delay: delay, duration: duration,
                      parts: parts, lean: lean, wheelie: wheelie, side: side)
     }
@@ -118,7 +118,8 @@ nonisolated struct FinishShowPlan: Equatable, Sendable {
     /// Horizontal motion loses energy and stops; it can never teleport from
     /// start to finish or sink below its final contact height.
     static func flight(at elapsed: Float, part: Part, from start: SIMD3<Float>,
-                       ground: Float, width: Float, radius: Float) -> (center: SIMD3<Float>, spin: Float) {
+                       ground: Float, width: Float, radius: Float,
+                       deck: ClosedRange<Float>? = nil) -> (center: SIMD3<Float>, spin: Float) {
         let t = min(max(elapsed / part.duration, 0), 1)
         let travel = min(max(width, 0.04), 0.15) * part.travel
         let side = abs(start.x) > 0.004 ? (start.x > 0 ? Float(1) : -1) : part.fallbackSide
@@ -133,6 +134,18 @@ nonisolated struct FinishShowPlan: Equatable, Sendable {
             center.y = restY + sin(.pi * u) * travel * part.arc * 0.21
         }
         center.y = max(center.y, min(start.y, restY))
+        // A wheel that clears a platform edge cannot settle in midair.
+        // Solve when its lateral flight crosses the actual finish deck edge,
+        // then keep falling under gravity even after outward travel stops.
+        if let deck {
+            let edge = side > 0 ? deck.upperBound : deck.lowerBound
+            let fraction = max(0, (edge - start.x) * side / travel)
+            if fraction < 1 {
+                let exit = 1 - sqrt(1 - fraction)
+                let airborne = max(elapsed - exit * part.duration, 0)
+                center.y -= min(1.5, 4.9 * airborne * airborne)
+            }
+        }
         let spin = part.turns * 2 * .pi * drift * (side > 0 ? 1 : -1)
         return (center, spin)
     }
@@ -337,7 +350,7 @@ enum BreakdownShow {
                 guard let released = flying[part.index] else { continue }
                 let flight = FinishShowPlan.flight(at: time - part.release, part: part,
                     from: released.start, ground: bounds.min.y, width: span.x,
-                    radius: released.radius)
+                    radius: released.radius, deck: finishDeck())
                 let orientation = simd_quatf(angle: flight.spin, axis: [1, 0, 0]) * released.orientation
                 // Work from the mesh's actual center rather than its author
                 // pivot; even an off-center wheel rolls around its own hub.
@@ -348,6 +361,19 @@ enum BreakdownShow {
             if time >= last + 0.72 && !clunkPlayed { clunkPlayed = true; cues.append("car_crash_metal") }
             if time >= plan.duration && !finalePlayed { finalePlayed = true; cues.append("nice_try_kazoo") }
             return cues
+        }
+
+        private func finishDeck() -> ClosedRange<Float>? {
+            // Rail races follow the shared centre lane. The finish gate is
+            // the authored wide straight; map its real edges to this car's
+            // local X after it has completed its parking move. Chaos/free
+            // physics retains the local contact plane rather than guessing.
+            guard let lane = car.components[LaneFollowComponent.self], lane.traffic != nil,
+                  let end = lane.waypoints.last, let left = lane.laterals.last else { return nil }
+            let footprint = PieceCatalog.definition(for: .finishGate).footprint
+            let a = car.convert(position: end + left * footprint.minX, from: stage).x
+            let b = car.convert(position: end + left * footprint.maxX, from: stage).x
+            return min(a,b)...max(a,b)
         }
 
         private func pose(_ rotation: simd_quatf, pivot: SIMD3<Float>, drop: Float, attached: [Int]) {
