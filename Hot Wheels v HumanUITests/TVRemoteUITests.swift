@@ -439,6 +439,19 @@ final class TVRemoteUITests: XCTestCase {
                 XCTAssertFalse(target.frame.intersects(other.frame))
             }
         }
+        let byID = Dictionary(uniqueKeysWithValues: zip(ids, buttons))
+        func area(_ id: String) -> CGFloat {
+            let frame = byID[id]!.frame
+            return frame.width * frame.height
+        }
+        let largestSecondary = ["raceDay", "iPad", "robot", "twoPlayer", "garage", "racers"]
+            .map(area).max()!
+        XCTAssertGreaterThan(area("quickPlay"), 2 * largestSecondary,
+                             "The immediate play entrance must visually lead the menu")
+        for id in ["car", "track"] {
+            XCTAssertGreaterThan(area(id), 1.25 * largestSecondary,
+                                 "Frequently used creative actions must outweigh supporting routes")
+        }
         try focus(buttons[0], in: app)
         screenshot("Landing - full workshop first previews")
         settle(10)

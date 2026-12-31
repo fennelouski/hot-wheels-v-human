@@ -87,24 +87,36 @@ struct TVWorkshopHome: View {
                 let gap: CGFloat = 15
                 let headerHeight = min(74, geometry.size.height * 0.10)
                 let footerHeight: CGFloat = 32
-                let cardHeight = max(115, (geometry.size.height - headerHeight - footerHeight
-                                          - gap * 4 - 12) / 3)
+                let contentHeight = max(430, geometry.size.height - headerHeight - footerHeight
+                                         - gap * 4 - 12)
+                let featureHeight = contentHeight * 0.54
+                let compactHeight = (contentHeight - featureHeight) / 2
+                let contentWidth = geometry.size.width - inset * 2
+                let featureWidth = (contentWidth - gap) * 0.48
+                let createWidth = contentWidth - gap - featureWidth
+                let createHeight = (featureHeight - gap) / 2
+                let compactWidth = (contentWidth - gap * 2) / 3
                 VStack(alignment: .leading, spacing: gap) {
                     header.frame(height: headerHeight)
+                    // Three high-frequency actions own the upper half. The
+                    // large race hero leads into the two workshop entrances;
+                    // alternatives stay visible in clearly aligned compact rows.
                     HStack(spacing: gap) {
-                        tileCard(.quickPlay, height: cardHeight)
-                        tileCard(.raceDay, height: cardHeight)
-                        tileCard(.iPad, height: cardHeight)
+                        tileCard(.quickPlay, width: featureWidth, height: featureHeight, treatment: .hero)
+                        VStack(spacing: gap) {
+                            tileCard(.car, width: createWidth, height: createHeight, treatment: .create)
+                            tileCard(.track, width: createWidth, height: createHeight, treatment: .create)
+                        }
                     }
                     HStack(spacing: gap) {
-                        tileCard(.robot, height: cardHeight)
-                        tileCard(.car, height: cardHeight)
-                        tileCard(.track, height: cardHeight)
+                        tileCard(.raceDay, width: compactWidth, height: compactHeight, treatment: .compact)
+                        tileCard(.iPad, width: compactWidth, height: compactHeight, treatment: .compact)
+                        tileCard(.robot, width: compactWidth, height: compactHeight, treatment: .compact)
                     }
                     HStack(spacing: gap) {
-                        tileCard(.twoPlayer, height: cardHeight)
-                        tileCard(.garage, height: cardHeight)
-                        tileCard(.racers, height: cardHeight)
+                        tileCard(.twoPlayer, width: compactWidth, height: compactHeight, treatment: .compact)
+                        tileCard(.garage, width: compactWidth, height: compactHeight, treatment: .compact)
+                        tileCard(.racers, width: compactWidth, height: compactHeight, treatment: .compact)
                     }
                     HStack(spacing: 12) {
                         Image(systemName: "appletvremote.gen4.fill").foregroundStyle(Self.mint)
@@ -175,43 +187,86 @@ struct TVWorkshopHome: View {
         .focusSection()
     }
 
-    private func tileCard(_ tile: Tile, height: CGFloat) -> some View {
+    private enum CardTreatment {
+        case hero, create, compact
+    }
+
+    private func tileCard(_ tile: Tile, width: CGFloat, height: CGFloat, treatment: CardTreatment) -> some View {
         let accent: Color = switch tile {
         case .quickPlay, .raceDay, .iPad, .robot: Self.mint
         case .car, .track, .twoPlayer: Self.amber
         case .garage, .racers: Self.blue
         }
-        let artHeight = max(62, height - 52)
+        let surface: Color = switch tile {
+        case .car, .track, .twoPlayer: Color(hex: "#302619")
+        case .garage, .racers: Color(hex: "#192A40")
+        default: Color(hex: "#122F2C")
+        }
+        let heroBar = min(84, height * 0.25)
+        // Horizontal feature and utility cards keep the wide source art visible
+        // instead of squeezing a cinematic image into a narrow portrait crop.
+        let artWidth = treatment == .create ? min(width * 0.55, height * 2.25)
+                                         : min(width * 0.49, height * 2.1)
         return NavigationLink { destination(tile) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                TVCardPreview(key: tile.rawValue,
-                              stagger: Double(Tile.allCases.firstIndex(of: tile) ?? 0) * 0.72)
-                    .frame(height: artHeight)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                HStack(spacing: 10) {
-                    Image(systemName: tile.symbol)
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(tile == .quickPlay ? Color(hex: "#092221") : accent)
-                    Text(LocalizedStringKey(tile.title))
-                        .font(.system(size: 29, weight: .heavy, design: .rounded))
-                        .lineLimit(1).minimumScaleFactor(0.75)
-                    Spacer(minLength: 3)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 18, weight: .semibold))
+            Group {
+                if treatment == .hero {
+                    VStack(spacing: 0) {
+                        preview(tile)
+                            .frame(width: width, height: height - heroBar)
+                        HStack(spacing: 18) {
+                            Image(systemName: tile.symbol)
+                                .font(.system(size: 29, weight: .heavy))
+                            Text(LocalizedStringKey(tile.title))
+                                .font(.system(size: 42, weight: .black, design: .rounded))
+                            Spacer(minLength: 5)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 23, weight: .bold))
+                        }
+                        .lineLimit(1).minimumScaleFactor(0.68)
+                        .foregroundStyle(Color(hex: "#092221"))
+                        .padding(.horizontal, 24)
+                        .frame(width: width, height: heroBar)
+                        .background(Self.mint)
+                    }
+                } else {
+                    HStack(spacing: 0) {
+                        preview(tile).frame(width: artWidth, height: height)
+                        HStack(spacing: treatment == .create ? 16 : 9) {
+                            VStack(alignment: .leading, spacing: treatment == .create ? 9 : 6) {
+                                Image(systemName: tile.symbol)
+                                    .font(.system(size: treatment == .create ? 30 : 23, weight: .semibold))
+                                    .foregroundStyle(accent)
+                                Text(LocalizedStringKey(tile.title))
+                                    .font(.system(size: treatment == .create ? 34 : 27,
+                                                  weight: .heavy, design: .rounded))
+                                    .lineLimit(2).minimumScaleFactor(0.72)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: treatment == .create ? 21 : 16, weight: .semibold))
+                                .foregroundStyle(accent)
+                        }
+                        .padding(.horizontal, treatment == .create ? 24 : 13)
+                        .frame(width: width - artWidth, height: height)
+                        .foregroundStyle(Self.white)
+                        .background(surface)
+                    }
                 }
-                .padding(.horizontal, 15)
-                .frame(height: height - artHeight)
-                .foregroundStyle(tile == .quickPlay ? Color(hex: "#092221") : Self.white)
-                .background(tile == .quickPlay ? Self.mint : Color(hex: "#122322"))
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(HomeActionStyle(accent: accent, radius: 16))
         .focused($focus, equals: tile)
         .accessibilityLabel(Text(LocalizedStringKey(tile.title)))
         .accessibilityIdentifier("tv-home-\(tile.rawValue)")
+    }
+
+    private func preview(_ tile: Tile) -> some View {
+        TVCardPreview(key: tile.rawValue,
+                      stagger: Double(Tile.allCases.firstIndex(of: tile) ?? 0) * 0.72)
+            .clipped()
     }
 
     private struct HomeActionStyle: ButtonStyle {
