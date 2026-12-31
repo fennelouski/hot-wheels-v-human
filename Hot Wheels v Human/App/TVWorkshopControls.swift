@@ -293,15 +293,20 @@ struct TVCardPreview: View {
     }
 
     var body: some View {
-        ZStack {
-            background
-            ForEach(0..<3, id: \.self) { index in
-                bundleImage("tv-preview-\(key)-\(index)")
-                    .resizable().scaledToFit()
-                    .opacity(shot == index ? 1 : 0)
+        GeometryReader { geometry in
+            ZStack {
+                background
+                ForEach(0..<3, id: \.self) { index in
+                    bundleImage("tv-preview-\(key)-\(index)")
+                        .resizable().scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                        .opacity(shot == index ? 1 : 0)
+                }
             }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
         }
-        .clipped()
         .accessibilityHidden(true)
         .allowsHitTesting(false)
         .task(id: reduceMotion) {
