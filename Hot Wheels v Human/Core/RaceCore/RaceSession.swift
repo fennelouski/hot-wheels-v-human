@@ -142,6 +142,7 @@ final class RaceSession {
         }
     }
     private var countdownTask: Task<Void, Never>?
+    @ObservationIgnored private var finishShowTasks: [Task<Void, Never>] = []
     private var runID = UUID()
     /// Readable so the HUD can tell a real race from a Test Mode run — test
     /// times are runs of `CarDesign.demoPair` on infinite lives and must
@@ -579,12 +580,13 @@ final class RaceSession {
                                                name: trackName, clock: raceClock, racers: racers)
             phase = .results
             RaceEventBus.shared.raceActive = false
-            // The kid rule: losing is funny. Everyone who finished but
-            // didn't win falls apart at the line (BreakdownShow).
+            // The finish show is separate presentation, using a seeded
+            // draw per racer (and changing seed on each rematch).
             let winner = completedResult?.winner?.id
-            for r in racers where r.finishTime != nil && r.id != winner {
-                if let car = r.entity {
-                    BreakdownShow.play(on: car, style: BreakdownShow.style(for: r.id))
+            for r in racers where r.finishTime != nil {
+                if let car = r.entity, let show = BreakdownShow.play(
+                    on: car, seed: lineSeed, playerID: r.id, winner: r.id == winner) {
+                    finishShowTasks.append(show)
                 }
             }
             for r in racers {
@@ -622,6 +624,8 @@ final class RaceSession {
 
     func reset() {
         runID = UUID()
+        finishShowTasks.forEach { $0.cancel() }
+        finishShowTasks.removeAll()
         countdownTask?.cancel()
         countdownTask = nil
         updateSubscription?.cancel()

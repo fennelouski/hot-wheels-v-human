@@ -186,6 +186,7 @@ enum CarFactory {
             driver.position = [0, carHeight * (0.5 - RaceTuning.driverSinkRatio), 0]
             car.addChild(driver)
         }
+        BreakdownShow.installHeadlights(on: car, visual: visual, design: design)
         return car
     }
 
